@@ -1,6 +1,7 @@
 import { LEGAL_CNPJ, LEGAL_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP_URL } from '@/lib/support'
 import { Brandmark } from '@/components/brand'
 import Link from 'next/link'
+import InstallLink from '@/components/pwa/InstallLink'
 
 export default function Footer() {
   return (
@@ -14,6 +15,10 @@ export default function Footer() {
 
       <div className="spn-footer-links">
         <a href="/sketchup">PLUGIN SKETCHUP</a>
+        {/* Vizinho do plugin porque é a mesma intenção — levar o SpaceNode
+            para dentro do computador. Só existe quando o navegador de fato
+            oferece instalação e o app ainda não está instalado. */}
+        <InstallLink className="spn-install-link" label="INSTALAR APP" />
         <a href="/termos">TERMOS</a>
         <a href="/privacidade">PRIVACIDADE</a>
         <a href={`mailto:${SUPPORT_EMAIL}`}>CONTATO</a>
@@ -57,6 +62,27 @@ export default function Footer() {
           cursor: pointer;
         }
         .spn-footer-links a:hover {
+          color: var(--color-text-primary);
+        }
+        /* O gatilho de instalação é <button> e vem de outro componente — o
+           styled-jsx não o alcança sem :global(), e o <button> não herda do
+           contêiner o que o <a> herda. letter-spacing e text-transform
+           precisam ser explícitos: o reset do Tailwind zera os dois em
+           button, e sem eles o item sai em caixa baixa e sem tracking no
+           meio de vizinhos versalete. (Sem crase neste comentário: ele vive
+           dentro do template literal do styled-jsx.) */
+        .spn-footer-links :global(.spn-install-link) {
+          font: inherit;
+          letter-spacing: inherit;
+          text-transform: inherit;
+          background: none;
+          border: 0;
+          padding: 0;
+          color: inherit;
+          transition: color 0.2s;
+          cursor: pointer;
+        }
+        .spn-footer-links :global(.spn-install-link:hover) {
           color: var(--color-text-primary);
         }
 

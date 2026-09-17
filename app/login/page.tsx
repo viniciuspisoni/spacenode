@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useTheme } from '@/lib/theme/ThemeProvider'
 import { Brandmark } from '@/components/brand'
 import { internalNextPath } from '@/lib/auth/safe-next-path'
+import InstallLink from '@/components/pwa/InstallLink'
 import { LOGIN_NEXT_COOKIE, LOGIN_NEXT_MAX_AGE } from '@/lib/auth/login-next-cookie'
 import { weakPasswordMessage } from '@/lib/auth/password-errors'
 import { CAPTCHA_FAILED_MESSAGE, isCaptchaError } from '@/lib/auth/turnstile'
@@ -545,6 +546,28 @@ function LoginForm() {
               {i < arr.length - 1 && <span style={{ opacity: 0.45 }}>·</span>}
             </span>
           ))}
+        </div>
+
+        {/* Instalar como aplicativo — último lugar da tela, no registro mais
+            baixo da hierarquia: quem veio fazer login veio fazer login. Só
+            existe quando o navegador oferece instalação e o app ainda não
+            está instalado (mesmo hook do item da sidebar). */}
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
+          <InstallLink
+            label="Instalar o SpaceNode no computador"
+            style={{
+              fontFamily: 'inherit',
+              fontSize: 11,
+              fontWeight: 400,
+              background: 'none',
+              border: 0,
+              padding: 0,
+              color: 'var(--color-text-tertiary)',
+              cursor: 'pointer',
+              textDecoration: 'underline',
+              textUnderlineOffset: 3,
+            }}
+          />
         </div>
 
       </div>
