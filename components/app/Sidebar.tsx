@@ -16,6 +16,7 @@ import {
   IconTeam, IconIdentity, IconAccount, IconPlans, IconGuide,
 } from './sidebar-icons'
 import { TOUR_START_EVENT } from './WelcomeTour'
+import InstallAppItem from '@/components/pwa/InstallAppItem'
 import { getSidebarModules, isModuleEnabled, type SidebarModule } from '@/lib/nav/modules-config'
 
 // Ouvido pelo WelcomeTour: a etapa "Do seu jeito" aponta pro seletor de tema,
@@ -361,6 +362,11 @@ export default function Sidebar({
             })}
           </div>
         ))}
+
+        {/* Fecha o ESCRITÓRIO. Só aparece quando o navegador realmente
+            oferece instalação e o app ainda não está instalado — fora disso
+            não ocupa espaço nem promete o que não dá. */}
+        <InstallAppItem expanded={expanded} />
       </nav>
 
       {/* Aparência — visível quando expandida */}

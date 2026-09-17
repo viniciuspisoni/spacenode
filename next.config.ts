@@ -39,7 +39,19 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }]
+    return [
+      { source: '/:path*', headers: SECURITY_HEADERS },
+      {
+        // O worker não pode ficar preso no cache HTTP: é ele que carrega a
+        // versão nova para o browser. `Service-Worker-Allowed` deixa o escopo
+        // em "/" explícito mesmo servindo o arquivo da raiz.
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+    ]
   },
 };
 
