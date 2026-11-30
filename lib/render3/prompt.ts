@@ -51,10 +51,19 @@ export const PROMPT_V2 = `RENDERING STYLE — NO LINE ART: the input is a Sketch
 LIGHT: soft, balanced daylight coming only from the windows that exist in the original. No sun beams, light shafts or strong sunlight patches. Artificial fixtures only where they exist in the original, never light inside appliances or objects. Bright, airy exposure: white surfaces read white, nothing gloomy.
 Do not add, remove or replace any object, plant or decoration.`
 
+// A v2 acima foi escrita (e testada no bench) para interiores: luz "das
+// janelas", cortinas, marcenaria. Num exterior ela puxava o render para cara
+// de ambiente interno (1º teste logado, 30/11). Para exterior, mesmo combate
+// às arestas e à luz exagerada, com vocabulário de fachada e céu.
+export const PROMPT_V2_EXTERIOR = `RENDERING STYLE — NO LINE ART: the input is a SketchUp screenshot with black edge lines drawn on every edge and contour. Those lines are a viewport artifact, NOT part of the design. Remove every drawn outline and edge stroke: edges must read only through real light, shading and change of material, as in a photograph. No cartoon, illustration or line-drawing look; vegetation, facade cladding, frames, railings and paving must have no contour lines.
+LIGHT: natural outdoor daylight consistent with the sky of the original. No dramatic sun beams, lens flares or light shafts. Artificial lights only where they exist in the original. Bright, true-to-colour exposure, nothing gloomy. This is an exterior view: keep the sky, the surroundings and the outside camera position.
+Do not add, remove or replace any building element, plant, vehicle or decoration.`
+
 /** Quando a luz pedida não é a original, a v2 não pode impor "luz do dia". */
-function v2For(light: Render3Light): string {
-  if (light === 'original' || light === 'dia') return PROMPT_V2
-  return PROMPT_V2.split('\n').filter(l => !l.startsWith('LIGHT:')).join('\n')
+function v2For(light: Render3Light, projectType: Render3ProjectType): string {
+  const text = projectType === 'exterior' ? PROMPT_V2_EXTERIOR : PROMPT_V2
+  if (light === 'original' || light === 'dia') return text
+  return text.split('\n').filter(l => !l.startsWith('LIGHT:')).join('\n')
 }
 
 // ── Amostras de material ────────────────────────────────────────────────────
@@ -67,7 +76,7 @@ export function materialSamplesStrong(samples: MaterialSampleSpec[]): { head: st
   const swaps = samples.map((s, i) => `Replace ${s.surface}${where(s)} with the material shown in image ${i + 2}.`).join(' ')
   const checks = samples.map((s, i) => `${s.surface} shows the material of image ${i + 2}, not its original material`).join('; ')
   return {
-    head: `PRIORITY — MATERIAL REPLACEMENT. This request changes specific materials and that change overrides any instruction below to preserve the original materials or textures. ${swaps} Apply each one across the whole visible area of that surface, with perspective and scale that fit the room, matching the sample's colours exactly. Do not apply the samples anywhere else.`,
+    head: `PRIORITY — MATERIAL REPLACEMENT. This request changes specific materials and that change overrides any instruction below to preserve the original materials or textures. ${swaps} Apply each one across the whole visible area of that surface, with perspective and scale that fit the scene, matching the sample's colours exactly. Do not apply the samples anywhere else.`,
     tail: `FINAL CHECK before you output: ${checks}. Everything else is unchanged from image 1.`,
   }
 }
@@ -116,7 +125,7 @@ export async function samplePalette(input: Buffer, k = 3): Promise<PaletteColor[
 export function colourLock(imageIndex: number, surface: string, palette: PaletteColor[]): string {
   const cols = palette.map(c => `${c.name} ${c.hex} (~${Math.round(c.share * 100)}%)`).join(', ')
   const darkest = palette.some(c => /dark/.test(c.name))
-  return `COLOUR LOCK for ${surface}: the base colours of image ${imageIndex} are ${cols}. Keep exactly these colours and their proportions on ${surface}. Do not lighten, bleach, desaturate or recolour them${darkest ? ', and do not turn the dark tones into white or light tones' : ''}; add no colour that is not in the sample. Room light may add highlights, reflections and shadows on top, but the base colours stay these.`
+  return `COLOUR LOCK for ${surface}: the base colours of image ${imageIndex} are ${cols}. Keep exactly these colours and their proportions on ${surface}. Do not lighten, bleach, desaturate or recolour them${darkest ? ', and do not turn the dark tones into white or light tones' : ''}; add no colour that is not in the sample. Scene light may add highlights, reflections and shadows on top, but the base colours stay these.`
 }
 
 // ── Prompt completo ─────────────────────────────────────────────────────────
@@ -147,7 +156,7 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
     refinementText: p.sceneText?.trim() || undefined,
   }
   let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: 'orion' })
-  if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light)}`
+  if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType)}`
   if (!p.samples.length) return prompt
 
   const strong = materialSamplesStrong(p.samples)
