@@ -4,9 +4,47 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import ForceDarkScope from '@/lib/theme/ForceDarkScope'
 import { Logo } from '@/components/brand'
 import { BeforeAfter } from '@/components/landing/BeforeAfter'
+import { MobileCTA } from '@/components/landing/MobileCTA'
+import { FREE_SIGNUP_NODES, SELLABLE_PLANS } from '@/lib/plans'
+import { planSignupPath } from '@/lib/analytics/attribution'
+import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
 import styles from './Lp3.module.css'
 
 const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
+
+// "~30 s": mediana real de duration_ms dos renders concluídos nos 30 dias até
+// 30/11/2026 foi 34 s. Rever se o motor do 3.0 mudar o tempo.
+const FACTS = [
+  { value: '~30 s', label: 'do print ao render' },
+  { value: '4K', label: 'pronto para prancha e impressão' },
+  { value: '0', label: 'GPU, instalação ou comando de IA' },
+  { value: String(FREE_SIGNUP_NODES), label: 'nodes grátis para testar, sem cartão' },
+] as const
+
+const FAQS = [
+  {
+    q: 'O render vai mudar o meu projeto?',
+    a: 'A 3.0 lê o print antes de gerar e confere câmera e exposição contra o original. Ainda assim, a IA pode alterar detalhes: compare com o print antes de levar ao cliente, como nos exemplos desta página.',
+  },
+  {
+    q: 'Preciso escolher qual IA usar?',
+    a: 'Não. Você escolhe o que quer fazer; a SpaceNode escolhe, em cada recurso, a tecnologia que entregou melhor nos nossos testes com projetos reais.',
+  },
+  {
+    q: 'Funciona com o que eu já uso?',
+    a: 'Sim. Qualquer print serve de base: SketchUp, Revit, ArchiCAD, Blender ou outro modelador. Roda no navegador, sem instalar nada. Para SketchUp há também o plugin oficial.',
+  },
+  {
+    q: 'Posso testar sem cartão?',
+    a: `Sim. O cadastro dá ${FREE_SIGNUP_NODES} nodes grátis, sem cartão, e o teste não vira assinatura sozinho. Para continuar, você escolhe um plano e confirma a compra.`,
+  },
+  {
+    q: 'As imagens são minhas?',
+    a: 'São. Use em apresentações, portfólio, redes sociais e impressão, em até 4K.',
+  },
+] as const
+
+const brl = (value: number) => `R$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`
 
 // Empresas cujas tecnologias rodam dentro da SpaceNode. Só nomes em texto,
 // sem logo: evita guia de marca de cada uma e mantém a página tipográfica.
@@ -241,6 +279,79 @@ function Gallery() {
   )
 }
 
+function Facts() {
+  const [ref, seen] = useInView<HTMLElement>()
+  return (
+    <section ref={ref} className={`${styles.facts} ${seen ? styles.seen : ''}`} aria-label="A SpaceNode em números">
+      {FACTS.map((fact, i) => (
+        <div key={fact.label} className={styles.fact} style={{ transitionDelay: `${i * 90}ms` }}>
+          <strong>{fact.value}</strong>
+          <span>{fact.label}</span>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function SketchUp() {
+  const [ref, seen] = useInView<HTMLElement>()
+  return (
+    <section ref={ref} className={`${styles.sketchup} ${seen ? styles.seen : ''}`} aria-labelledby="lp3-sketchup">
+      <p className={styles.eyebrow}>Plugin oficial</p>
+      <h2 id="lp3-sketchup">Sem sair<br />do SketchUp.</h2>
+      <ol className={styles.sketchupSteps}>
+        {['Abra o seu modelo e enquadre a vista.', 'Clique em Renderizar na barra da SpaceNode.', 'O render volta na mesma janela.'].map((text, i) => (
+          <li key={text} className={styles.step} style={{ transitionDelay: `${i * 120}ms` }}>
+            <span className={styles.stepN}>0{i + 1}</span>
+            <p>{text}</p>
+          </li>
+        ))}
+      </ol>
+      <a href="/sketchup" className={styles.linkCta}>Conhecer o plugin <span aria-hidden="true">→</span></a>
+    </section>
+  )
+}
+
+function Plans() {
+  return (
+    <section className={styles.plans} aria-labelledby="lp3-plans">
+      <p className={styles.eyebrow}>Planos</p>
+      <h2 id="lp3-plans">Comece grátis.<span>Assine quando fizer sentido.</span></h2>
+      <ul className={styles.planList}>
+        {SELLABLE_PLANS.map(plan => (
+          <li key={plan.id} className={`${styles.plan} ${plan.recommended ? styles.planRec : ''}`}>
+            <div className={styles.planName}>
+              <strong>{plan.name}</strong>
+              {plan.recommended && <em>Mais escolhido</em>}
+              <span>{plan.description}</span>
+            </div>
+            <div className={styles.planNodes}>{plan.nodes.toLocaleString('pt-BR')} <small>nodes/mês</small></div>
+            <div className={styles.planPrice}>{brl(plan.monthlyPrice)} <small>/mês</small></div>
+            <a href={planSignupPath(plan.id, 'monthly')} className={plan.recommended ? styles.ctaSmall : styles.ctaGhost}>Assinar</a>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.fineprint}>{NODES_ROLLOVER_COPY_LANDING}</p>
+    </section>
+  )
+}
+
+function Faq() {
+  return (
+    <section className={styles.faq} aria-labelledby="lp3-faq">
+      <h2 id="lp3-faq">Perguntas.</h2>
+      <div>
+        {FAQS.map(item => (
+          <details key={item.q} className={styles.faqItem}>
+            <summary>{item.q}<span aria-hidden="true" /></summary>
+            <p>{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function Close() {
   return (
     <section className={styles.close}>
@@ -265,9 +376,14 @@ export function Lp3() {
       <Hero />
       <Manifesto />
       <Steps />
-      <Companies />
+      <Facts />
       <Gallery />
+      <Companies />
+      <SketchUp />
+      <Plans />
+      <Faq />
       <Close />
+      <MobileCTA label="Começar grátis" revealAfter={3.4} />
       <footer className={styles.footer}>
         <span>© 2026 SpaceNode</span>
         <span><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></span>
