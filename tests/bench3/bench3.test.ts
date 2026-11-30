@@ -29,7 +29,7 @@ import { JUDGE_SCHEMA, JUDGE_SYSTEM, READ_SCHEMA, READ_SYSTEM, READ_USER, judgeU
 import { llmCallUsd, planCost } from './economics'
 import { buildLuzHtml, luzSide, matchExposure, type LuzMapEntry, type LuzPair } from './exposure'
 import { runHarness } from './harness'
-import { benchPrompt, generate, uploadInput } from './image'
+import { benchPrompt, generate, materialSamplesBlock, uploadInput } from './image'
 import { blindId, buildLabelsHtml, type LabelCase } from './labels-page'
 import { checkModels, prepImage, visionJson } from './llm'
 import { buildReport, reportMarkdown, type JudgeFile, type OutputMeta, type ReadFile } from './report'
@@ -270,6 +270,48 @@ async function phaseLuz(cases: BenchCase[]) {
   console.log(`[luz] ${pairs.length} pares em ${join(DATA, 'luz.html')}; exporte luz-labels.json para tests/bench3/data/`)
 }
 
+// Teste de amostra de material (30/11): o print vai como imagem 1 e cada
+// amostra como imagem 2, 3… com o nome e a posição da superfície no prompt.
+// As amostras são recortes de materiais bem reconhecíveis de outros prints.
+const SAMPLE_CASES: Array<{ case: string; samples: Array<{ file: string; surface: string; where: string }> }> = [
+  { case: 'interior-muda-01-reuniao-lateral', samples: [
+    { file: 'ladrilho-hidraulico.jpg', surface: 'the floor', where: 'the light wooden floor across the bottom of image 1' },
+  ] },
+  { case: 'interior-muda-03-estacao-a', samples: [
+    { file: 'azulejo-terracota.jpg', surface: 'the back wall', where: 'the beige panelled wall behind the desk, in the centre of image 1' },
+    { file: 'palhinha.jpg', surface: 'the drawer fronts of the wooden drawer unit', where: 'the low wooden drawer cabinet to the right of the desk' },
+  ] },
+  { case: 'interior-apto-14-estante-tv', samples: [
+    { file: 'ladrilho-hidraulico.jpg', surface: 'the floor', where: 'the grey cement floor at the bottom of image 1; keep the dark blue and green rug exactly as it is, on top of the new floor' },
+  ] },
+]
+
+async function phaseAmostras() {
+  const all = listCases()
+  const todo = SAMPLE_CASES.flatMap(sc => GENS.map(g => ({ sc, g, c: all.find(c => c.name === sc.case)! })))
+    .filter(({ sc, g }) => !readJson(outMeta(outKey(sc.case, `${g}.amostra`, 1))))
+  for (const t of todo) if (!t.c) throw new Error(`print não encontrado: ${t.sc.case}`)
+  const cap = approvedCap(todo.reduce((a, { g }) => a + genById(g)!.estUsd, 0))
+  await pool(todo, async ({ sc, g, c }) => {
+    const spec = genById(g)!
+    cap.reserve(spec.estUsd, `amostra ${g}`)
+    const input = readFileSync(c.file)
+    const url = await uploadInput(c.name, input, mimeOf(c.file))
+    const extra = await Promise.all(sc.samples.map(s => uploadInput(`amostra-${s.file}`, readFileSync(join(DATA, 'samples', s.file)), 'image/jpeg')))
+    const prompt = `${benchPrompt(spec, c.projectType)}
+
+${materialSamplesBlock(sc.samples)}`
+    const res = await generate(spec, url, prompt, await srcSize(input), 300_000, extra)
+    const key = outKey(c.name, `${g}.amostra`, 1)
+    let geometry: number | null = null
+    if (res.ok && res.png) { writeFileSync(outPng(key), res.png); geometry = (await computeGeometryScore(input, res.png)).score }
+    writeJson(outMeta(key), { key, case: c.name, gen: `${g}.amostra`, rep: 1, ok: res.ok, error: res.error, geometry, ms: res.ms, usd: spec.estUsd, width: res.width, height: res.height, samples: sc.samples, requestId: res.requestId })
+    appendLedger({ at: new Date().toISOString(), phase: 'B', kind: 'generate', id: `${g}.amostra`, case: c.name, usd: spec.estUsd, estimated: true, ms: res.ms, ok: res.ok, error: res.error })
+    console.log(`[amostra] ${key}: ${res.ok ? `geometria ${geometry!.toFixed(3)}` : `ERRO ${res.error}`} · ${(res.ms / 1000).toFixed(0)}s`)
+  })
+  console.log(`[amostra] gasto estimado: US$ ${cap.total.toFixed(2)}`)
+}
+
 /** A/B cego de prompt: render base × render da variante, os dois com a correção de luz. */
 async function phaseAb(cases: BenchCase[]) {
   if (!VARIANT) throw new Error('fase ab exige BENCH3_PROMPT_VARIANT')
@@ -355,6 +397,7 @@ describe.runIf(ON)(`bench Renderizar 3.0 — fase ${PHASE}`, () => {
       case 'labels': await phaseLabels(cases); break
       case 'luz': await phaseLuz(cases); break
       case 'ab': await phaseAb(cases); break
+      case 'amostras': await phaseAmostras(); break
       case 'report': phaseReport(cases); break
       case 'e2e': await phaseE2E(); break
       default: throw new Error(`BENCH3_PHASE desconhecida: ${PHASE}`)
