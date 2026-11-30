@@ -1,0 +1,303 @@
+.page {
+  --ink: #f5f5f3;
+  --mute: #7a7a76;
+  --line: rgba(255, 255, 255, 0.12);
+  position: relative;
+  background: #000;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.page a { color: inherit; }
+
+.eyebrow {
+  margin: 0 0 20px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+/* ── Nav ─────────────────────────────────────────── */
+.nav {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px clamp(20px, 4vw, 48px);
+  mix-blend-mode: difference;
+}
+.navLogo { display: inline-flex; color: #fff; }
+.navLinks { display: flex; align-items: center; gap: 22px; font-size: 14px; }
+.navLinks a { text-decoration: none; color: #fff; }
+.navCta {
+  padding: 9px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+}
+
+/* ── Hero: cortina guiada pelo scroll ────────────── */
+.hero { position: relative; height: 340vh; }
+.heroStage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+.heroImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: clip-path;
+}
+.heroShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.1) 45%, rgba(0, 0, 0, 0.75) 100%);
+  pointer-events: none;
+}
+.heroLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #fff;
+  box-shadow: 0 0 24px 2px rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+.heroTitle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 20px;
+}
+.heroTitle .eyebrow { color: rgba(255, 255, 255, 0.75); }
+.heroTitle h1 {
+  margin: 0;
+  font-size: clamp(56px, 11vw, 176px);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  text-shadow: 0 2px 60px rgba(0, 0, 0, 0.35);
+}
+.heroScroll {
+  margin: 40px 0 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.heroScroll span { display: inline-block; animation: nudge 1.8s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(5px); } }
+
+.heroEnd {
+  position: absolute;
+  left: clamp(20px, 4vw, 48px);
+  bottom: clamp(72px, 12vh, 120px);
+  max-width: 900px;
+}
+.heroEnd p {
+  margin: 0;
+  font-size: clamp(28px, 4.6vw, 64px);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  color: rgba(255, 255, 255, 0.72);
+}
+.heroEnd .heroEndStrong { color: #fff; }
+
+.heroMeta {
+  position: absolute;
+  inset: auto clamp(20px, 4vw, 48px) 24px;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ── Manifesto: palavras acendem com o scroll ─────── */
+.manifesto {
+  padding: clamp(120px, 22vh, 220px) clamp(20px, 6vw, 96px);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.manifesto p {
+  margin: 0;
+  font-size: clamp(30px, 4.4vw, 64px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.manifesto span { transition: opacity 0.2s linear; }
+
+/* ── Revelação ao entrar ─────────────────────────── */
+.step, .company {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.3s;
+}
+.seen .step, .seen .company { opacity: 1; transform: none; }
+
+/* ── Três tempos ─────────────────────────────────── */
+.steps {
+  padding: 0 clamp(20px, 6vw, 96px) clamp(120px, 20vh, 200px);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.stepsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+}
+.step { padding: 32px 32px 0 0; }
+.step + .step { padding-left: 32px; border-left: 1px solid var(--line); }
+.stepN { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.step h3 {
+  margin: 48px 0 16px;
+  font-size: clamp(48px, 6vw, 88px);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+.step p { margin: 0; max-width: 32ch; font-size: 16px; line-height: 1.55; color: var(--mute); }
+
+/* ── Empresas ────────────────────────────────────── */
+.companies {
+  padding: clamp(100px, 16vh, 160px) clamp(20px, 6vw, 96px);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.companiesHead h2 {
+  margin: 0 0 64px;
+  font-size: clamp(36px, 5.6vw, 80px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.companiesHead h2 span { display: block; color: var(--mute); }
+.companyList { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.company {
+  display: grid;
+  grid-template-columns: 1fr minmax(240px, 380px);
+  align-items: center;
+  gap: 24px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  color: #3a3a38;
+}
+.company:hover, .companyActive { color: var(--ink); }
+.companyInfo { opacity: 0.55; transition: opacity 0.3s; }
+.company:hover .companyInfo, .companyActive .companyInfo { opacity: 1; }
+.companyName {
+  font-size: clamp(40px, 7.4vw, 112px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+.companyInfo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
+.companyInfo strong { font-weight: 500; color: var(--ink); }
+.companyInfo span { color: var(--mute); }
+.companiesLead {
+  margin: 56px 0 0;
+  max-width: 44ch;
+  font-size: clamp(20px, 2vw, 26px);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+.fineprint { margin: 24px 0 0; max-width: 72ch; font-size: 12px; line-height: 1.5; color: #55554f; }
+
+/* ── Galeria ─────────────────────────────────────── */
+.gallery {
+  padding: clamp(80px, 12vh, 140px) clamp(20px, 4vw, 48px);
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.galleryHead { padding: 0 clamp(0px, 2vw, 48px); margin-bottom: 40px; }
+.galleryHead h2 {
+  margin: 0;
+  font-size: clamp(36px, 5vw, 72px);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.galleryGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(12px, 1.6vw, 24px); }
+.galleryItem { margin: 0; }
+.galleryItem figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 2px 0;
+  font-size: 13px;
+}
+.galleryItem small { color: var(--mute); font-size: 13px; }
+
+/* ── Fecho ───────────────────────────────────────── */
+.close {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(140px, 26vh, 260px) 20px;
+}
+.close h2 {
+  margin: 0 0 48px;
+  font-size: clamp(64px, 12vw, 200px);
+  font-weight: 600;
+  line-height: 0.88;
+  letter-spacing: -0.06em;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 30px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000 !important;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 500;
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.cta:hover { transform: scale(1.04); }
+.cta:focus-visible, .navLinks a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.close small { margin-top: 16px; font-size: 13px; color: var(--mute); }
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 24px clamp(20px, 4vw, 48px) 32px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--mute);
+}
+.footer a { text-decoration: none; }
+
+/* ── Mobile ──────────────────────────────────────── */
+@media (max-width: 800px) {
+  .hero { height: 280vh; }
+  .heroMeta span:last-child { display: none; }
+  .navLinks a:first-child { display: none; }
+  .stepsGrid { grid-template-columns: 1fr; }
+  .step, .step + .step { padding: 28px 0; border-left: 0; border-bottom: 1px solid var(--line); }
+  .step h3 { margin-top: 20px; }
+  .company { grid-template-columns: 1fr; gap: 8px; }
+  .galleryGrid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step, .company { opacity: 1; transform: none; transition: none; }
+  .heroScroll span { animation: none; }
+}
