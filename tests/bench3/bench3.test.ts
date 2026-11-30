@@ -27,6 +27,7 @@ import {
 } from './config'
 import { JUDGE_SCHEMA, JUDGE_SYSTEM, READ_SCHEMA, READ_SYSTEM, READ_USER, judgeUser, type JudgeVerdict, type ReadContract } from './contract'
 import { llmCallUsd, planCost } from './economics'
+import { buildLuzHtml, luzSide, matchExposure, type LuzMapEntry, type LuzPair } from './exposure'
 import { runHarness } from './harness'
 import { benchPrompt, generate, uploadInput } from './image'
 import { blindId, buildLabelsHtml, type LabelCase } from './labels-page'
@@ -49,6 +50,8 @@ const REPEAT = Math.max(1, Math.min(5, Number(process.env.BENCH3_REPEAT) || DEFA
 const JUDGED_REPEATS = Math.max(1, Number(process.env.BENCH3_JUDGED_REPEATS) || 1)
 const LABEL_REPEATS = Math.max(1, Number(process.env.BENCH3_LABEL_REPEATS) || 1)
 const LIMIT = Number(process.env.BENCH3_LIMIT) || undefined
+// Recorte por nome (prefixo), p.ex. rotular só uma parte dos prints.
+const CASES = list(process.env.BENCH3_CASES, [])
 const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.BENCH3_CONCURRENCY) || 4))
 const BLIND_DIR = join(DATA, 'blind')
 const INVENTORY_FROM = process.env.BENCH3_INVENTORY_FROM?.trim() || 'sonnet55'
@@ -225,6 +228,33 @@ function phaseLabels(cases: BenchCase[]) {
   console.log('[labels] abra no navegador, rotule e use "Exportar labels.json"; salve o arquivo em tests/bench3/data/labels.json')
 }
 
+async function phaseLuz(cases: BenchCase[]) {
+  const dir = join(DATA, 'luz')
+  mkdirSync(dir, { recursive: true })
+  const strength = Number(process.env.BENCH3_LUZ_STRENGTH) || 0.6
+  const rel = (p: string) => relative(DATA, p).replace(/\\/g, '/')
+  const pairs: LuzPair[] = []
+  const map: Record<string, LuzMapEntry & { before: number; after: number; target: number }> = {}
+  for (const c of cases) {
+    for (const g of GENS) {
+      const key = outKey(c.name, g, 1)
+      if (!readJson<OutputMeta>(outMeta(key))?.ok) continue
+      const id = blindId(`luz:${key}`)
+      const raw = join(dir, `${id}-r.png`), fix = join(dir, `${id}-f.png`)
+      if (!existsSync(raw)) copyFileSync(outPng(key), raw)
+      const f = await matchExposure(readFileSync(outPng(key)), c.file, strength)
+      writeFileSync(fix, f.png)
+      const fixed = luzSide(key)
+      map[id] = { key, fixed, gamma: f.gamma, before: f.before, after: f.after, target: f.target }
+      pairs.push({ id, caseName: c.name, input: rel(c.file), a: rel(fixed === 'a' ? fix : raw), b: rel(fixed === 'a' ? raw : fix) })
+      console.log(`[luz] ${key}: mediana ${f.before.toFixed(0)} → ${f.after.toFixed(0)} (γ ${f.gamma.toFixed(2)})`)
+    }
+  }
+  writeJson(join(dir, 'map.json'), map)
+  writeFileSync(join(DATA, 'luz.html'), buildLuzHtml(pairs))
+  console.log(`[luz] ${pairs.length} pares em ${join(DATA, 'luz.html')}; exporte luz-labels.json para tests/bench3/data/`)
+}
+
 function phaseReport(cases: BenchCase[]) {
   const r = buildReport({ cases, repeat: REPEAT, generators: GENS, readers: READERS, judges: JUDGES })
   writeJson(join(DATA, 'report.json'), r)
@@ -271,7 +301,7 @@ async function phaseE2E() {
 describe.runIf(ON)(`bench Renderizar 3.0 — fase ${PHASE}`, () => {
   it(PHASE, async () => {
     ensureDirs()
-    const cases = listCases(LIMIT)
+    const cases = listCases(LIMIT).filter(c => !CASES.length || CASES.some(p => c.name.startsWith(p)))
     console.log(`[bench3] fase ${PHASE} · ${cases.length} casos · leitores ${READERS.join(',')} · motores ${GENS.join(',')} · juízes ${JUDGES.join(',')} · LLMs no catálogo: ${LLMS.length}`)
     switch (PHASE) {
       case 'plan': printPlan(cases.length || 60); break
@@ -280,6 +310,7 @@ describe.runIf(ON)(`bench Renderizar 3.0 — fase ${PHASE}`, () => {
       case 'generate': expect(cases.length, 'sem inputs').toBeGreaterThan(0); await phaseGenerate(cases); break
       case 'judge': await phaseJudge(cases); break
       case 'labels': phaseLabels(cases); break
+      case 'luz': await phaseLuz(cases); break
       case 'report': phaseReport(cases); break
       case 'e2e': await phaseE2E(); break
       default: throw new Error(`BENCH3_PHASE desconhecida: ${PHASE}`)
