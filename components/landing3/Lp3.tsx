@@ -5,7 +5,7 @@ import ForceDarkScope from '@/lib/theme/ForceDarkScope'
 import { Logo } from '@/components/brand'
 import { BeforeAfter } from '@/components/landing/BeforeAfter'
 import { MobileCTA } from '@/components/landing/MobileCTA'
-import { FREE_SIGNUP_NODES, SELLABLE_PLANS } from '@/lib/plans'
+import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SELLABLE_PLANS, type BillingCycle } from '@/lib/plans'
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
 import styles from './Lp3.module.css'
@@ -312,11 +312,29 @@ function SketchUp() {
   )
 }
 
+// O anual é o destaque: abre selecionado e o preço mensal aparece riscado ao
+// lado. Sem a flag de cobrança anual, a seção volta a ser só mensal.
 function Plans() {
+  const [billing, setBilling] = useState<BillingCycle>(ANNUAL_BILLING_ENABLED ? 'annual' : 'monthly')
+  const annual = billing === 'annual'
   return (
     <section className={styles.plans} aria-labelledby="lp3-plans">
       <p className={styles.eyebrow}>Planos</p>
-      <h2 id="lp3-plans">Comece grátis.<span>Assine quando fizer sentido.</span></h2>
+      <h2 id="lp3-plans">
+        {ANNUAL_BILLING_ENABLED
+          ? <>Assine no anual.<span>Pague {ANNUAL_DISCOUNT_PERCENT}% menos o ano inteiro.</span></>
+          : <>Comece grátis.<span>Assine quando fizer sentido.</span></>}
+      </h2>
+      {ANNUAL_BILLING_ENABLED && (
+        <div className={styles.billing} role="radiogroup" aria-label="Forma de cobrança">
+          <button type="button" role="radio" aria-checked={annual} onClick={() => setBilling('annual')}>
+            Anual <em>−{ANNUAL_DISCOUNT_PERCENT}%</em>
+          </button>
+          <button type="button" role="radio" aria-checked={!annual} onClick={() => setBilling('monthly')}>
+            Mensal
+          </button>
+        </div>
+      )}
       <ul className={styles.planList}>
         {SELLABLE_PLANS.map(plan => (
           <li key={plan.id} className={`${styles.plan} ${plan.recommended ? styles.planRec : ''}`}>
@@ -326,8 +344,12 @@ function Plans() {
               <span>{plan.description}</span>
             </div>
             <div className={styles.planNodes}>{plan.nodes.toLocaleString('pt-BR')} <small>nodes/mês</small></div>
-            <div className={styles.planPrice}>{brl(plan.monthlyPrice)} <small>/mês</small></div>
-            <a href={planSignupPath(plan.id, 'monthly')} className={plan.recommended ? styles.ctaSmall : styles.ctaGhost}>Assinar</a>
+            <div className={styles.planPrice}>
+              {annual && <s>{brl(plan.monthlyPrice)}</s>}
+              {brl(annual ? plan.annualMonthlyPrice : plan.monthlyPrice)} <small>/mês</small>
+              {annual && <span>{brl(plan.annualTotal)} cobrados uma vez por ano</span>}
+            </div>
+            <a href={planSignupPath(plan.id, billing)} className={plan.recommended ? styles.ctaSmall : styles.ctaGhost}>Assinar</a>
           </li>
         ))}
       </ul>
