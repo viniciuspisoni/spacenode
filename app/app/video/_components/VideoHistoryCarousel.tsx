@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { getVideoModel } from '@/lib/video/models'
 import { getCameraMotion } from '@/lib/video/cameraPresets'
 import { getVideoTypePreset } from '@/lib/video/videoPresets'
+import { TAKES, isTakeId } from '@/lib/video/direction/takes'
 
 // Configuração de produto persistida no config_snapshot (gerações novas).
 // Vídeos antigos não têm — a UI degrada para motor + duração.
@@ -117,7 +118,8 @@ function HistoryCard({
 }) {
   const model  = getVideoModel(item.style)
   const preset = item.settings?.video_type ? getVideoTypePreset(item.settings.video_type) : undefined
-  const motion = item.settings?.camera_motion ? getCameraMotion(item.settings.camera_motion) : undefined
+  const cam    = item.settings?.camera_motion
+  const motion = isTakeId(cam) ? TAKES[cam] : cam ? getCameraMotion(cam) : undefined
   const failed = item.status === 'failed' || !item.output_url
 
   return (

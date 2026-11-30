@@ -28,6 +28,10 @@
     {
       "path": "/api/cron/annual-nodes",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/video-jobs",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
