@@ -29,7 +29,7 @@ import { JUDGE_SCHEMA, JUDGE_SYSTEM, READ_SCHEMA, READ_SYSTEM, READ_USER, judgeU
 import { llmCallUsd, planCost } from './economics'
 import { buildLuzHtml, luzSide, matchExposure, type LuzMapEntry, type LuzPair } from './exposure'
 import { runHarness } from './harness'
-import { benchPrompt, generate, materialSamplesBlock, materialSamplesStrong, uploadInput } from './image'
+import { benchPrompt, colourLock, generate, materialSamplesBlock, materialSamplesStrong, samplePalette, uploadInput } from './image'
 import { blindId, buildLabelsHtml, type LabelCase } from './labels-page'
 import { checkModels, prepImage, visionJson } from './llm'
 import { buildReport, reportMarkdown, type JudgeFile, type OutputMeta, type ReadFile } from './report'
@@ -287,11 +287,16 @@ const SAMPLE_CASES: Array<{ case: string; samples: Array<{ file: string; surface
 ]
 
 // BENCH3_SAMPLE_PROMPT=forte: troca no topo do prompt + checagem no fim.
+// BENCH3_SAMPLE_PROMPT=cor: o forte + trava de cor com a paleta medida da amostra.
+// BENCH3_SAMPLE_PROMPT=cor-camera: o cor + trava de câmera DENTRO do bloco do topo
+// (com só a trava de cor, a câmera mudou em 2 de 4 renders de piso).
 const SAMPLE_MODE = process.env.BENCH3_SAMPLE_PROMPT?.trim() || ''
 const sampleTag = (g: string) => `${g}.amostra${SAMPLE_MODE ? `-${SAMPLE_MODE}` : ''}`
 
+const CAMERA_LOCK = 'CAMERA LOCK — this is a material change only: keep the exact camera position, height, angle, framing, crop, zoom and field of view of image 1, and keep every object, wall, opening and rug in the same place and size. Do not widen, tilt or re-compose the view.'
+
 async function phaseAmostras() {
-  if (SAMPLE_MODE && SAMPLE_MODE !== 'forte') throw new Error(`BENCH3_SAMPLE_PROMPT desconhecido: ${SAMPLE_MODE}`)
+  if (SAMPLE_MODE && !['forte', 'cor', 'cor-camera'].includes(SAMPLE_MODE)) throw new Error(`BENCH3_SAMPLE_PROMPT desconhecido: ${SAMPLE_MODE}`)
   const all = listCases()
   const todo = SAMPLE_CASES.flatMap(sc => GENS.flatMap(g => Array.from({ length: REPEAT }, (_, i) => ({ sc, g, rep: i + 1, c: all.find(c => c.name === sc.case)! }))))
     .filter(({ sc, g, rep }) => !readJson(outMeta(outKey(sc.case, sampleTag(g), rep))))
@@ -303,7 +308,16 @@ async function phaseAmostras() {
     const input = readFileSync(c.file)
     const url = await uploadInput(c.name, input, mimeOf(c.file))
     const extra = await Promise.all(sc.samples.map(s => uploadInput(`amostra-${s.file}`, readFileSync(join(DATA, 'samples', s.file)), 'image/jpeg')))
-    const strong = SAMPLE_MODE === 'forte' ? materialSamplesStrong(sc.samples) : null
+    const strong = SAMPLE_MODE ? materialSamplesStrong(sc.samples) : null
+    if (strong && SAMPLE_MODE.startsWith('cor')) {
+      const locks = await Promise.all(sc.samples.map(async (sm, i) => colourLock(i + 2, sm.surface, await samplePalette(readFileSync(join(DATA, 'samples', sm.file))))))
+      strong.head = `${strong.head} ${locks.join(' ')}`
+      strong.tail = `${strong.tail} The sample colours are unchanged: not lighter, not whiter.`
+    }
+    if (strong && SAMPLE_MODE === 'cor-camera') {
+      strong.head = `${CAMERA_LOCK} ${strong.head}`
+      strong.tail = `${strong.tail} The camera, framing, crop and field of view are identical to image 1.`
+    }
     const prompt = strong
       ? `${strong.head}
 
