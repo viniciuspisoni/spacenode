@@ -1,0 +1,277 @@
+'use client'
+
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import ForceDarkScope from '@/lib/theme/ForceDarkScope'
+import { Logo } from '@/components/brand'
+import { BeforeAfter } from '@/components/landing/BeforeAfter'
+import styles from './Lp3.module.css'
+
+const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
+
+// Empresas cujas tecnologias rodam dentro da SpaceNode. Só nomes em texto,
+// sem logo: evita guia de marca de cada uma e mantém a página tipográfica.
+// `v3: true` = entra com o 3.0. O dono decidiu em 30/11/2026 manter Anthropic
+// e Microsoft na lista; a página só vai ao ar junto com o 3.0, quando as duas
+// já rodam no Renderizar.
+const COMPANIES = [
+  { name: 'Google', models: 'Gemini · Nano Banana · Veo', role: 'Lê a cena, gera imagens e dá movimento aos ambientes.' },
+  { name: 'OpenAI', models: 'GPT Image', role: 'Gera visualizações novas a partir do seu projeto.' },
+  { name: 'Anthropic', models: 'Claude', role: 'Lê o print antes do render: paredes, materiais, luz.', v3: true },
+  { name: 'Microsoft', models: 'MAI-Image', role: 'O motor de render fotorrealista do 3.0.', v3: true },
+  { name: 'ByteDance', models: 'Seedream', role: 'Cria e edita imagens com fidelidade ao desenho.' },
+  { name: 'Kling AI', models: 'Kling', role: 'Transforma uma imagem do projeto em vídeo.' },
+  { name: 'Topaz Labs', models: 'Topaz', role: 'Amplia e recupera detalhes até a impressão.' },
+] as const
+
+const STEPS = [
+  { n: '01', title: 'Lê.', text: 'Antes do primeiro pixel, a IA descreve o seu print: cada superfície, cada material, cada luminária, de onde vem a luz.' },
+  { n: '02', title: 'Gera.', text: 'O render sai a partir dessa leitura, travado na sua câmera e na sua geometria. Nada de parede inventada.' },
+  { n: '03', title: 'Confere.', text: 'Enquadramento e exposição são checados contra o original. O que fugiu do projeto não chega até você.' },
+] as const
+
+const GALLERY = [
+  { id: 94, scene: 'Cozinha com marcenaria', credit: 'muda arquitetura' },
+  { id: 13, scene: 'Fachada residencial', credit: 'Natália Benchimol Maggi' },
+  { id: 25, scene: 'Escritório', credit: 'Bruna Plentz' },
+  { id: 345, scene: 'Quarto com detalhes amarelos', credit: 'Nathalia Costa' },
+] as const
+
+const MANIFESTO = 'Antes de desenhar, a SpaceNode 3.0 entende o que você projetou. Cada parede, cada material, cada fonte de luz. Depois disso, o render é só consequência.'
+
+/** Progresso 0→1 de um bloco alto enquanto ele atravessa a viewport. */
+function useScrollProgress(ref: RefObject<HTMLElement | null>, mode: 'sticky' | 'pass' = 'sticky') {
+  const [progress, setProgress] = useState(0)
+  useEffect(() => {
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const el = ref.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const vh = window.innerHeight
+      const p = mode === 'sticky'
+        ? -rect.top / Math.max(1, rect.height - vh)
+        : (vh * 0.85 - rect.top) / Math.max(1, rect.height + vh * 0.2)
+      setProgress(Math.min(1, Math.max(0, p)))
+    }
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [ref, mode])
+  return progress
+}
+
+/** Revela uma vez ao entrar na tela. */
+function useInView<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setSeen(true); io.disconnect() }
+    }, { threshold: 0.2 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return [ref, seen] as const
+}
+
+const clamp = (v: number) => Math.min(1, Math.max(0, v))
+
+function Hero() {
+  const ref = useRef<HTMLElement>(null)
+  const p = useScrollProgress(ref)
+  // 0–0.12 título parado · 0.12–0.78 a cortina passa · 0.78–1 frase final
+  const wipe = clamp((p - 0.12) / 0.66)
+  const titleOut = clamp(p / 0.14)
+  const endIn = clamp((p - 0.8) / 0.12)
+
+  return (
+    <section ref={ref} className={styles.hero} aria-label="Do SketchUp ao render">
+      <div className={styles.heroStage}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.heroImg} src="/projetos-aprovados/142-base.webp" alt="Print do SketchUp de um pátio com espelho d’água" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className={styles.heroImg}
+          src="/projetos-aprovados/142.webp"
+          alt="O mesmo pátio renderizado na SpaceNode"
+          style={{ clipPath: `inset(0 0 0 ${(1 - wipe) * 100}%)` }}
+        />
+        <div className={styles.heroShade} style={{ opacity: 0.55 - wipe * 0.25 }} />
+        <div className={styles.heroLine} style={{ left: `${(1 - wipe) * 100}%`, opacity: wipe > 0 && wipe < 1 ? 1 : 0 }} />
+
+        <div className={styles.heroTitle} style={{ opacity: 1 - titleOut, transform: `translateY(${titleOut * -40}px)` }}>
+          <p className={styles.eyebrow}>SpaceNode 3.0</p>
+          <h1>Do SketchUp<br />ao real.</h1>
+          <p className={styles.heroScroll}>Role para ver <span aria-hidden="true">↓</span></p>
+        </div>
+
+        <div className={styles.heroEnd} style={{ opacity: endIn, transform: `translateY(${(1 - endIn) * 24}px)` }}>
+          <p>Mesma câmera. Mesma geometria.</p>
+          <p className={styles.heroEndStrong}>Outra realidade.</p>
+        </div>
+
+        <div className={styles.heroMeta}>
+          <span>{wipe < 0.5 ? 'Print do SketchUp' : 'Render SpaceNode'}</span>
+          <span>Pátio com espelho d’água · muda arquitetura</span>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Manifesto() {
+  const ref = useRef<HTMLElement>(null)
+  const p = useScrollProgress(ref, 'pass')
+  const words = MANIFESTO.split(' ')
+  const lit = p * 1.25 * words.length
+  return (
+    <section ref={ref} className={styles.manifesto}>
+      <p>
+        {words.map((word, i) => (
+          <span key={i} style={{ opacity: clamp(lit - i) * 0.82 + 0.18 }}>{word} </span>
+        ))}
+      </p>
+    </section>
+  )
+}
+
+function Steps() {
+  const [ref, seen] = useInView<HTMLElement>()
+  return (
+    <section ref={ref} className={`${styles.steps} ${seen ? styles.seen : ''}`}>
+      <p className={styles.eyebrow}>Como o 3.0 pensa</p>
+      <div className={styles.stepsGrid}>
+        {STEPS.map((step, i) => (
+          <article key={step.n} className={styles.step} style={{ transitionDelay: `${i * 120}ms` }}>
+            <span className={styles.stepN}>{step.n}</span>
+            <h3>{step.title}</h3>
+            <p>{step.text}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Companies() {
+  const [ref, seen] = useInView<HTMLElement>()
+  const rows = useRef<Array<HTMLLIElement | null>>([])
+  const [active, setActive] = useState(-1)
+  useEffect(() => {
+    // A linha que cruza a faixa central da tela acende (funciona sem hover).
+    const io = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) setActive(rows.current.indexOf(entry.target as HTMLLIElement))
+      }
+    }, { rootMargin: '-45% 0px -45% 0px' })
+    rows.current.forEach(row => row && io.observe(row))
+    return () => io.disconnect()
+  }, [])
+  return (
+    <section ref={ref} className={`${styles.companies} ${seen ? styles.seen : ''}`} aria-labelledby="lp3-companies">
+      <div className={styles.companiesHead}>
+        <p className={styles.eyebrow}>Quem está por trás</p>
+        <h2 id="lp3-companies">
+          Bilhões em pesquisa de IA.
+          <span>Um clique no seu SketchUp.</span>
+        </h2>
+      </div>
+
+      <ul className={styles.companyList}>
+        {COMPANIES.map((company, i) => (
+          <li
+            key={company.name}
+            ref={el => { rows.current[i] = el }}
+            className={`${styles.company} ${active === i ? styles.companyActive : ''}`}
+            style={{ transitionDelay: seen && active === -1 ? `${i * 70}ms` : '0ms' }}
+          >
+            <span className={styles.companyName}>{company.name}</span>
+            <span className={styles.companyInfo}>
+              <strong>{company.models}</strong>
+              <span>{company.role}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <p className={styles.companiesLead}>
+        Você não precisa escolher entre elas. A SpaceNode testa cada modelo contra projetos reais de arquitetos e usa, em cada recurso, o que entrega melhor.
+      </p>
+      <p className={styles.fineprint}>
+        A SpaceNode é uma empresa independente. Os nomes citados pertencem às respectivas empresas e indicam as tecnologias usadas na plataforma, sem implicar parceria ou endosso.
+      </p>
+    </section>
+  )
+}
+
+function Gallery() {
+  return (
+    <section className={styles.gallery} aria-labelledby="lp3-gallery">
+      <div className={styles.galleryHead}>
+        <p className={styles.eyebrow}>Projetos reais</p>
+        <h2 id="lp3-gallery">Arraste. Compare. Respire.</h2>
+      </div>
+      <div className={styles.galleryGrid}>
+        {GALLERY.map(item => (
+          <figure key={item.id} className={styles.galleryItem}>
+            <BeforeAfter
+              base={`/projetos-aprovados/${item.id}-base.webp`}
+              render={`/projetos-aprovados/${item.id}.webp`}
+              caption={item.scene}
+              aspect="16 / 9"
+              sizes="(max-width: 800px) 100vw, 50vw"
+            />
+            <figcaption>
+              <span>{item.scene}</span>
+              <small>{item.credit}</small>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Close() {
+  return (
+    <section className={styles.close}>
+      <h2>Renderize<br />o próximo.</h2>
+      <a href={SIGNUP} className={styles.cta}>Começar grátis <span aria-hidden="true">→</span></a>
+      <small>80 nodes grátis · sem cartão</small>
+    </section>
+  )
+}
+
+export function Lp3() {
+  return (
+    <main className={styles.page}>
+      <ForceDarkScope />
+      <header className={styles.nav}>
+        <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={26} /></a>
+        <nav className={styles.navLinks}>
+          <a href="/login">Entrar</a>
+          <a href={SIGNUP} className={styles.navCta}>Começar grátis</a>
+        </nav>
+      </header>
+      <Hero />
+      <Manifesto />
+      <Steps />
+      <Companies />
+      <Gallery />
+      <Close />
+      <footer className={styles.footer}>
+        <span>© 2026 SpaceNode</span>
+        <span><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></span>
+      </footer>
+    </main>
+  )
+}
