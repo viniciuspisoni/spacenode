@@ -1,4 +1,6 @@
 const VIDEO_ENGINE_LABELS: Record<string, string> = {
+  'kling/v4/image-to-video':                              'Animar 3.0',
+  'bytedance/seedance-2.5/flash/image-to-video':          'Animar 3.0 (reserva)',
   'fal-ai/kling-video/v2.5-turbo/pro/image-to-video':    'Rápido',
   'fal-ai/kling-video/v3/pro/image-to-video':             'Cinemático (legado)',
   'fal-ai/veo3.1/image-to-video':                         'Cinemático',
