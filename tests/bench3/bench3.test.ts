@@ -29,7 +29,7 @@ import { JUDGE_SCHEMA, JUDGE_SYSTEM, READ_SCHEMA, READ_SYSTEM, READ_USER, judgeU
 import { llmCallUsd, planCost } from './economics'
 import { buildLuzHtml, luzSide, matchExposure, type LuzMapEntry, type LuzPair } from './exposure'
 import { runHarness } from './harness'
-import { benchPrompt, generate, materialSamplesBlock, uploadInput } from './image'
+import { benchPrompt, generate, materialSamplesBlock, materialSamplesStrong, uploadInput } from './image'
 import { blindId, buildLabelsHtml, type LabelCase } from './labels-page'
 import { checkModels, prepImage, visionJson } from './llm'
 import { buildReport, reportMarkdown, type JudgeFile, type OutputMeta, type ReadFile } from './report'
@@ -286,27 +286,41 @@ const SAMPLE_CASES: Array<{ case: string; samples: Array<{ file: string; surface
   ] },
 ]
 
+// BENCH3_SAMPLE_PROMPT=forte: troca no topo do prompt + checagem no fim.
+const SAMPLE_MODE = process.env.BENCH3_SAMPLE_PROMPT?.trim() || ''
+const sampleTag = (g: string) => `${g}.amostra${SAMPLE_MODE ? `-${SAMPLE_MODE}` : ''}`
+
 async function phaseAmostras() {
+  if (SAMPLE_MODE && SAMPLE_MODE !== 'forte') throw new Error(`BENCH3_SAMPLE_PROMPT desconhecido: ${SAMPLE_MODE}`)
   const all = listCases()
-  const todo = SAMPLE_CASES.flatMap(sc => GENS.map(g => ({ sc, g, c: all.find(c => c.name === sc.case)! })))
-    .filter(({ sc, g }) => !readJson(outMeta(outKey(sc.case, `${g}.amostra`, 1))))
+  const todo = SAMPLE_CASES.flatMap(sc => GENS.flatMap(g => Array.from({ length: REPEAT }, (_, i) => ({ sc, g, rep: i + 1, c: all.find(c => c.name === sc.case)! }))))
+    .filter(({ sc, g, rep }) => !readJson(outMeta(outKey(sc.case, sampleTag(g), rep))))
   for (const t of todo) if (!t.c) throw new Error(`print não encontrado: ${t.sc.case}`)
   const cap = approvedCap(todo.reduce((a, { g }) => a + genById(g)!.estUsd, 0))
-  await pool(todo, async ({ sc, g, c }) => {
+  await pool(todo, async ({ sc, g, rep, c }) => {
     const spec = genById(g)!
     cap.reserve(spec.estUsd, `amostra ${g}`)
     const input = readFileSync(c.file)
     const url = await uploadInput(c.name, input, mimeOf(c.file))
     const extra = await Promise.all(sc.samples.map(s => uploadInput(`amostra-${s.file}`, readFileSync(join(DATA, 'samples', s.file)), 'image/jpeg')))
-    const prompt = `${benchPrompt(spec, c.projectType)}
+    const strong = SAMPLE_MODE === 'forte' ? materialSamplesStrong(sc.samples) : null
+    const prompt = strong
+      ? `${strong.head}
+
+${benchPrompt(spec, c.projectType)}
+
+${materialSamplesBlock(sc.samples)}
+
+${strong.tail}`
+      : `${benchPrompt(spec, c.projectType)}
 
 ${materialSamplesBlock(sc.samples)}`
     const res = await generate(spec, url, prompt, await srcSize(input), 300_000, extra)
-    const key = outKey(c.name, `${g}.amostra`, 1)
+    const key = outKey(c.name, sampleTag(g), rep)
     let geometry: number | null = null
     if (res.ok && res.png) { writeFileSync(outPng(key), res.png); geometry = (await computeGeometryScore(input, res.png)).score }
-    writeJson(outMeta(key), { key, case: c.name, gen: `${g}.amostra`, rep: 1, ok: res.ok, error: res.error, geometry, ms: res.ms, usd: spec.estUsd, width: res.width, height: res.height, samples: sc.samples, requestId: res.requestId })
-    appendLedger({ at: new Date().toISOString(), phase: 'B', kind: 'generate', id: `${g}.amostra`, case: c.name, usd: spec.estUsd, estimated: true, ms: res.ms, ok: res.ok, error: res.error })
+    writeJson(outMeta(key), { key, case: c.name, gen: sampleTag(g), rep, ok: res.ok, error: res.error, geometry, ms: res.ms, usd: spec.estUsd, width: res.width, height: res.height, samples: sc.samples, requestId: res.requestId })
+    appendLedger({ at: new Date().toISOString(), phase: 'B', kind: 'generate', id: sampleTag(g), case: c.name, usd: spec.estUsd, estimated: true, ms: res.ms, ok: res.ok, error: res.error })
     console.log(`[amostra] ${key}: ${res.ok ? `geometria ${geometry!.toFixed(3)}` : `ERRO ${res.error}`} · ${(res.ms / 1000).toFixed(0)}s`)
   })
   console.log(`[amostra] gasto estimado: US$ ${cap.total.toFixed(2)}`)

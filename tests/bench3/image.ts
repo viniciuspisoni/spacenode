@@ -69,6 +69,21 @@ export function materialSamplesBlock(samples: Array<{ surface: string; where: st
   return `MATERIAL SAMPLES (photographic evidence, not inspiration): ${lines.join('; ')}. Reproduce each sample EXACTLY on its named surface only: same colour, same pattern and texture, at a scale that fits the room. Samples never change geometry, camera, layout, furniture or any other material; everything not named here stays exactly as in image 1. Never paste a sample as a flat picture or decal.`
 }
 
+/**
+ * Versão reforçada (30/11): o MAI Flash ignorou as amostras de piso porque o
+ * prompt base de fidelidade máxima manda preservar os materiais "pixel a
+ * pixel". Aqui a troca vem ANTES do prompt base, como exceção explícita a essa
+ * regra, e é repetida no fim como checagem.
+ */
+export function materialSamplesStrong(samples: Array<{ surface: string; where: string }>): { head: string; tail: string } {
+  const swaps = samples.map((s, i) => `Replace ${s.surface} (${s.where}) with the material shown in image ${i + 2}.`).join(' ')
+  const checks = samples.map((s, i) => `${s.surface} shows the material of image ${i + 2}, not its original material`).join('; ')
+  return {
+    head: `PRIORITY — MATERIAL REPLACEMENT. This request changes specific materials and that change overrides any instruction below to preserve the original materials or textures. ${swaps} Apply each one across the whole visible area of that surface, with perspective and scale that fit the room, matching the sample's colours exactly. Do not apply the samples anywhere else.`,
+    tail: `FINAL CHECK before you output: ${checks}. Everything else is unchanged from image 1.`,
+  }
+}
+
 export async function generate(gen: GeneratorSpec, inputUrl: string, prompt: string, src: { width: number; height: number } | null, timeoutMs = 300_000, extraUrls: string[] = []): Promise<GenResult> {
   falReady()
   const started = Date.now()
