@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { GENERATORS, LLMS, SAME_FAMILY, nodeUsd, ESSENCE_ANNUAL_NODE_BRL, size2k } from './config'
-import { JUDGE_SCHEMA, READ_SCHEMA, contractToBriefing, judgeUser, strictPass, type JudgeVerdict, type ReadContract } from './contract'
+import { JUDGE_SCHEMA, READ_SCHEMA, contractToBriefing, fotoDefects, judgeUser, strictPass, type JudgeVerdict, type ReadContract } from './contract'
 import { cohenKappa, deliveryUsd, llmCallUsd, marginAt, marginStudio, nodesFor75, pickWinner, planCost, wilson } from './economics'
 import { pickDelivered, type Attempt } from './harness'
 import { blindId, buildLabelsHtml, shuffleSeeded } from './labels-page'
@@ -125,6 +125,13 @@ describe('contrato', () => {
     expect(strictPass(bad, contract)).toBe(false)
     expect(strictPass(verdict({ camera_preservada: false }), contract)).toBe(false)
     expect(strictPass(verdict({ veredito: 'retry_localizado' }), contract)).toBe(false)
+  })
+
+  it('aprovação estrita: defeito fotográfico reprova mesmo com "entregar"; v1 sem foto segue valendo', () => {
+    const foto = { exposicao: 'correta', cor_da_luz: 'neutra', texturas: 'legiveis', sombras: 'naturais', aspecto: 'fotografico', evidencia: '' } as const
+    expect(strictPass(verdict({ foto }), contract)).toBe(true)
+    expect(strictPass(verdict({ foto: { ...foto, exposicao: 'escura' } }), contract)).toBe(false)
+    expect(fotoDefects({ ...foto, cor_da_luz: 'amarelada', texturas: 'chapadas' })).toEqual(['cor_da_luz:amarelada', 'texturas:chapadas'])
   })
 
   it('checklist marca críticos e o briefing preserva só críticos', () => {

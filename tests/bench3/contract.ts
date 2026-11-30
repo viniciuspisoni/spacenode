@@ -87,7 +87,23 @@ export const READ_USER = 'Leia este print e devolva o contrato no schema pedido.
 
 // ── Conferência ─────────────────────────────────────────────────────────────
 
+// Juiz v2 (28/11): o v1 dava 4–5 em luz/fotorrealismo para tudo (kappa ~0
+// contra o dono), e a maioria das reprovações humanas foi de luz e textura.
+// As notas soltas foram trocadas por respostas fechadas com evidência, que
+// vêm ANTES do checklist de itens e entram no veredito estrito.
+export const FOTO_OK = {
+  exposicao: 'correta', cor_da_luz: 'neutra', texturas: 'legiveis', sombras: 'naturais', aspecto: 'fotografico',
+} as const
+
 export const JUDGE_SCHEMA = obj({
+  foto: obj({
+    exposicao: en(['correta', 'escura', 'estourada']),
+    cor_da_luz: en(['neutra', 'amarelada', 'azulada', 'dominante_estranha']),
+    texturas: en(['legiveis', 'chapadas']),
+    sombras: en(['naturais', 'fracas', 'duras']),
+    aspecto: en(['fotografico', 'cg_aparente']),
+    evidencia: str('o que nos pixels sustenta cada resposta acima, em uma ou duas frases'),
+  }),
   itens: arr(obj({
     id: { type: 'integer' },
     presente: bool,
@@ -106,7 +122,23 @@ export const JUDGE_SCHEMA = obj({
   correcao: str('instrução curta para o retry, nomeando os itens; vazio se entregar'),
 })
 
+export interface FotoCheck {
+  exposicao: 'correta' | 'escura' | 'estourada'
+  cor_da_luz: 'neutra' | 'amarelada' | 'azulada' | 'dominante_estranha'
+  texturas: 'legiveis' | 'chapadas'
+  sombras: 'naturais' | 'fracas' | 'duras'
+  aspecto: 'fotografico' | 'cg_aparente'
+  evidencia: string
+}
+
+/** Defeitos fotográficos apontados (vazio = foto ok). */
+export function fotoDefects(f: FotoCheck): string[] {
+  return (Object.keys(FOTO_OK) as Array<keyof typeof FOTO_OK>).filter(k => f[k] !== FOTO_OK[k]).map(k => `${k}:${f[k]}`)
+}
+
 export interface JudgeVerdict {
+  /** Ausente nos vereditos do juiz v1. */
+  foto?: FotoCheck
   itens: Array<{ id: number; presente: boolean; mesma_posicao: boolean; mesmo_material: boolean; defeito: string }>
   extras_indevidos: string[]
   camera_preservada: boolean
@@ -119,14 +151,23 @@ export interface JudgeVerdict {
   correcao: string
 }
 
-export const JUDGE_SYSTEM = `You are the quality gate of an architectural rendering service for Brazilian architects. Image 1 is the architect's original screenshot. Image 2 is the photorealistic render produced from it. The product promise: the render must be the SAME project — same camera, geometry, openings, furniture, layout and materials — only rendered photographically (better light, shadows, reflections, texture realism). A redesign is a failure even if it looks beautiful.
+export const JUDGE_SYSTEM = `You are the quality gate of an architectural rendering service for Brazilian architects. Image 1 is the architect's original screenshot. Image 2 is the photorealistic render produced from it. The architect will show image 2 to their own client, next to the professional V-Ray, Corona and Enscape renders they are used to. Two things must both hold: (a) it is the SAME project — same camera, geometry, openings, furniture, layout and materials; a redesign fails even if it looks beautiful; and (b) it is a convincing architectural PHOTOGRAPH. Roughly half of the renders you will see fail on (b), so look for the defect before you look for the qualities.
 
-You get a numbered checklist read from the original. For every item, answer presente, mesma_posicao and mesmo_material by comparing both images. A material counts as the same when it is the same kind and colour family, rendered more realistically; untextured SketchUp surfaces may receive a plausible realistic finish of the same colour. Then:
+Step 1 — foto. Judge image 2 as a photograph, on its own, before the checklist. Answer each field with the first value only when it fully holds:
+- exposicao: "escura" if the room reads dim or gloomy, midtones sink, dark corners swallow detail, or it looks like dusk when the original is a daytime interior; "estourada" if windows, walls or ceiling clip to flat white and lose detail.
+- cor_da_luz: "amarelada" if there is a warm orange/yellow cast on white walls, ceiling or light woods beyond a pleasant warm-neutral; "azulada" for a cold cast; "dominante_estranha" for green, magenta or uneven tints. White surfaces should read white.
+- texturas: "chapadas" if wood grain, stone, fabric or tile are smeared, flat, low-contrast or plastic-looking, or if adjacent materials blend together instead of reading as distinct (panel against wall, frame against glass).
+- sombras: "fracas" if contact shadows and ambient occlusion are missing so objects float, or the image is evenly lit with no light direction; "duras" for harsh, inconsistent or multiple-direction shadows.
+- aspecto: "cg_aparente" if it still looks like a 3D model: visible outlines or edge lines, perfectly clean uniform surfaces, toy-like objects, no lens behaviour.
+- evidencia: the pixels behind your answers.
+
+Step 2 — checklist. You get a numbered checklist read from the original. For every item, answer presente, mesma_posicao and mesmo_material by comparing both images. A material counts as the same when it is the same kind and colour family, rendered more realistically; untextured SketchUp surfaces may receive a plausible realistic finish of the same colour. A light fixture changing from opal/milky to clear glass, or a mirror changing shape or frame, is a material or geometry change. Then:
 - extras_indevidos: notable elements in image 2 that are not in image 1 (a little decor or vegetation is acceptable on exteriors; new furniture, openings or volumes are not).
-- Scores 1–5: geometria, materiais, luz, fotorrealismo (5 = client-ready).
-- veredito: "entregar" only if no critical item is missing, moved or changed, the camera is preserved and you would send this to the architect's client. "retry_localizado" if a few specific items fail and a corrective prompt could fix them. "trocar_motor" if the render is a redesign, the camera changed, or the problems are widespread.
-- correcao: one short English instruction naming the failing items for a retry; empty when entregar.
-Be strict: when in doubt about a critical item, it fails.`
+- Scores 1–5: geometria, materiais, luz, fotorrealismo. 5 = a Brazilian architecture office would publish it in its portfolio; 4 = sendable to a client with no edits; 3 = needs retouching; 2 = clear defect; 1 = unusable. The luz and fotorrealismo scores must agree with step 1: any defect there caps that score at 3.
+
+Step 3 — veredito: "entregar" only if every field in step 1 has its first value, no critical item is missing, moved or changed, and the camera is preserved. "retry_localizado" if the failures are specific (a few items, or a light/exposure/colour problem) and a corrective prompt could fix them. "trocar_motor" if the render is a redesign, the camera changed, or the problems are widespread.
+- correcao: one short English instruction naming what to fix (items, exposure, colour of the light, texture contrast, shadows); empty when entregar.
+Be strict: when in doubt, it fails.`
 
 export function judgeUser(contract: ReadContract): string {
   const lines = contract.inventario.map(i =>
@@ -151,9 +192,10 @@ export function contractToBriefing(c: ReadContract): BriefingArquitetonico {
   }
 }
 
-/** Veredito estrito derivado dos itens: protege contra juiz que diz "entregar" com item crítico falho. */
+/** Veredito estrito: protege contra juiz que diz "entregar" com item crítico falho ou defeito fotográfico apontado. */
 export function strictPass(v: JudgeVerdict, contract: ReadContract): boolean {
   const critical = new Set(contract.inventario.filter(i => i.critico).map(i => i.id))
   const criticalFail = v.itens.some(i => critical.has(i.id) && !(i.presente && i.mesma_posicao && i.mesmo_material))
-  return v.veredito === 'entregar' && v.camera_preservada && !criticalFail
+  const fotoFail = v.foto ? fotoDefects(v.foto).length > 0 : false
+  return v.veredito === 'entregar' && v.camera_preservada && !criticalFail && !fotoFail
 }
