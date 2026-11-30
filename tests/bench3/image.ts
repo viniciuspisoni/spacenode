@@ -62,12 +62,19 @@ export function benchPrompt(gen: GeneratorSpec, projectType: 'interior' | 'exter
 
 export interface GenResult { ok: boolean; png: Buffer | null; width: number | null; height: number | null; ms: number; requestId: string | null; error: string | null }
 
-export async function generate(gen: GeneratorSpec, inputUrl: string, prompt: string, src: { width: number; height: number } | null, timeoutMs = 300_000): Promise<GenResult> {
+/** Bloco de amostras de material: a imagem N+1 é a amostra da superfície citada, e só dela. */
+export function materialSamplesBlock(samples: Array<{ surface: string; where: string }>): string {
+  if (!samples.length) return ''
+  const lines = samples.map((s, i) => `image ${i + 2} is the real product sample for ${s.surface} (${s.where})`)
+  return `MATERIAL SAMPLES (photographic evidence, not inspiration): ${lines.join('; ')}. Reproduce each sample EXACTLY on its named surface only: same colour, same pattern and texture, at a scale that fits the room. Samples never change geometry, camera, layout, furniture or any other material; everything not named here stays exactly as in image 1. Never paste a sample as a flat picture or decal.`
+}
+
+export async function generate(gen: GeneratorSpec, inputUrl: string, prompt: string, src: { width: number; height: number } | null, timeoutMs = 300_000, extraUrls: string[] = []): Promise<GenResult> {
   falReady()
   const started = Date.now()
   try {
     const result = await Promise.race([
-      fal.subscribe(gen.falEndpoint, { input: { prompt, image_urls: [inputUrl], ...gen.params(src) } as never }),
+      fal.subscribe(gen.falEndpoint, { input: { prompt, image_urls: [inputUrl, ...extraUrls], ...gen.params(src) } as never }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`timeout ${timeoutMs} ms`)), timeoutMs)),
     ])
     const data = result.data as { images?: Array<{ url: string; width?: number; height?: number }> }
