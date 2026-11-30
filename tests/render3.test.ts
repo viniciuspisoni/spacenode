@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { RENDER3_QUALITIES, RENDER3_USD_PER_NODE_CAP, render3Nodes, render3Shares } from '@/lib/render3/config'
-import { buildRender3Prompt, colourLock, lightingValue, PROMPT_V2, type PaletteColor } from '@/lib/render3/prompt'
+import { buildRender3Prompt, colourLock, lightingValue, PROMPT_V2, PROMPT_V2_EXTERIOR, type PaletteColor } from '@/lib/render3/prompt'
 import { parseRender3Reading } from '@/lib/render3/read'
 
 describe('preço', () => {
@@ -30,6 +30,13 @@ describe('prompt', () => {
   it('base não traz a v2; v2 acrescenta o bloco sem arestas', () => {
     expect(buildRender3Prompt({ ...base, variant: 'base' })).not.toContain('NO LINE ART')
     expect(buildRender3Prompt({ ...base, variant: 'v2' })).toContain('NO LINE ART')
+  })
+
+  it('exterior usa a v2 de fachada, sem janelas nem cômodo', () => {
+    const p = buildRender3Prompt({ ...base, projectType: 'exterior', variant: 'v2' })
+    expect(p).toContain(PROMPT_V2_EXTERIOR.split('\n')[1])
+    expect(p).not.toContain(PROMPT_V2.split('\n')[1])
+    expect(p).not.toMatch(/coming only from the windows|curtains, tiles and joinery/)
   })
 
   it('à noite a v2 não impõe luz do dia', () => {
