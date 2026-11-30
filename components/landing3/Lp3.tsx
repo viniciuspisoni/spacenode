@@ -56,7 +56,7 @@ const COMPANIES = [
   { name: 'OpenAI', models: 'GPT Image', role: 'Gera visualizações novas a partir do seu projeto.' },
   { name: 'Anthropic', models: 'Claude', role: 'Lê o print antes do render: paredes, materiais, luz.', v3: true },
   { name: 'Microsoft', models: 'MAI-Image', role: 'O motor de render fotorrealista do 3.0.', v3: true },
-  { name: 'ByteDance', models: 'Seedream', role: 'Cria e edita imagens com fidelidade ao desenho.' },
+  { name: 'ByteDance', models: 'Seedream · Seedance', role: 'Cria e edita imagens fiéis ao desenho e as transforma em vídeo.' },
   { name: 'Kling AI', models: 'Kling', role: 'Transforma uma imagem do projeto em vídeo.' },
   { name: 'Topaz Labs', models: 'Topaz', role: 'Amplia e recupera detalhes até a impressão.' },
 ] as const
