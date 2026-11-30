@@ -28,7 +28,16 @@ export async function uploadInput(caseName: string, buf: Buffer, mime: string): 
   return url
 }
 
-export function benchPrompt(gen: GeneratorSpec, projectType: 'interior' | 'exterior', briefing?: BriefingArquitetonico, correction?: string): string {
+// Variantes de prompt testadas no bench (BENCH3_PROMPT_VARIANT). A v2 (30/11)
+// ataca os dois defeitos mais citados pelo dono no apto: arestas do SketchUp
+// que sobrevivem ("linhas marcadas, cara de desenho") e luz natural demais.
+export const PROMPT_VARIANTS: Record<string, string> = {
+  v2: `RENDERING STYLE — NO LINE ART: the input is a SketchUp screenshot with black edge lines drawn on every edge and contour. Those lines are a viewport artifact, NOT part of the design. Remove every drawn outline and edge stroke: edges must read only through real light, shading and change of material, as in a photograph. No cartoon, illustration or line-drawing look; plants, fabrics, curtains, tiles and joinery must have no contour lines.
+LIGHT: soft, balanced daylight coming only from the windows that exist in the original. No sun beams, light shafts or strong sunlight patches. Artificial fixtures only where they exist in the original, never light inside appliances or objects. Bright, airy exposure: white surfaces read white, nothing gloomy.
+Do not add, remove or replace any object, plant or decoration.`,
+}
+
+export function benchPrompt(gen: GeneratorSpec, projectType: 'interior' | 'exterior', briefing?: BriefingArquitetonico, correction?: string, variant?: string): string {
   // Mesmo ponto de partida do bench de produção (tests/fidelity/bench.test.ts):
   // Máxima, tudo em "preservar", sem âncora.
   const options: GenerateOptions = {
@@ -42,7 +51,12 @@ export function benchPrompt(gen: GeneratorSpec, projectType: 'interior' | 'exter
     fidelityMode: 'strict',
     fidelityLevel: 'maximum',
   }
-  const base = buildFidelityPrompt(options, 'maximum', briefing, { engine: gen.promptProfile })
+  let base = buildFidelityPrompt(options, 'maximum', briefing, { engine: gen.promptProfile })
+  if (variant) {
+    const extra = PROMPT_VARIANTS[variant]
+    if (!extra) throw new Error(`BENCH3_PROMPT_VARIANT desconhecida: ${variant}`)
+    base = `${base}\n\n${extra}`
+  }
   return correction ? `${base}\n\nCORRECTION FROM QUALITY REVIEW (fix these, change nothing else): ${correction}` : base
 }
 

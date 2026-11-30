@@ -57,8 +57,11 @@ export function luzSide(key: string): 'a' | 'b' {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
-export function buildLuzHtml(pairs: LuzPair[]): string {
-  const order = shuffleSeeded(pairs, 'luz-v1')
+export interface AbPageOpts { title: string; header: string; exportName: string; storageKey: string; seed: string }
+const LUZ_PAGE: AbPageOpts = { title: 'Bench 3.0 — teste de luz', header: 'Teste de luz — mesmo render, duas exposições. Compare e responda.', exportName: 'luz-labels.json', storageKey: 'bench3-luz-v1', seed: 'luz-v1' }
+
+export function buildLuzHtml(pairs: LuzPair[], o: AbPageOpts = LUZ_PAGE): string {
+  const order = shuffleSeeded(pairs, o.seed)
   const cards = order.map((p, n) => `
 <section class="pair" data-id="${p.id}">
   <h2>${n + 1}/${order.length} · ${esc(p.caseName)}</h2>
@@ -76,7 +79,7 @@ export function buildLuzHtml(pairs: LuzPair[]): string {
     <button data-q="accB" data-v="1">Sim</button><button data-q="accB" data-v="0">Não</button>
   </div>
 </section>`).join('')
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Bench 3.0 — teste de luz</title>
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(o.title)}</title>
 <style>
 body{margin:0;font:15px/1.4 system-ui,sans-serif;background:#111;color:#eee}
 header{position:sticky;top:0;z-index:2;background:#1b1b1b;padding:10px 16px;display:flex;gap:16px;align-items:center;border-bottom:1px solid #333}
@@ -93,17 +96,17 @@ button.on{background:#eee;color:#111;border-color:#eee}
 #zoom{position:fixed;inset:0;background:#000d;display:none;z-index:3;cursor:zoom-out}
 #zoom img{max-width:100%;max-height:100%;margin:auto;position:absolute;inset:0;cursor:zoom-out}
 </style></head><body>
-<header><b>Teste de luz — mesmo render, duas exposições. Compare e responda.</b><span id="count"></span><button id="exp">Exportar luz-labels.json</button></header>
+<header><b>${esc(o.header)}</b><span id="count"></span><button id="exp">Exportar ${esc(o.exportName)}</button></header>
 ${cards}
 <div id="zoom"><img></div>
 <script>
-const KEY='bench3-luz-v1';const st=JSON.parse(localStorage.getItem(KEY)||'{}');
+const KEY=${JSON.stringify(o.storageKey)};const st=JSON.parse(localStorage.getItem(KEY)||'{}');
 const total=${order.length};
 function paint(){document.querySelectorAll('.pair').forEach(s=>{const v=st[s.dataset.id]||{};s.querySelectorAll('button[data-q]').forEach(b=>{const x=v[b.dataset.q];b.classList.toggle('on',typeof x==='boolean'?(x?'1':'0')===b.dataset.v:x===b.dataset.v)})});
 const done=Object.values(st).filter(v=>v.pref&&v.accA!=null&&v.accB!=null).length;document.getElementById('count').textContent=done+' de '+total+' completos'}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(b){const id=b.closest('.pair').dataset.id;st[id]=st[id]||{};st[id][b.dataset.q]=b.dataset.q==='pref'?b.dataset.v:b.dataset.v==='1';localStorage.setItem(KEY,JSON.stringify(st));paint();return}
 const i=e.target.closest('.row img');const z=document.getElementById('zoom');if(i){z.querySelector('img').src=i.src;z.style.display='block'}else if(e.target.closest('#zoom'))z.style.display='none'});
-document.getElementById('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,pairs:st},null,1)],{type:'application/json'}));a.download='luz-labels.json';a.click()};
+document.getElementById('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,pairs:st},null,1)],{type:'application/json'}));a.download=${JSON.stringify(o.exportName)};a.click()};
 paint();
 </script></body></html>`
 }

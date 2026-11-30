@@ -46,7 +46,9 @@ export function shuffleSeeded<T>(items: T[], seed: string): T[] {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
-export function buildLabelsHtml(cases: LabelCase[]): string {
+export function buildLabelsHtml(cases: LabelCase[], opts: { exportName?: string; note?: string } = {}): string {
+  const exportName = opts.exportName ?? 'labels.json'
+  const storageKey = exportName === 'labels.json' ? 'bench3-labels-v1' : `bench3-${exportName}`
   const blocks = cases.map(c => {
     const renders = shuffleSeeded(c.renders, c.name).map((r, i) => `
       <div class="render" data-key="${esc(blindId(r.key))}">
@@ -99,11 +101,12 @@ export function buildLabelsHtml(cases: LabelCase[]): string {
   dialog { padding:0; border:0; background:transparent; } dialog img { max-width:96vw; max-height:94vh; }
 </style></head><body>
 <header><strong>Bench Renderizar 3.0</strong><span>Entregaria este render ao cliente do arquiteto?</span>
-<span class="count" id="count"></span><button id="export">Exportar labels.json</button></header>
+<span class="count" id="count"></span><button id="export">Exportar ${esc(exportName)}</button></header>
+${opts.note ? `<p class="hint" style="padding:0 16px">${esc(opts.note)}</p>` : ''}
 ${blocks}
 <dialog id="zoom"><img alt="zoom"></dialog>
 <script>
-const KEY = 'bench3-labels-v1';
+const KEY = ${JSON.stringify(storageKey)};
 const state = JSON.parse(localStorage.getItem(KEY) || '{"version":1,"renders":{},"reads":{}}');
 const save = () => { localStorage.setItem(KEY, JSON.stringify(state)); count(); };
 function count() {
@@ -138,7 +141,7 @@ zoom.onclick = () => zoom.close();
 document.getElementById('export').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
-  a.download = 'labels.json'; a.click();
+  a.download = ${JSON.stringify(exportName)}; a.click();
 };
 count();
 </script></body></html>`

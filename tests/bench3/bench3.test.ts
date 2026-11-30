@@ -143,9 +143,14 @@ async function phaseRead(cases: BenchCase[]) {
   console.log(`[A] gasto da execução: US$ ${cap.total.toFixed(2)}`)
 }
 
+// BENCH3_PROMPT_VARIANT=v2: acrescenta o bloco da variante ao prompt e grava
+// como motor "<id>.v2" (chaves próprias, não mistura com a rodada base).
+const VARIANT = process.env.BENCH3_PROMPT_VARIANT?.trim() || ''
+const tagged = (g: string) => (VARIANT ? `${g}.${VARIANT}` : g)
+
 async function phaseGenerate(cases: BenchCase[]) {
   const todo = cases.flatMap(c => GENS.flatMap(g => Array.from({ length: REPEAT }, (_, i) => ({ c, g, rep: i + 1 }))))
-    .filter(({ c, g, rep }) => !readJson(outMeta(outKey(c.name, g, rep))))
+    .filter(({ c, g, rep }) => !readJson(outMeta(outKey(c.name, tagged(g), rep))))
   const est = todo.reduce((a, { g }) => a + genById(g)!.estUsd, 0)
   const cap = approvedCap(est)
   await pool(todo, async ({ c, g, rep }) => {
@@ -153,14 +158,14 @@ async function phaseGenerate(cases: BenchCase[]) {
     cap.reserve(spec.estUsd, `geração ${g}`)
     const input = readFileSync(c.file)
     const url = await uploadInput(c.name, input, mimeOf(c.file))
-    const res = await generate(spec, url, benchPrompt(spec, c.projectType), await srcSize(input))
-    const key = outKey(c.name, g, rep)
+    const res = await generate(spec, url, benchPrompt(spec, c.projectType, undefined, undefined, VARIANT || undefined), await srcSize(input))
+    const key = outKey(c.name, tagged(g), rep)
     let geometry: number | null = null
     if (res.ok && res.png) {
       writeFileSync(outPng(key), res.png)
       geometry = (await computeGeometryScore(input, res.png)).score
     }
-    const meta: OutputMeta = { key, case: c.name, gen: g, rep, ok: res.ok, error: res.error, geometry, ms: res.ms, usd: spec.estUsd, width: res.width, height: res.height }
+    const meta: OutputMeta = { key, case: c.name, gen: tagged(g), rep, ok: res.ok, error: res.error, geometry, ms: res.ms, usd: spec.estUsd, width: res.width, height: res.height }
     writeJson(outMeta(key), { ...meta, requestId: res.requestId, endpoint: spec.falEndpoint })
     appendLedger({ at: new Date().toISOString(), phase: 'B', kind: 'generate', id: g, case: c.name, usd: spec.estUsd, estimated: true, ms: res.ms, ok: res.ok, error: res.error })
     console.log(`[B] ${key}: ${res.ok ? `geometria ${geometry!.toFixed(3)} · ${res.width}×${res.height}` : `ERRO ${res.error}`} · ${(res.ms / 1000).toFixed(0)}s`)
@@ -202,30 +207,40 @@ async function phaseJudge(cases: BenchCase[]) {
   console.log(`[C] gasto da execução: US$ ${cap.total.toFixed(2)}`)
 }
 
-function phaseLabels(cases: BenchCase[]) {
+async function phaseLabels(cases: BenchCase[]) {
   mkdirSync(BLIND_DIR, { recursive: true })
   const rel = (p: string) => relative(DATA, p).replace(/\\/g, '/')
-  const page: LabelCase[] = cases.map(c => ({
-    name: c.name,
-    input: rel(c.file),
-    renders: GENS.flatMap(g => Array.from({ length: Math.min(REPEAT, LABEL_REPEATS) }, (_, i) => outKey(c.name, g, i + 1)))
+  // BENCH3_LABEL_FIX=1: a cópia cega já sai com a correção de exposição (o
+  // que o pipeline 3.0 entregaria). BENCH3_LABELS_OUT: nome do html/json, para
+  // uma rodada nova não sobrescrever o labels.json anterior.
+  const fix = process.env.BENCH3_LABEL_FIX === '1'
+  const outName = process.env.BENCH3_LABELS_OUT?.trim() || 'labels'
+  const page: LabelCase[] = []
+  for (const c of cases) {
+    const keys = GENS.flatMap(g => Array.from({ length: Math.min(REPEAT, LABEL_REPEATS) }, (_, i) => outKey(c.name, g, i + 1)))
       .filter(k => readJson<OutputMeta>(outMeta(k))?.ok)
-      .map(k => {
-        // Cópia com nome cego: o arquivo original carrega o id do motor.
-        const blind = join(BLIND_DIR, `${blindId(k)}.png`)
-        if (!existsSync(blind)) copyFileSync(outPng(k), blind)
-        return { key: k, caseName: c.name, png: rel(blind) }
-      }),
-    reads: READERS.flatMap(r => {
-      const f = readJson<ReadFile>(readPath(c.name, r))
-      return f?.contract ? [{ key: `${c.name}--${r}`, caseName: c.name, items: f.contract.inventario }] : []
-    }),
+    const renders = []
+    for (const k of keys) {
+      // Cópia com nome cego: o arquivo original carrega o id do motor.
+      const blind = join(BLIND_DIR, `${blindId(k)}.png`)
+      if (fix) writeFileSync(blind, (await matchExposure(readFileSync(outPng(k)), c.file)).png)
+      else if (!existsSync(blind)) copyFileSync(outPng(k), blind)
+      renders.push({ key: k, caseName: c.name, png: rel(blind) })
+    }
+    page.push({ name: c.name, input: rel(c.file), renders, reads: [] })
+  }
+  for (const [i, c] of cases.entries()) page[i].reads = READERS.flatMap(r => {
+    const f = readJson<ReadFile>(readPath(c.name, r))
+    return f?.contract ? [{ key: `${c.name}--${r}`, caseName: c.name, items: f.contract.inventario }] : []
+  })
+  const out = join(DATA, `${outName}.html`)
+  writeFileSync(out, buildLabelsHtml(page, {
+    exportName: `${outName}.json`,
+    note: fix ? 'Renders já com a correção de luz aplicada (como o Renderizar 3.0 entregaria).' : undefined,
   }))
-  const out = join(DATA, 'labels.html')
-  writeFileSync(out, buildLabelsHtml(page))
   const n = page.reduce((a, c) => a + c.renders.length, 0)
-  console.log(`[labels] ${n} renders e ${page.reduce((a, c) => a + c.reads.length, 0)} leituras em ${out}`)
-  console.log('[labels] abra no navegador, rotule e use "Exportar labels.json"; salve o arquivo em tests/bench3/data/labels.json')
+  console.log(`[labels] ${n} renders e ${page.reduce((a, c) => a + c.reads.length, 0)} leituras em ${out}${fix ? ' (com correção de luz)' : ''}`)
+  console.log(`[labels] abra no navegador, rotule e use "Exportar ${outName}.json"; salve em tests/bench3/data/`)
 }
 
 async function phaseLuz(cases: BenchCase[]) {
@@ -253,6 +268,34 @@ async function phaseLuz(cases: BenchCase[]) {
   writeJson(join(dir, 'map.json'), map)
   writeFileSync(join(DATA, 'luz.html'), buildLuzHtml(pairs))
   console.log(`[luz] ${pairs.length} pares em ${join(DATA, 'luz.html')}; exporte luz-labels.json para tests/bench3/data/`)
+}
+
+/** A/B cego de prompt: render base × render da variante, os dois com a correção de luz. */
+async function phaseAb(cases: BenchCase[]) {
+  if (!VARIANT) throw new Error('fase ab exige BENCH3_PROMPT_VARIANT')
+  const dir = join(DATA, `ab-${VARIANT}`)
+  mkdirSync(dir, { recursive: true })
+  const rel = (p: string) => relative(DATA, p).replace(/\\/g, '/')
+  const pairs: LuzPair[] = []
+  const map: Record<string, { base: string; variant: string; variantSide: 'a' | 'b' }> = {}
+  for (const c of cases) for (const g of GENS) {
+    const base = outKey(c.name, g, 1), vk = outKey(c.name, tagged(g), 1)
+    if (!readJson<OutputMeta>(outMeta(base))?.ok || !readJson<OutputMeta>(outMeta(vk))?.ok) continue
+    const id = blindId(`ab:${vk}`)
+    const pb = join(dir, `${id}-1.png`), pv = join(dir, `${id}-2.png`)
+    writeFileSync(pb, (await matchExposure(readFileSync(outPng(base)), c.file)).png)
+    writeFileSync(pv, (await matchExposure(readFileSync(outPng(vk)), c.file)).png)
+    const side = luzSide(vk)
+    map[id] = { base, variant: vk, variantSide: side }
+    pairs.push({ id, caseName: c.name, input: rel(c.file), a: rel(side === 'a' ? pv : pb), b: rel(side === 'a' ? pb : pv) })
+  }
+  const name = `ab-${VARIANT}`
+  writeJson(join(dir, 'map.json'), map)
+  writeFileSync(join(DATA, `${name}.html`), buildLuzHtml(pairs, {
+    title: `Bench 3.0 — prompt ${VARIANT}`, header: 'Mesmo motor, dois prompts (luz já corrigida). Compare e responda.',
+    exportName: `${name}-labels.json`, storageKey: `bench3-${name}`, seed: name,
+  }))
+  console.log(`[ab] ${pairs.length} pares em ${join(DATA, `${name}.html`)}; exporte ${name}-labels.json para tests/bench3/data/`)
 }
 
 function phaseReport(cases: BenchCase[]) {
@@ -309,8 +352,9 @@ describe.runIf(ON)(`bench Renderizar 3.0 — fase ${PHASE}`, () => {
       case 'read': expect(cases.length, 'sem inputs').toBeGreaterThan(0); await phaseRead(cases); break
       case 'generate': expect(cases.length, 'sem inputs').toBeGreaterThan(0); await phaseGenerate(cases); break
       case 'judge': await phaseJudge(cases); break
-      case 'labels': phaseLabels(cases); break
+      case 'labels': await phaseLabels(cases); break
       case 'luz': await phaseLuz(cases); break
+      case 'ab': await phaseAb(cases); break
       case 'report': phaseReport(cases); break
       case 'e2e': await phaseE2E(); break
       default: throw new Error(`BENCH3_PHASE desconhecida: ${PHASE}`)
