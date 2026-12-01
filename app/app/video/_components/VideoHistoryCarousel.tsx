@@ -2,8 +2,8 @@
 
 // Carrossel horizontal compacto que mostra os últimos vídeos do usuário.
 // Aparece no rodapé do canvas, sem roubar atenção da criação.
-// Cada card é hoverable, autoplay no hover, e clicável para reutilizar
-// a configuração (modelo + duração + movimento).
+// Cada card é hoverable, autoplay no hover; o clique abre o vídeo no palco
+// (player + baixar) e deixa o painel com a mesma configuração.
 
 import { useEffect, useState } from 'react'
 import { getVideoModel } from '@/lib/video/models'
@@ -34,10 +34,11 @@ export interface VideoHistoryItem {
 }
 
 interface Props {
-  onReuse: (item: VideoHistoryItem) => void
+  activeId: string | null
+  onOpen: (item: VideoHistoryItem) => void
 }
 
-export default function VideoHistoryCarousel({ onReuse }: Props) {
+export default function VideoHistoryCarousel({ activeId, onOpen }: Props) {
   const [items, setItems] = useState<VideoHistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export default function VideoHistoryCarousel({ onReuse }: Props) {
           Seus últimos vídeos
         </div>
         <div style={{ fontSize: 10.5, color: 'var(--color-text-tertiary)' }}>
-          Clique para reutilizar a configuração
+          Clique para ver o vídeo
         </div>
       </div>
 
@@ -97,9 +98,10 @@ export default function VideoHistoryCarousel({ onReuse }: Props) {
             key={item.id}
             item={item}
             hovered={hoveredId === item.id}
+            active={!!activeId && item.id === activeId}
             onHover={() => setHoveredId(item.id)}
             onLeave={() => setHoveredId(prev => prev === item.id ? null : prev)}
-            onClick={() => onReuse(item)}
+            onClick={() => onOpen(item)}
           />
         ))}
       </div>
@@ -108,10 +110,11 @@ export default function VideoHistoryCarousel({ onReuse }: Props) {
 }
 
 function HistoryCard({
-  item, hovered, onHover, onLeave, onClick,
+  item, hovered, active, onHover, onLeave, onClick,
 }: {
   item:    VideoHistoryItem
   hovered: boolean
+  active:  boolean
   onHover: () => void
   onLeave: () => void
   onClick: () => void
@@ -128,6 +131,7 @@ function HistoryCard({
       onMouseEnter={onHover}
       onMouseLeave={onLeave}
       onClick={onClick}
+      aria-pressed={active}
       style={{
         flexShrink:    0,
         width:         190,
@@ -148,7 +152,9 @@ function HistoryCard({
         borderRadius: 'var(--r-inner)',
         overflow:     'hidden',
         background:   'var(--color-preview-bg)',
-        border:       `0.5px solid ${hovered ? 'var(--glass-line-strong)' : 'var(--glass-line)'}`,
+        border:       active
+          ? '1.5px solid var(--color-text-primary)'
+          : `0.5px solid ${hovered ? 'var(--glass-line-strong)' : 'var(--glass-line)'}`,
         transition:   'border-color 160ms var(--ease)',
       }}>
         {item.output_url && !failed ? (

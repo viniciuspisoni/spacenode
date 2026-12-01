@@ -77,15 +77,42 @@ export default function AnimateClient({ initialCredits, initialSourceUrl }: Anim
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSourceUrl])
 
-  function reuse(item: VideoHistoryItem) {
+  // Card do carrossel: abre o vídeo no palco (player + baixar) e deixa o
+  // painel com a mesma configuração, pronta para outro take.
+  function openFromHistory(item: VideoHistoryItem) {
     const s = item.settings
     const duration = (s?.duration ?? item.lighting ?? '').replace(/s$/, '')
+    if (state.phase === 'generating' || !item.output_url || item.status === 'failed') {
+      dispatch({
+        type: 'reuse',
+        take: isTakeId(s?.camera_motion) ? s.camera_motion : undefined,
+        format: isFormatId(s?.aspect_ratio) ? s.aspect_ratio : undefined,
+        duration: isDurationId(duration) ? duration : undefined,
+      })
+      return
+    }
     dispatch({
-      type: 'reuse',
-      take: isTakeId(s?.camera_motion) ? s.camera_motion : undefined,
-      format: isFormatId(s?.aspect_ratio) ? s.aspect_ratio : undefined,
-      duration: isDurationId(duration) ? duration : undefined,
+      type: 'success',
+      result: {
+        outputUrl: item.output_url,
+        inputUrl: item.input_url,
+        take: s?.camera_motion ?? '',
+        format: s?.aspect_ratio ?? '16:9',
+        duration: duration || '5',
+        nodesCharged: item.cost_credits,
+        historyId: item.id,
+      },
     })
+  }
+
+  // "Novo take" sobre um vídeo reaberto (sem imagem carregada): traz de volta
+  // a imagem de origem para gerar de novo.
+  function newTake() {
+    if (state.imageFile || !state.result?.inputUrl) {
+      dispatch({ type: 'back' })
+      return
+    }
+    void importFromHistory(state.result.inputUrl)
   }
 
   return (
@@ -106,11 +133,16 @@ export default function AnimateClient({ initialCredits, initialSourceUrl }: Anim
                 onPickFromHistory={() => setImportOpen(true)}
                 onClear={clear}
                 onBack={() => dispatch({ type: 'back' })}
+                onNewTake={newTake}
               />
             </div>
           </section>
 
-          <VideoHistoryCarousel key={state.result?.outputUrl ?? 'history'} onReuse={reuse} />
+          <VideoHistoryCarousel
+            key={`history-${state.generated}`}
+            activeId={state.phase === 'success' ? state.result?.historyId ?? null : null}
+            onOpen={openFromHistory}
+          />
         </div>
       </div>
 

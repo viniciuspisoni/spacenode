@@ -27,7 +27,7 @@ export default async function Blocos3DPage({
 
   return (
     <Blocos3DClient
-      initialCredits={balance.planBalance}
+      initialCredits={balance.totalBalance}
       engineAvailability={engineAvailability}
       initialJobId={typeof sp.job === 'string' ? sp.job : undefined}
     />

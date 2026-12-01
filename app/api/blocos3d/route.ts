@@ -157,10 +157,10 @@ export async function POST(req: NextRequest) {
       const payerId = (await getPayerId(admin, user.id)) ?? user.id
       const { data: balance } = await admin
         .from('user_node_balance')
-        .select('plan_balance')
+        .select('total_balance')
         .eq('user_id', payerId)
         .single()
-      credits = balance?.plan_balance ?? undefined
+      credits = balance?.total_balance ?? undefined
     } catch (e) {
       console.warn('[blocos3d] leitura de saldo pós-débito falhou (não crítico):', (e as Error)?.message)
     }
