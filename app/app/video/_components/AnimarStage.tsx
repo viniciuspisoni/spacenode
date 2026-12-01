@@ -24,6 +24,7 @@ interface Props {
   onPickFromHistory: () => void
   onClear: () => void
   onBack: () => void
+  onNewTake: () => void
 }
 
 function frameRatio(state: AnimarState): number {
@@ -38,7 +39,7 @@ function downloadHref(url: string): string {
   return `/api/download?url=${encodeURIComponent(url)}&filename=spacenode-animacao.mp4`
 }
 
-export default function AnimarStage({ state, onImage, onImageError, onPickFromHistory, onClear, onBack }: Props) {
+export default function AnimarStage({ state, onImage, onImageError, onPickFromHistory, onClear, onBack, onNewTake }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const { loadFile } = useImageUpload({
@@ -47,7 +48,7 @@ export default function AnimarStage({ state, onImage, onImageError, onPickFromHi
   })
 
   if (state.phase === 'success' && state.result) {
-    return <Result state={state} onBack={onBack} onClear={onClear} />
+    return <Result state={state} onNewTake={onNewTake} onClear={onClear} />
   }
 
   if (state.phase === 'error') {
@@ -168,7 +169,7 @@ function Progress({ state }: { state: AnimarState }) {
   )
 }
 
-function Result({ state, onBack, onClear }: { state: AnimarState; onBack: () => void; onClear: () => void }) {
+function Result({ state, onNewTake, onClear }: { state: AnimarState; onNewTake: () => void; onClear: () => void }) {
   const r = state.result!
   const [failed, setFailed] = useState(false)
   const take = isTakeId(r.take) ? TAKES[r.take].label : 'Animação'
@@ -196,7 +197,7 @@ function Result({ state, onBack, onClear }: { state: AnimarState; onBack: () => 
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="spn-ghost" onClick={onClear} style={{ height: 36 }}>Outra imagem</button>
-            <button type="button" className="spn-ghost" onClick={onBack} style={{ height: 36 }}>Novo take</button>
+            <button type="button" className="spn-ghost" onClick={onNewTake} style={{ height: 36 }}>Novo take</button>
             <a className="spn-cta" href={downloadHref(r.outputUrl)} style={{ width: 'auto', minHeight: 36, padding: '0 18px', display: 'inline-flex', alignItems: 'center' }}>
               Baixar MP4
             </a>

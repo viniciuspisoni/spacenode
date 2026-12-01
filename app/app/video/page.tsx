@@ -18,5 +18,5 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
   if (sp.source) {
     try { assertSafeImageUrl(sp.source); source = sp.source } catch { /* Ignore invalid deep links. */ }
   }
-  return <AnimateClient initialCredits={balance.planBalance} initialSourceUrl={source} />
+  return <AnimateClient initialCredits={balance.totalBalance} initialSourceUrl={source} />
 }

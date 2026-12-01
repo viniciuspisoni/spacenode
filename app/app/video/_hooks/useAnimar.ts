@@ -11,9 +11,9 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { jsonOrNull } from '@/lib/http/fetch-json'
-import { takesFor, type TakeId } from '@/lib/video/direction/takes'
+import { isTakeId, takesFor, type TakeId } from '@/lib/video/direction/takes'
 import type { ImageReading } from '@/lib/video/direction/reading'
-import { nodesFor, type DurationId, type FormatId } from '@/lib/video/direction/engines'
+import { isDurationId, isFormatId, nodesFor, type DurationId, type FormatId } from '@/lib/video/direction/engines'
 
 export interface AnimarResult {
   outputUrl: string
@@ -22,6 +22,36 @@ export interface AnimarResult {
   format: string
   duration: string
   nodesCharged: number
+  // Linha do histórico (renders.id) — destaca o card aberto no carrossel.
+  historyId?: string | null
+}
+
+// Último job que esta aba disparou. Quem fecha a aba e volta encontra o vídeo
+// pronto no palco, em vez de um palco vazio e o vídeo escondido no histórico.
+const PENDING_KEY = 'spn:animar:pending-job'
+const PENDING_TTL_MS = 24 * 60 * 60 * 1000
+
+function rememberJob(jobId: string) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify({ jobId, at: Date.now() })) } catch { /* modo privado */ }
+}
+
+function forgetJob() {
+  try { localStorage.removeItem(PENDING_KEY) } catch { /* modo privado */ }
+}
+
+function pendingJob(): string | null {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY)
+    if (!raw) return null
+    const { jobId, at } = JSON.parse(raw) as { jobId?: unknown; at?: unknown }
+    if (typeof jobId !== 'string' || typeof at !== 'number' || Date.now() - at > PENDING_TTL_MS) {
+      forgetJob()
+      return null
+    }
+    return jobId
+  } catch {
+    return null
+  }
 }
 
 export interface AnimarState {
@@ -41,6 +71,8 @@ export interface AnimarState {
   startedAt: number | null
   result: AnimarResult | null
   error: string | null
+  // Vídeos gerados nesta visita: o carrossel recarrega só quando nasce um novo.
+  generated: number
 }
 
 type Action =
@@ -54,7 +86,7 @@ type Action =
   | { type: 'note'; note: string }
   | { type: 'generating'; startedAt?: number }
   | { type: 'job'; jobId: string; credits?: number | null }
-  | { type: 'success'; result: AnimarResult; credits?: number | null }
+  | { type: 'success'; result: AnimarResult; credits?: number | null; fresh?: boolean }
   | { type: 'error'; message: string; credits?: number | null }
   | { type: 'back' }
   | { type: 'reuse'; take?: TakeId; format?: FormatId; duration?: DurationId }
@@ -94,8 +126,17 @@ function reducer(s: AnimarState, a: Action): AnimarState {
       return { ...s, phase: 'generating', error: null, startedAt: a.startedAt ?? Date.now() }
     case 'job':
       return { ...s, jobId: a.jobId, credits: a.credits ?? s.credits }
-    case 'success':
-      return { ...s, phase: 'success', jobId: null, result: a.result, credits: a.credits ?? s.credits }
+    case 'success': {
+      // O painel acompanha o vídeo em foco: "Novo take" parte da mesma configuração.
+      const take = isTakeId(a.result.take) ? a.result.take : s.take
+      return {
+        ...s, phase: 'success', jobId: null, result: a.result, credits: a.credits ?? s.credits,
+        generated: a.fresh ? s.generated + 1 : s.generated,
+        take, takeTouched: take !== s.take || s.takeTouched,
+        format: isFormatId(a.result.format) ? a.result.format : s.format,
+        duration: isDurationId(a.result.duration) ? a.result.duration : s.duration,
+      }
+    }
     case 'error':
       return {
         ...s, jobId: null, error: a.message, credits: a.credits ?? s.credits,
@@ -121,6 +162,7 @@ interface JobView {
   inputUrl: string
   outputUrl: string | null
   nodesCharged: number
+  renderId: string | null
   credits: number | null
   createdAt: string
   error: string | null
@@ -130,13 +172,14 @@ function toResult(job: JobView): AnimarResult {
   return {
     outputUrl: job.outputUrl!, inputUrl: job.inputUrl, take: job.motionId,
     format: job.aspectRatio, duration: job.duration, nodesCharged: job.nodesCharged,
+    historyId: job.renderId,
   }
 }
 
 export function useAnimar(initialCredits: number) {
   const [state, dispatch] = useReducer(reducer, {
     ...EMPTY, phase: 'empty', take: 'aproximar', format: '16:9', duration: '5',
-    note: '', credits: initialCredits,
+    note: '', credits: initialCredits, generated: 0,
   } as AnimarState)
   const fileRef = useRef<File | null>(null)
   const inFlight = useRef(false)
@@ -173,17 +216,36 @@ export function useAnimar(initialCredits: number) {
     dispatch({ type: 'clear' })
   }, [])
 
-  // Retomada: recarregar a página reencontra um vídeo ainda na fila.
+  // Retomada: voltar à página reencontra o vídeo — ainda na fila (segue o
+  // progresso) ou já concluído com a aba fechada (abre pronto no palco).
   useEffect(() => {
     let active = true
     void (async () => {
       try {
         const res = await fetch('/api/video/jobs', { cache: 'no-store' })
         const data = (await jsonOrNull(res)) as { job?: JobView | null } | null
-        if (!active || touched.current || !res.ok || !data?.job) return
-        const started = new Date(data.job.createdAt).getTime()
-        dispatch({ type: 'generating', startedAt: started })
-        dispatch({ type: 'job', jobId: data.job.id, credits: data.job.credits })
+        if (!active || touched.current) return
+        if (res.ok && data?.job) {
+          rememberJob(data.job.id)
+          dispatch({ type: 'generating', startedAt: new Date(data.job.createdAt).getTime() })
+          dispatch({ type: 'job', jobId: data.job.id, credits: data.job.credits })
+          return
+        }
+        const pending = pendingJob()
+        if (!pending) return
+        const done = await fetch(`/api/video/jobs/${pending}`, { cache: 'no-store' })
+        const view = (await jsonOrNull(done)) as { job?: JobView } | null
+        if (!active || touched.current) return
+        const job = done.ok ? view?.job : null
+        if (job?.status === 'completed' && job.outputUrl) {
+          forgetJob()
+          dispatch({ type: 'success', result: toResult(job), credits: job.credits })
+        } else if (job?.status === 'failed') {
+          forgetJob()
+          dispatch({ type: 'error', message: job.error ?? 'A geração falhou. Os nodes foram devolvidos.', credits: job.credits })
+        } else if (!job && done.status === 404) {
+          forgetJob()
+        }
       } catch { /* O histórico continua disponível. */ }
     })()
     return () => { active = false }
@@ -203,11 +265,13 @@ export function useAnimar(initialCredits: number) {
         const job = res.ok ? data?.job : null
         if (job?.status === 'completed' && job.outputUrl) {
           inFlight.current = false
-          dispatch({ type: 'success', result: toResult(job), credits: job.credits })
+          forgetJob()
+          dispatch({ type: 'success', result: toResult(job), credits: job.credits, fresh: true })
           return
         }
         if (job?.status === 'failed') {
           inFlight.current = false
+          forgetJob()
           dispatch({ type: 'error', message: job.error ?? 'A geração falhou. Os nodes foram devolvidos.', credits: job.credits })
           return
         }
@@ -235,12 +299,14 @@ export function useAnimar(initialCredits: number) {
       try { res = await post() } catch { res = await post() }
       const data = (await jsonOrNull(res)) as { jobId?: string; job?: JobView; error?: string } | null
       if (!res.ok || !data?.jobId) throw new Error(data?.error ?? 'Falha ao iniciar a geração.')
+      rememberJob(data.jobId)
       dispatch({ type: 'job', jobId: data.jobId, credits: data.job?.credits })
     } catch (error) {
       try {
         const rec = await fetch(`/api/video/jobs?requestId=${requestId}`, { cache: 'no-store' })
         const data = (await jsonOrNull(rec)) as { job?: JobView | null } | null
         if (rec.ok && data?.job && data.job.status !== 'failed') {
+          rememberJob(data.job.id)
           dispatch({ type: 'job', jobId: data.job.id, credits: data.job.credits })
           return
         }
