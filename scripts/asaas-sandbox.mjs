@@ -9,6 +9,10 @@
 //   node scripts/asaas-sandbox.mjs parcelar [--plan pro] [--parcelas 12]
 //   node scripts/asaas-sandbox.mjs ver <installmentId>
 //   node scripts/asaas-sandbox.mjs estornar <installmentId> [valor]
+//   node scripts/asaas-sandbox.mjs taxas
+//   node scripts/asaas-sandbox.mjs assinar [--plan pro] [--ciclo MONTHLY] [--forma CREDIT_CARD|PIX] [--recusar]
+//   node scripts/asaas-sandbox.mjs raw <METHOD> <rota> [json]
+//   (no Git Bash, rode com MSYS_NO_PATHCONV=1 para a rota não virar caminho do Windows)
 //
 // `checkout` cria a página hospedada (para pagar no navegador e ver o que ela
 // pede). `parcelar` cria o parcelamento direto pela API com cartão de teste,
@@ -27,6 +31,7 @@ const PLANS = {
   pro:     { name: 'Pro',     annualTotal: 2691 },
   studio:  { name: 'Studio',  annualTotal: 4491 },
 }
+const MONTHLY = { essence: 149, pro: 299, studio: 499 }
 
 // Cartão fictício de aprovação usado nos exemplos do Asaas; o sandbox aceita
 // qualquer número válido com validade futura.
@@ -261,6 +266,63 @@ switch (cmd) {
     break
   }
 
+  case 'taxas': {
+    // Tabela de taxas da conta (a do sandbox; a de produção fica na conta real).
+    requireKey()
+    console.log(JSON.stringify(await api('GET', '/myAccount/fees'), null, 2))
+    break
+  }
+
+  case 'assinar': {
+    // node scripts/asaas-sandbox.mjs assinar [--plan pro] [--ciclo MONTHLY|YEARLY]
+    //   [--forma CREDIT_CARD|PIX|UNDEFINED] [--recusar] [--desconto 50]
+    // Cria uma assinatura direto pela API, como a SpaceNode faria sem o checkout
+    // hospedado. --recusar usa o cartão de recusa documentado do sandbox.
+    requireKey()
+    const p = plan(flags)
+    const cycle = String(flags.ciclo ?? 'MONTHLY')
+    const forma = String(flags.forma ?? 'CREDIT_CARD')
+    const value = cycle === 'YEARLY' ? p.annualTotal : MONTHLY[p.id]
+    const customer = await createCustomer()
+    const body = {
+      customer: customer.id,
+      billingType: forma,
+      cycle,
+      value,
+      nextDueDate: today(),
+      description: `SpaceNode ${p.name} ${cycle === 'YEARLY' ? 'anual' : 'mensal'} (sandbox)`,
+      externalReference: `sandbox:${p.id}:${cycle}`,
+    }
+    if (flags.desconto) body.discount = { value: Number(flags.desconto), type: 'PERCENTAGE', dueDateLimitDays: 0 }
+    if (forma === 'PIX' || forma === 'UNDEFINED') body.pixAutomaticAuthorizationMode = String(flags.pixauto ?? 'OPTIONAL')
+    if (forma === 'CREDIT_CARD') {
+      body.creditCard = flags.recusar ? { ...TEST_CARD, number: '5184019740373151' } : TEST_CARD
+      body.creditCardHolderInfo = {
+        name: 'Cliente Teste SpaceNode', email: 'sandbox-teste@example.com', cpfCnpj: customer.cpfCnpj,
+        postalCode: '90560001', addressNumber: '2144', phone: '51999999999',
+      }
+      body.remoteIp = '177.10.10.10'
+    }
+    const sub = await api('POST', '/subscriptions', body)
+    console.log(JSON.stringify(sub, null, 2))
+    const pays = await api('GET', `/subscriptions/${sub.id}/payments?limit=20`)
+    for (const pay of pays.data ?? []) {
+      console.log(`${pay.id}  ${pay.status}  vence ${pay.dueDate}  ${brl(pay.value)}  líquido ${brl(pay.netValue ?? 0)}  ` +
+        `desconto ${JSON.stringify(pay.discount ?? null)}  token ${pay.creditCard?.creditCardToken ? 'sim' : 'não'}`)
+    }
+    break
+  }
+
+  case 'raw': {
+    // node scripts/asaas-sandbox.mjs raw GET /subscriptions/sub_x/payments
+    // node scripts/asaas-sandbox.mjs raw POST /checkouts '{"...": "..."}'
+    requireKey()
+    const [method, route, json] = pos
+    if (!method || !route) { console.error('Uso: raw <METHOD> <rota> [json]'); process.exit(1) }
+    console.log(JSON.stringify(await api(method.toUpperCase(), route, json ? JSON.parse(json) : undefined), null, 2))
+    break
+  }
+
   case 'webhooks': {
     requireKey()
     const list = await api('GET', '/webhooks')
@@ -277,5 +339,5 @@ switch (cmd) {
   }
 
   default:
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(0, 17).join('\n'))
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(0, 21).join('\n'))
 }
