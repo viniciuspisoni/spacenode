@@ -30,6 +30,8 @@ const src = (key: string) => `/lp3/galeria/${key}.webp`
 const base = (key: string) => `/lp3/galeria/${key}-base.webp`
 export const shotSrc = src
 export const shotBase = base
+/** Miniaturas das faixas (480 e 960 px), para a galeria não baixar os arquivos de 2048 px. */
+export const shotSrcSet = (key: string) => `/lp3/galeria/m/${key}-480.webp 480w, /lp3/galeria/m/${key}-960.webp 960w`
 
 export const SHOTS: Shot[] = [
   { key: 'natalia-003', scene: 'Fachada residencial', office: 'enne', w: 2048, h: 960 },

@@ -699,8 +699,10 @@
 /* ── Mobile ──────────────────────────────────────── */
 @media (max-width: 800px) {
   /* Como no desktop: só imagens nas faixas. Sem hover no toque, o nome fica na tela cheia. */
-  .marquee { gap: 8px; }
-  .marqueeTrack li { height: 132px; padding-right: 8px; }
+  /* Mesma densidade do desktop: 2 a 3 imagens por faixa na tela, não 1 e meia. */
+  .marquee { gap: 6px; }
+  .marqueeTrack li { height: 100px; padding-right: 6px; }
+  .showcaseItem { border-radius: 6px; }
   .showcaseCaption { display: none; }
   .lightbox figcaption { flex-direction: column; align-items: flex-start; }
   .filmCaption { flex-direction: column; gap: 4px; }
