@@ -147,6 +147,59 @@
 }
 .manifesto span { transition: opacity 0.2s linear; }
 
+/* ── Filme ───────────────────────────────────────── */
+.film {
+  padding: 0 clamp(12px, 2vw, 32px) clamp(120px, 20vh, 200px);
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.filmHead { padding: 0 clamp(8px, 4vw, 64px); margin-bottom: 40px; }
+.filmHead h2 {
+  margin: 0;
+  font-size: clamp(36px, 5.6vw, 80px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.filmHead h2 span { display: block; color: var(--mute); }
+.filmMedia {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: clamp(8px, 1vw, 16px);
+  background: #0a0a0a;
+}
+.filmMedia video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.filmControls { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 8px; }
+.filmBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.filmBtn:hover { background: rgba(0, 0, 0, 0.7); }
+.filmBtn:focus-visible { outline: 1.5px solid #fff; outline-offset: 3px; }
+.filmBtnIcon { width: 36px; padding: 0; justify-content: center; }
+.filmCaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0 0;
+  padding: 0 clamp(8px, 4vw, 64px);
+  font-size: 14px;
+}
+.filmCaption small { color: var(--mute); font-size: 13px; }
+
 /* ── Revelação ao entrar ─────────────────────────── */
 .step, .company {
   opacity: 0;
@@ -470,6 +523,14 @@
 
 /* ── Mobile ──────────────────────────────────────── */
 @media (max-width: 800px) {
+  .filmCaption { flex-direction: column; gap: 4px; }
+  .filmControls { right: 8px; bottom: 8px; gap: 6px; }
+  .filmBtn { min-height: 32px; padding: 0 12px; font-size: 12px; }
+  .filmBtnIcon { width: 32px; padding: 0; }
+  .hero { height: 280vh; }
+  .heroMeta span:last-child { display: none; }
+  .navLinks a:first-child { display: none; }
+  .stepsGrid { grid-template-columns: 1fr; }
   .hero { height: 280vh; }
   .heroMeta span:last-child { display: none; }
   .navLinks a:first-child { display: none; }
