@@ -9,6 +9,7 @@ import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SEL
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
 import styles from './Lp3.module.css'
+import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, type Office, type Shot } from './galeria'
 
 const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
 
@@ -67,12 +68,7 @@ const STEPS = [
   { n: '03', title: 'Confere.', text: 'Enquadramento e exposição são checados contra o original. O que fugiu do projeto não chega até você.' },
 ] as const
 
-const GALLERY = [
-  { id: 94, scene: 'Cozinha com marcenaria', credit: 'muda arquitetura' },
-  { id: 13, scene: 'Fachada residencial', credit: 'Natália Benchimol Maggi' },
-  { id: 25, scene: 'Escritório', credit: 'Bruna Plentz' },
-  { id: 345, scene: 'Quarto com detalhes amarelos', credit: 'Nathalia Costa' },
-] as const
+const PAIR_SHOTS = PAIRS.map(key => SHOTS.find(s => s.key === key)).filter((s): s is Shot => !!s)
 
 const MANIFESTO = 'Antes de desenhar, a SpaceNode 3.0 entende o que você projetou. Cada parede, cada material, cada fonte de luz. Depois disso, o render é só consequência.'
 
@@ -214,7 +210,7 @@ function Manifesto() {
   )
 }
 
-// Filme de 41 s com renders de oito projetos da muda arquitetura (lote de
+// Filme de 41 s com renders de oito projetos da muda • arquitetura possível (lote de
 // 30/11/2026), o mesmo da landing (PR #359, public/video/projetos-muda-*).
 // Os renders saíram da SpaceNode; o movimento de câmera é da edição, não do
 // Animar, e o texto diz isso. Nenhum render foi alterado (veto do dono).
@@ -290,7 +286,7 @@ function Film() {
           loop
           playsInline
           preload="none"
-          aria-label="Filme com renders de oito projetos da muda arquitetura feitos na SpaceNode"
+          aria-label="Filme com renders de oito projetos da muda • arquitetura possível feitos na SpaceNode"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
         >
@@ -320,7 +316,7 @@ function Film() {
         </div>
       </div>
       <p className={styles.filmCaption}>
-        <span>Renders da muda arquitetura, feitos na SpaceNode.</span>
+        <span>Renders da muda • arquitetura possível, feitos na SpaceNode.</span>
         <small>O movimento de câmera é da edição do filme.</small>
       </p>
     </section>
@@ -404,22 +400,101 @@ function Gallery() {
         <h2 id="lp3-gallery">Arraste. Compare. Respire.</h2>
       </div>
       <div className={styles.galleryGrid}>
-        {GALLERY.map(item => (
-          <figure key={item.id} className={styles.galleryItem}>
+        {PAIR_SHOTS.map((item, i) => (
+          <figure key={item.key} className={`${styles.galleryItem} ${i === 0 ? styles.galleryWide : ''}`}>
             <BeforeAfter
-              base={`/projetos-aprovados/${item.id}-base.webp`}
-              render={`/projetos-aprovados/${item.id}.webp`}
+              base={shotBase(item.key)}
+              render={shotSrc(item.key)}
               caption={item.scene}
-              aspect="16 / 9"
-              sizes="(max-width: 800px) 100vw, 50vw"
+              aspect={i === 0 ? '21 / 9' : '16 / 9'}
+              sizes={i === 0 ? '100vw' : '(max-width: 800px) 100vw, 50vw'}
             />
             <figcaption>
               <span>{item.scene}</span>
-              <small>{item.credit}</small>
+              <small>{OFFICES[item.office]}</small>
             </figcaption>
           </figure>
         ))}
       </div>
+    </section>
+  )
+}
+
+// Galeria no fim da página, no espírito do AlphaRender: todos os renders escolhidos,
+// sem o print, com crédito e tela cheia. Os pares com print ficam no antes e depois acima.
+function Showcase() {
+  const [office, setOffice] = useState<Office | 'all'>('all')
+  const [open, setOpen] = useState(-1)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const shots = office === 'all' ? SHOTS : SHOTS.filter(s => s.office === office)
+  const offices = (Object.keys(OFFICES) as Office[]).filter(o => SHOTS.some(s => s.office === o))
+  const current = open >= 0 ? shots[open] : null
+
+  useEffect(() => {
+    const d = dialog.current
+    if (!d) return
+    if (open >= 0 && !d.open) d.showModal()
+    if (open < 0 && d.open) d.close()
+  }, [open])
+
+  useEffect(() => {
+    if (open < 0) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') setOpen(i => (i + 1) % shots.length)
+      if (e.key === 'ArrowLeft') setOpen(i => (i - 1 + shots.length) % shots.length)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, shots.length])
+
+  return (
+    <section className={styles.showcase} aria-labelledby="lp3-showcase">
+      <div className={styles.showcaseHead}>
+        <p className={styles.eyebrow}>Galeria</p>
+        <h2 id="lp3-showcase">
+          {SHOTS.length} renders.
+          <span>Projetos reais, de escritórios que usam a SpaceNode.</span>
+        </h2>
+        <div className={styles.showcaseFilter} role="group" aria-label="Filtrar por escritório">
+          <button type="button" aria-pressed={office === 'all'} onClick={() => setOffice('all')}>Todos</button>
+          {offices.map(o => (
+            <button key={o} type="button" aria-pressed={office === o} onClick={() => setOffice(o)}>{OFFICES[o]}</button>
+          ))}
+        </div>
+      </div>
+
+      <ul className={styles.showcaseGrid}>
+        {shots.map((s, i) => (
+          <li key={s.key}>
+            <button type="button" className={styles.showcaseItem} onClick={() => setOpen(i)} aria-label={`Ver ${s.scene} em tela cheia`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={shotSrc(s.key)} alt={`${s.scene}, projeto de ${OFFICES[s.office]}, renderizado na SpaceNode`} width={s.w} height={s.h} loading="lazy" decoding="async" />
+              <span className={styles.showcaseCaption}>
+                <strong>{s.scene}</strong>
+                <small>{OFFICES[s.office]}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <dialog ref={dialog} className={styles.lightbox} onClose={() => setOpen(-1)} onClick={e => { if (e.target === e.currentTarget) setOpen(-1) }}>
+        {current && (
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shotSrc(current.key)} alt={`${current.scene}, projeto de ${OFFICES[current.office]}`} width={current.w} height={current.h} />
+            <figcaption>
+              <span><strong>{current.scene}</strong> · {OFFICES[current.office]}</span>
+              <span className={styles.lightboxNav}>
+                <button type="button" onClick={() => setOpen(i => (i - 1 + shots.length) % shots.length)} aria-label="Anterior">←</button>
+                <small>{open + 1} / {shots.length}</small>
+                <button type="button" onClick={() => setOpen(i => (i + 1) % shots.length)} aria-label="Próxima">→</button>
+                <button type="button" onClick={() => setOpen(-1)} aria-label="Fechar">Fechar</button>
+              </span>
+            </figcaption>
+          </figure>
+        )}
+      </dialog>
     </section>
   )
 }
@@ -550,6 +625,7 @@ export function Lp3() {
       <Companies />
       <SketchUp />
       <Plans />
+      <Showcase />
       <Faq />
       <Close />
       <MobileCTA label="Começar grátis" revealAfter={0.9} />
