@@ -46,7 +46,9 @@
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
   pointer-events: none;
 }
-.navLogo { display: inline-flex; color: #fff; filter: drop-shadow(0 1px 12px rgba(0, 0, 0, 0.45)); }
+/* Sem filter no logo: o drop-shadow rasteriza o SVG e deixa as bordas moles. */
+.navLogo { display: inline-flex; color: #fff; }
+.navLogo svg, .heroBrand svg { shape-rendering: geometricPrecision; }
 .navLinks { display: flex; align-items: center; gap: 22px; font-size: 14px; }
 .navLinks a { text-decoration: none; color: #fff; }
 .navCta {
@@ -133,7 +135,6 @@
   gap: 14px;
   margin: 0 0 28px;
   color: #fff;
-  filter: drop-shadow(0 2px 24px rgba(0, 0, 0, 0.5));
 }
 .heroBrand .heroVersion {
   padding: 4px 12px;
@@ -539,12 +540,8 @@
 .ctaGhost:hover { border-color: #fff; }
 
 /* ── Galeria (fim da página) ─────────────────────── */
-.showcase {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: clamp(120px, 20vh, 200px) clamp(12px, 2vw, 32px) 0;
-}
-.showcaseHead { padding: 0 clamp(8px, 4vw, 64px); margin-bottom: 40px; }
+.showcase { padding: clamp(120px, 20vh, 200px) 0 0; }
+.showcaseHead { max-width: 1600px; margin: 0 auto 40px; padding: 0 clamp(20px, 6vw, 96px); }
 .showcaseHead h2 {
   margin: 0;
   font-size: clamp(36px, 5.6vw, 80px);
@@ -553,26 +550,24 @@
   letter-spacing: -0.045em;
 }
 .showcaseHead h2 span { display: block; color: var(--mute); }
-.showcaseFilter { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
-.showcaseFilter button {
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  color: var(--mute);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+.showcaseOffices { margin: 24px 0 0; font-size: 14px; color: var(--mute); }
+.marquee { display: flex; flex-direction: column; gap: 12px; }
+.marqueeRow {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
 }
-.showcaseFilter button:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); }
-.showcaseFilter button[aria-pressed='true'] { background: #fff; border-color: #fff; color: #000; }
-.showcaseGrid { list-style: none; margin: 0; padding: 0; columns: 3; column-gap: clamp(8px, 1vw, 16px); }
-.showcaseGrid li { break-inside: avoid; margin-bottom: clamp(8px, 1vw, 16px); }
+/* Faixa em dobro: correr -50% recomeça no mesmo ponto. O espaço vai no padding de cada item
+   (e não em gap) para a metade ser exata. */
+.marqueeTrack { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: marquee linear infinite; }
+.marqueeTrack li { flex: none; height: clamp(170px, 20vw, 300px); padding-right: 12px; }
+.marqueeReverse .marqueeTrack { animation-direction: reverse; }
+.marqueeRow:hover .marqueeTrack, .marqueeRow:focus-within .marqueeTrack { animation-play-state: paused; }
+@keyframes marquee { to { transform: translateX(-50%); } }
 .showcaseItem {
   position: relative;
   display: block;
-  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   border-radius: clamp(6px, 0.6vw, 10px);
@@ -580,7 +575,7 @@
   background: #0a0a0a;
   cursor: zoom-in;
 }
-.showcaseItem img { display: block; width: 100%; height: auto; transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.showcaseItem img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .showcaseItem:hover img { transform: scale(1.03); }
 .showcaseItem:focus-visible { outline: 1.5px solid #fff; outline-offset: 3px; }
 .showcaseCaption {
@@ -631,7 +626,6 @@
 }
 .lightboxNav button:hover { border-color: rgba(255, 255, 255, 0.4); }
 .lightboxNav small { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
-@media (max-width: 1100px) { .showcaseGrid { columns: 2; } }
 
 /* ── FAQ ─────────────────────────────────────────── */
 .faq {
@@ -673,7 +667,7 @@
 
 /* ── Mobile ──────────────────────────────────────── */
 @media (max-width: 800px) {
-  .showcaseGrid { columns: 1; }
+  .marqueeTrack li { height: 150px; }
   .showcaseCaption { opacity: 1; transform: none; }
   .lightbox figcaption { flex-direction: column; align-items: flex-start; }
   .filmCaption { flex-direction: column; gap: 4px; }
@@ -705,5 +699,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .step, .company, .fact { opacity: 1; transform: none; transition: none; }
-  .heroScroll span, .hero .heroImg { animation: none; }
+  .heroScroll span, .hero .heroImg, .marqueeTrack { animation: none; }
+  .marqueeRow { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
 }

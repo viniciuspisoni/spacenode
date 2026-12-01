@@ -423,15 +423,27 @@ function Gallery() {
   )
 }
 
-// Galeria no fim da página, no espírito do AlphaRender: todos os renders escolhidos,
-// sem o print, com crédito e tela cheia. Os pares com print ficam no antes e depois acima.
+// Galeria no fim da página, no espírito do AlphaRender: os renders escolhidos correm em
+// três faixas, em sentidos alternados. Passar o mouse pausa a faixa; um clique abre em tela
+// cheia. Com movimento reduzido as faixas ficam paradas e rolam na mão.
+const SHOWCASE_ROWS = [0, 1, 2].map(r => SHOTS.map((s, i) => ({ s, i })).filter(x => x.i % 3 === r))
+
 function Showcase() {
-  const [office, setOffice] = useState<Office | 'all'>('all')
   const [open, setOpen] = useState(-1)
+  // As faixas se movem, e o lazy do navegador deixava imagens em branco entrando pela lateral:
+  // a galeria só baixa as imagens quando a seção chega perto da tela, e aí baixa todas.
+  const section = useRef<HTMLElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = section.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '1200px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   const dialog = useRef<HTMLDialogElement>(null)
-  const shots = office === 'all' ? SHOTS : SHOTS.filter(s => s.office === office)
-  const offices = (Object.keys(OFFICES) as Office[]).filter(o => SHOTS.some(s => s.office === o))
-  const current = open >= 0 ? shots[open] : null
+  const current = open >= 0 ? SHOTS[open] : null
+  const step = (d: number) => setOpen(i => (i + d + SHOTS.length) % SHOTS.length)
 
   useEffect(() => {
     const d = dialog.current
@@ -443,43 +455,54 @@ function Showcase() {
   useEffect(() => {
     if (open < 0) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') setOpen(i => (i + 1) % shots.length)
-      if (e.key === 'ArrowLeft') setOpen(i => (i - 1 + shots.length) % shots.length)
+      if (e.key === 'ArrowRight') setOpen(i => (i + 1) % SHOTS.length)
+      if (e.key === 'ArrowLeft') setOpen(i => (i - 1 + SHOTS.length) % SHOTS.length)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, shots.length])
+  }, [open])
 
   return (
-    <section className={styles.showcase} aria-labelledby="lp3-showcase">
+    <section ref={section} className={styles.showcase} aria-labelledby="lp3-showcase">
       <div className={styles.showcaseHead}>
         <p className={styles.eyebrow}>Galeria</p>
         <h2 id="lp3-showcase">
           {SHOTS.length} renders.
           <span>Projetos reais, de escritórios que usam a SpaceNode.</span>
         </h2>
-        <div className={styles.showcaseFilter} role="group" aria-label="Filtrar por escritório">
-          <button type="button" aria-pressed={office === 'all'} onClick={() => setOffice('all')}>Todos</button>
-          {offices.map(o => (
-            <button key={o} type="button" aria-pressed={office === o} onClick={() => setOffice(o)}>{OFFICES[o]}</button>
-          ))}
-        </div>
+        <p className={styles.showcaseOffices}>
+          {(Object.keys(OFFICES) as Office[]).filter(o => SHOTS.some(s => s.office === o)).map(o => OFFICES[o]).join(' · ')}
+        </p>
       </div>
 
-      <ul className={styles.showcaseGrid}>
-        {shots.map((s, i) => (
-          <li key={s.key}>
-            <button type="button" className={styles.showcaseItem} onClick={() => setOpen(i)} aria-label={`Ver ${s.scene} em tela cheia`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shotSrc(s.key)} alt={`${s.scene}, projeto de ${OFFICES[s.office]}, renderizado na SpaceNode`} width={s.w} height={s.h} loading="lazy" decoding="async" />
-              <span className={styles.showcaseCaption}>
-                <strong>{s.scene}</strong>
-                <small>{OFFICES[s.office]}</small>
-              </span>
-            </button>
-          </li>
+      <div className={styles.marquee}>
+        {SHOWCASE_ROWS.map((row, r) => (
+          <div key={r} className={`${styles.marqueeRow} ${r % 2 ? styles.marqueeReverse : ''}`}>
+            {/* A faixa vai duas vezes: a animação corre metade da largura e recomeça sem emenda. */}
+            <ul className={styles.marqueeTrack} style={{ animationDuration: `${row.length * 7}s` }}>
+              {[0, 1].map(copy => row.map(({ s, i }) => (
+                <li key={`${copy}-${s.key}`} aria-hidden={copy === 1 || undefined}>
+                  <button
+                    type="button"
+                    className={styles.showcaseItem}
+                    onClick={() => setOpen(i)}
+                    tabIndex={copy === 1 ? -1 : undefined}
+                    aria-label={`Ver ${s.scene} em tela cheia`}
+                    style={{ aspectRatio: `${s.w} / ${s.h}` }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {near && <img src={shotSrc(s.key)} alt={copy === 1 ? '' : `${s.scene}, projeto de ${OFFICES[s.office]}, renderizado na SpaceNode`} width={s.w} height={s.h} decoding="async" />}
+                    <span className={styles.showcaseCaption}>
+                      <strong>{s.scene}</strong>
+                      <small>{OFFICES[s.office]}</small>
+                    </span>
+                  </button>
+                </li>
+              )))}
+            </ul>
+          </div>
         ))}
-      </ul>
+      </div>
 
       <dialog ref={dialog} className={styles.lightbox} onClose={() => setOpen(-1)} onClick={e => { if (e.target === e.currentTarget) setOpen(-1) }}>
         {current && (
@@ -489,9 +512,9 @@ function Showcase() {
             <figcaption>
               <span><strong>{current.scene}</strong> · {OFFICES[current.office]}</span>
               <span className={styles.lightboxNav}>
-                <button type="button" onClick={() => setOpen(i => (i - 1 + shots.length) % shots.length)} aria-label="Anterior">←</button>
-                <small>{open + 1} / {shots.length}</small>
-                <button type="button" onClick={() => setOpen(i => (i + 1) % shots.length)} aria-label="Próxima">→</button>
+                <button type="button" onClick={() => step(-1)} aria-label="Anterior">←</button>
+                <small>{open + 1} / {SHOTS.length}</small>
+                <button type="button" onClick={() => step(1)} aria-label="Próxima">→</button>
                 <button type="button" onClick={() => setOpen(-1)} aria-label="Fechar">Fechar</button>
               </span>
             </figcaption>
