@@ -627,6 +627,37 @@
 .lightboxNav button:hover { border-color: rgba(255, 255, 255, 0.4); }
 .lightboxNav small { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 
+/* ── CTA fixo do celular ─────────────────────────── */
+.stickyCta { display: none; }
+@media (max-width: 768px) {
+  .stickyCta {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--sn-consent-h, 0px) + 20px + env(safe-area-inset-bottom));
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.3s, transform 0.3s, bottom 0.2s;
+  }
+  .stickyCta[data-visible='true'] { opacity: 1; transform: none; }
+  .stickyCta a {
+    padding: 13px 28px;
+    border-radius: 999px;
+    background: #fff;
+    color: #000 !important;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+  .stickyCta[data-visible='true'] a { pointer-events: auto; }
+}
+
 /* ── FAQ ─────────────────────────────────────────── */
 .faq {
   max-width: 1280px;
@@ -667,8 +698,10 @@
 
 /* ── Mobile ──────────────────────────────────────── */
 @media (max-width: 800px) {
-  .marqueeTrack li { height: 150px; }
-  .showcaseCaption { opacity: 1; transform: none; }
+  /* Como no desktop: só imagens nas faixas. Sem hover no toque, o nome fica na tela cheia. */
+  .marquee { gap: 8px; }
+  .marqueeTrack li { height: 132px; padding-right: 8px; }
+  .showcaseCaption { display: none; }
   .lightbox figcaption { flex-direction: column; align-items: flex-start; }
   .filmCaption { flex-direction: column; gap: 4px; }
   .filmControls { right: 8px; bottom: 8px; gap: 6px; }
@@ -700,5 +733,6 @@
 @media (prefers-reduced-motion: reduce) {
   .step, .company, .fact { opacity: 1; transform: none; transition: none; }
   .heroScroll span, .hero .heroImg, .marqueeTrack { animation: none; }
+  .stickyCta { transition: none; }
   .marqueeRow { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
 }
