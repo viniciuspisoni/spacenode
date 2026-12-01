@@ -182,6 +182,119 @@ function Manifesto() {
   )
 }
 
+// Filme de 41 s com renders de oito projetos da muda arquitetura (lote de
+// 30/11/2026), o mesmo da landing (PR #359, public/video/projetos-muda-*).
+// Os renders saíram da SpaceNode; o movimento de câmera é da edição, não do
+// Animar, e o texto diz isso. Nenhum render foi alterado (veto do dono).
+function Film() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const pausedByUser = useRef(false)
+  const heardOnce = useRef(false)
+  const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(true)
+
+  // Toca mudo quando entra na tela e pausa quando sai. Com movimento reduzido
+  // não há autoplay: fica o poster e o botão toca.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.muted = true
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        if (!pausedByUser.current) video.play().catch(() => {})
+      } else {
+        video.pause()
+      }
+    }, { threshold: 0.4 })
+    io.observe(video)
+    return () => io.disconnect()
+  }, [])
+
+  function togglePlay() {
+    const video = videoRef.current
+    if (!video) return
+    if (video.paused) {
+      pausedByUser.current = false
+      video.play().catch(() => {})
+    } else {
+      pausedByUser.current = true
+      video.pause()
+    }
+  }
+
+  function toggleSound() {
+    const video = videoRef.current
+    if (!video) return
+    const next = !video.muted
+    video.muted = next
+    setMuted(next)
+    if (!next) {
+      // Na primeira vez com som, volta ao começo: a trilha de piano foi feita
+      // para os 41 s e fecha junto com a cartela final.
+      if (!heardOnce.current) {
+        heardOnce.current = true
+        video.currentTime = 0
+      }
+      pausedByUser.current = false
+      video.play().catch(() => {})
+    }
+  }
+
+  return (
+    <section className={styles.film} aria-labelledby="lp3-film">
+      <div className={styles.filmHead}>
+        <p className={styles.eyebrow}>Feito na SpaceNode</p>
+        <h2 id="lp3-film">
+          Oito projetos.
+          <span>Um escritório.</span>
+        </h2>
+      </div>
+      <div className={styles.filmMedia}>
+        <video
+          ref={videoRef}
+          poster="/video/projetos-muda-poster.jpg"
+          muted
+          loop
+          playsInline
+          preload="none"
+          aria-label="Filme com renders de oito projetos da muda arquitetura feitos na SpaceNode"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+        >
+          {/* 1080p primeiro: se o navegador ignorar `media`, o desktop não cai no 720p. */}
+          <source src="/video/projetos-muda-1080.mp4" type="video/mp4" media="(min-width: 769px)" />
+          <source src="/video/projetos-muda-720.mp4" type="video/mp4" />
+        </video>
+        <div className={styles.filmControls}>
+          <button type="button" className={`${styles.filmBtn} ${styles.filmBtnIcon}`} onClick={togglePlay} aria-label={playing ? 'Pausar o filme' : 'Tocar o filme'}>
+            {playing ? (
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="2" width="3" height="10" rx="1" fill="currentColor" /><rect x="8" y="2" width="3" height="10" rx="1" fill="currentColor" /></svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L4.9 1.7a.6.6 0 0 0-.9.5Z" fill="currentColor" /></svg>
+            )}
+          </button>
+          <button type="button" className={styles.filmBtn} onClick={toggleSound} aria-pressed={!muted}>
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5a.5.5 0 0 1-.5-.5v-3a.5.5 0 0 1 .5-.5Z" fill="currentColor" />
+              {muted ? (
+                <path d="m10.5 6 3 4m0-4-3 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+              ) : (
+                <path d="M10.6 5.6a3.3 3.3 0 0 1 0 4.8M12.3 4a5.6 5.6 0 0 1 0 8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+              )}
+            </svg>
+            {muted ? 'Ativar som' : 'Som ligado'}
+          </button>
+        </div>
+      </div>
+      <p className={styles.filmCaption}>
+        <span>Renders da muda arquitetura, feitos na SpaceNode.</span>
+        <small>O movimento de câmera é da edição do filme.</small>
+      </p>
+    </section>
+  )
+}
+
 function Steps() {
   const [ref, seen] = useInView<HTMLElement>()
   return (
@@ -397,6 +510,7 @@ export function Lp3() {
       </header>
       <Hero />
       <Manifesto />
+      <Film />
       <Steps />
       <Facts />
       <Gallery />
