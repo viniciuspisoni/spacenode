@@ -123,33 +123,65 @@ function useInView<T extends HTMLElement>() {
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
+// A imagem inicial da página, escolhida pelo dono em 01/12/2026: render da
+// ENNE Arquitetura e Interiores (Natália Maggi). O print que a gerou aparece
+// mais abaixo, na cortina da seção Reveal.
+const HERO = {
+  render: '/lp3/cozinha-jantar.webp',
+  base: '/lp3/cozinha-jantar-base.webp',
+  scene: 'Cozinha com jantar',
+  credit: 'ENNE Arquitetura e Interiores',
+}
+
+// Abre com o render pronto, em tela cheia: o primeiro impacto é o resultado.
 function Hero() {
+  return (
+    <section className={styles.hero} aria-label="SpaceNode 3.0">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode, projeto da ${HERO.credit}`} fetchPriority="high" />
+      <div className={styles.heroShade} />
+      <div className={styles.heroTitle}>
+        <p className={styles.eyebrow}>SpaceNode 3.0</p>
+        <h1>Do SketchUp<br />ao real.</h1>
+        <p className={styles.heroScroll}>Role para ver <span aria-hidden="true">↓</span></p>
+      </div>
+      <div className={styles.heroMeta}>
+        <span>Render SpaceNode</span>
+        <span>{HERO.scene} · {HERO.credit}</span>
+      </div>
+    </section>
+  )
+}
+
+// A mesma imagem do hero, agora com o print que a gerou: a cortina guiada
+// pelo scroll volta do render ao SketchUp e retorna ao render.
+function Reveal() {
   const ref = useRef<HTMLElement>(null)
   const p = useScrollProgress(ref)
-  // 0–0.12 título parado · 0.12–0.78 a cortina passa · 0.78–1 frase final
-  const wipe = clamp((p - 0.12) / 0.66)
-  const titleOut = clamp(p / 0.14)
-  const endIn = clamp((p - 0.8) / 0.12)
+  // 0–0.1 render parado · 0.1–0.42 o print entra · 0.5–0.82 o render volta · 0.84–1 frase final
+  const print = clamp((p - 0.1) / 0.32) - clamp((p - 0.5) / 0.32)
+  const headOut = clamp((p - 0.04) / 0.1)
+  const endIn = clamp((p - 0.84) / 0.1)
 
   return (
-    <section ref={ref} className={styles.hero} aria-label="Do SketchUp ao render">
+    <section ref={ref} className={styles.reveal} aria-label="Do print do SketchUp ao render">
       <div className={styles.heroStage}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.heroImg} src="/projetos-aprovados/142-base.webp" alt="Print do SketchUp de um pátio com espelho d’água" />
+        <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode`} loading="lazy" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           className={styles.heroImg}
-          src="/projetos-aprovados/142.webp"
-          alt="O mesmo pátio renderizado na SpaceNode"
-          style={{ clipPath: `inset(0 0 0 ${(1 - wipe) * 100}%)` }}
+          src={HERO.base}
+          alt={`Print do SketchUp que gerou o render: ${HERO.scene.toLowerCase()}`}
+          loading="lazy"
+          style={{ clipPath: `inset(0 ${(1 - print) * 100}% 0 0)` }}
         />
-        <div className={styles.heroShade} style={{ opacity: 0.55 - wipe * 0.25 }} />
-        <div className={styles.heroLine} style={{ left: `${(1 - wipe) * 100}%`, opacity: wipe > 0 && wipe < 1 ? 1 : 0 }} />
+        <div className={styles.heroShade} style={{ opacity: 0.45 }} />
+        <div className={styles.heroLine} style={{ left: `${print * 100}%`, opacity: print > 0.001 && print < 0.999 ? 1 : 0 }} />
 
-        <div className={styles.heroTitle} style={{ opacity: 1 - titleOut, transform: `translateY(${titleOut * -40}px)` }}>
-          <p className={styles.eyebrow}>SpaceNode 3.0</p>
-          <h1>Do SketchUp<br />ao real.</h1>
-          <p className={styles.heroScroll}>Role para ver <span aria-hidden="true">↓</span></p>
+        <div className={styles.revealHead} style={{ opacity: 1 - headOut, transform: `translateY(${headOut * -24}px)` }}>
+          <p className={styles.eyebrow}>Antes do render</p>
+          <h2>Isto era um print<br />do SketchUp.</h2>
         </div>
 
         <div className={styles.heroEnd} style={{ opacity: endIn, transform: `translateY(${(1 - endIn) * 24}px)` }}>
@@ -158,8 +190,8 @@ function Hero() {
         </div>
 
         <div className={styles.heroMeta}>
-          <span>{wipe < 0.5 ? 'Print do SketchUp' : 'Render SpaceNode'}</span>
-          <span>Pátio com espelho d’água · muda arquitetura</span>
+          <span>{print > 0.5 ? 'Print do SketchUp' : 'Render SpaceNode'}</span>
+          <span>{HERO.scene} · {HERO.credit}</span>
         </div>
       </div>
     </section>
@@ -512,6 +544,7 @@ export function Lp3() {
       <Manifesto />
       <Film />
       <Steps />
+      <Reveal />
       <Facts />
       <Gallery />
       <Companies />
@@ -519,7 +552,7 @@ export function Lp3() {
       <Plans />
       <Faq />
       <Close />
-      <MobileCTA label="Começar grátis" revealAfter={3.4} />
+      <MobileCTA label="Começar grátis" revealAfter={0.9} />
       <footer className={styles.footer}>
         <span>© 2026 SpaceNode</span>
         <span><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></span>
