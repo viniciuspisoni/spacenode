@@ -35,9 +35,18 @@
   align-items: center;
   justify-content: space-between;
   padding: 18px clamp(20px, 4vw, 48px);
-  mix-blend-mode: difference;
 }
-.navLogo { display: inline-flex; color: #fff; }
+/* O mix-blend difference apagava o logo sobre o teto claro do render da abertura:
+   agora o nav fica branco sobre uma faixa escura que some para baixo. */
+.nav::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -40px;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+.navLogo { display: inline-flex; color: #fff; filter: drop-shadow(0 1px 12px rgba(0, 0, 0, 0.45)); }
 .navLinks { display: flex; align-items: center; gap: 22px; font-size: 14px; }
 .navLinks a { text-decoration: none; color: #fff; }
 .navCta {
@@ -117,6 +126,23 @@
   padding: 0 20px;
 }
 .heroTitle .eyebrow { color: rgba(255, 255, 255, 0.75); }
+/* Marca grande acima do título: o logo é a primeira coisa lida na abertura. */
+.heroBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 28px;
+  color: #fff;
+  filter: drop-shadow(0 2px 24px rgba(0, 0, 0, 0.5));
+}
+.heroBrand .heroVersion {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
 .heroTitle h1 {
   margin: 0;
   font-size: clamp(56px, 11vw, 176px);

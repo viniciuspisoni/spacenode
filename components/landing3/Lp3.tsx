@@ -137,7 +137,10 @@ function Hero() {
       <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode, projeto da ${HERO.credit}`} fetchPriority="high" />
       <div className={styles.heroShade} />
       <div className={styles.heroTitle}>
-        <p className={styles.eyebrow}>SpaceNode 3.0</p>
+        <p className={styles.heroBrand}>
+          <Logo symbolSize={44} />
+          <span className={styles.heroVersion}>3.0</span>
+        </p>
         <h1>Do SketchUp<br />ao real.</h1>
         <p className={styles.heroScroll}>Role para ver <span aria-hidden="true">↓</span></p>
       </div>
@@ -609,7 +612,7 @@ export function Lp3() {
     <main className={styles.page}>
       <ForceDarkScope />
       <header className={styles.nav}>
-        <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={26} /></a>
+        <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={34} /></a>
         <nav className={styles.navLinks}>
           <a href="/login">Entrar</a>
           <a href={SIGNUP} className={styles.navCta}>Começar grátis</a>
