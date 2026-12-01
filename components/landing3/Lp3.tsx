@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import ForceDarkScope from '@/lib/theme/ForceDarkScope'
 import { Logo } from '@/components/brand'
 import { BeforeAfter } from '@/components/landing/BeforeAfter'
-import { MobileCTA } from '@/components/landing/MobileCTA'
 import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SELLABLE_PLANS, type BillingCycle } from '@/lib/plans'
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
@@ -630,6 +629,24 @@ function Close() {
   )
 }
 
+// CTA fixo do celular no idioma da página: pílula branca flutuando, sem a barra de vidro
+// da landing principal. Aparece depois da abertura e sobe acima do aviso de consentimento
+// (--sn-consent-h, publicado por components/analytics/ConsentBanner.tsx).
+function StickyCta() {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > window.innerHeight * 0.9)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return (
+    <div className={styles.stickyCta} data-cta-position="sticky" data-visible={visible} aria-hidden={!visible}>
+      <a href={SIGNUP} tabIndex={visible ? undefined : -1}>Começar grátis</a>
+    </div>
+  )
+}
+
 export function Lp3() {
   return (
     <main className={styles.page}>
@@ -654,7 +671,7 @@ export function Lp3() {
       <Showcase />
       <Faq />
       <Close />
-      <MobileCTA label="Começar grátis" revealAfter={0.9} />
+      <StickyCta />
       <footer className={styles.footer}>
         <span>© 2026 SpaceNode</span>
         <span><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></span>
