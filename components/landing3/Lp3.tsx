@@ -8,7 +8,7 @@ import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SEL
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
 import styles from './Lp3.module.css'
-import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, type Office, type Shot } from './galeria'
+import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, shotSrcSet, type Office, type Shot } from './galeria'
 
 const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
 
@@ -436,7 +436,7 @@ function Showcase() {
   useEffect(() => {
     const el = section.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '1200px 0px' })
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '1600px 0px' })
     io.observe(el)
     return () => io.disconnect()
   }, [])
@@ -490,7 +490,7 @@ function Showcase() {
                     style={{ aspectRatio: `${s.w} / ${s.h}` }}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {near && <img src={shotSrc(s.key)} alt={copy === 1 ? '' : `${s.scene}, projeto de ${OFFICES[s.office]}, renderizado na SpaceNode`} width={s.w} height={s.h} decoding="async" />}
+                    {near && <img src={`/lp3/galeria/m/${s.key}-480.webp`} srcSet={shotSrcSet(s.key)} sizes="(max-width: 768px) 240px, 600px" alt={copy === 1 ? '' : `${s.scene}, projeto de ${OFFICES[s.office]}, renderizado na SpaceNode`} width={s.w} height={s.h} decoding="async" />}
                     <span className={styles.showcaseCaption}>
                       <strong>{s.scene}</strong>
                       <small>{OFFICES[s.office]}</small>
