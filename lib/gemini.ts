@@ -20,6 +20,7 @@
 
 import { GoogleGenAI, createPartFromBase64, createPartFromText, type Part } from '@google/genai'
 import { fetchStorageBytes } from '@/lib/storage/fetch'
+import { recordRevisionUsage } from '@/lib/nodi/revisions/usage'
 
 export const GEMINI_MODEL = 'gemini-2.5-flash'
 const DEFAULT_TIMEOUT_MS     = 30_000
@@ -147,7 +148,13 @@ async function generateVia(
       responseMimeType:  'application/json',
       thinkingConfig:    { thinkingBudget: 0 },
     },
+  }).catch(async error => {
+    await recordRevisionUsage({provider: transport, endpoint: GEMINI_MODEL, status: 'failed'})
+    throw error
   })
+  await recordRevisionUsage({ provider: transport, endpoint: GEMINI_MODEL, status: 'completed',
+    request_id: response.responseId, input_tokens: response.usageMetadata?.promptTokenCount,
+    output_tokens: response.usageMetadata?.candidatesTokenCount })
   const text = response.text
   if (!text) throw new Error('Gemini returned empty output')
   return text

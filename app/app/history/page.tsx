@@ -13,6 +13,8 @@ import {
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { signRows } from '@/lib/storage/signed'
 import { HistoryClient } from './HistoryClient'
+import { revisionTier } from '@/lib/nodi/revisions/access'
+import { RevisionHistory } from '@/components/history/RevisionEntry'
 
 const PAGE_SIZE = 60
 
@@ -106,6 +108,7 @@ export default async function HistoryPage() {
   }
 
   return (
+    <RevisionHistory enabled={!!revisionTier(balance.planId)}>
     <HistoryClient
       // selectRenderList devolve linhas não-tipadas (fallback de projeção);
       // a forma real é a da projeção — cast único na fronteira do client.
@@ -118,5 +121,6 @@ export default async function HistoryPage() {
       currentUserId={user.id}
       teamView={scope.kind === 'workspace'}
     />
+    </RevisionHistory>
   )
 }
