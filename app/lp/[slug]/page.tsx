@@ -516,7 +516,7 @@ function BeforeAfterSection({
                   {/* O crédito vai colado no par, não numa lista no rodapé: é
                       assim que a pessoa que projetou consegue se achar. A grafia
                       vem exatamente como ela assina (ver AUTORIZACOES.md —
-                      "muda arquitetura" é minúsculo de propósito). */}
+                      "muda • arquitetura possível" é minúsculo de propósito). */}
                   {pair.credit && (
                     <span className="text-text-tertiary"> · {pair.credit}</span>
                   )}

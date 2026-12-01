@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-// Filme de 41 s com renders de oito projetos da muda arquitetura (lote de 30/11/2026),
+// Filme de 41 s com renders de oito projetos da muda • arquitetura possível (lote de 30/11/2026),
 // montado em marketing/output/2026-11-30-runway-corte2-16x9. Os renders saíram da
 // SpaceNode; o movimento de câmera é da edição do filme, não do Animar. Por isso o texto
 // fala dos renders e não do movimento (regra de nunca fingir saída do produto).
@@ -66,7 +66,7 @@ export function ProjectsFilm() {
     <section id="filme" className="spn-film" aria-labelledby="spn-film-title">
       <div className="spn-film-head">
         <h2 id="spn-film-title" className="spn-film-title">oito projetos, um escritório.</h2>
-        <p className="spn-film-sub">Renders da muda arquitetura, feitos na SpaceNode.</p>
+        <p className="spn-film-sub">Renders da muda • arquitetura possível, feitos na SpaceNode.</p>
       </div>
 
       <div className="spn-film-frame spn-glass">
@@ -78,7 +78,7 @@ export function ProjectsFilm() {
             loop
             playsInline
             preload="none"
-            aria-label="Filme com renders de oito projetos da muda arquitetura feitos na SpaceNode"
+            aria-label="Filme com renders de oito projetos da muda • arquitetura possível feitos na SpaceNode"
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
           >
