@@ -31,12 +31,12 @@ registrada · ❓ não confirmado · ❌ negado
 
 | autor(a) | grafia oficial | pares | landing | orgânico | mídia paga | evidência |
 |---|---|---|---|---|---|---|
-| muda arquitetura | **`muda arquitetura`** (minúsculo — é a marca) | cozinha-ceramica, living-estante, entrada-corredor, sala-estar | ✅ | ❓ | ⚠️ | aceite registrado em `components/landing/Projects.tsx` (main, 2026-09-09) para cozinha-ceramica; lote novo entregue pelo dono em 2026-09-16 com landing ✅ para os três (ver ressalva abaixo); mídia paga liberada pelo dono em 2026-09-16 (ver ressalva abaixo) |
+| muda arquitetura | **`muda • arquitetura possível`** (minúsculo, com o ponto • — grafia pedida pelo dono em 2026-12-01; antes era `muda arquitetura`) | cozinha-ceramica, living-estante, entrada-corredor, sala-estar | ✅ | ❓ | ⚠️ | aceite registrado em `components/landing/Projects.tsx` (main, 2026-09-09) para cozinha-ceramica; lote novo entregue pelo dono em 2026-09-16 com landing ✅ para os três (ver ressalva abaixo); mídia paga liberada pelo dono em 2026-09-16 (ver ressalva abaixo) |
 | Paula Miolla | `Paula Miolla` | sala-jantar | ✅ | ❓ | ⚠️ | idem |
 | Nathalia Costa | `Nathalia Costa` | cozinha-ilha, home-office | ✅ | ❓ | ⚠️ | idem |
 | Bruna Plentz | `Bruna Plentz` | living-jantar | ✅ | ❓ | ⚠️ | idem |
 | Bruna Plentz | `Bruna Plentz` | sala-painel-tv-183, cozinha-ilha-madeira-335 | ⚠️ | ❓ | ❓ | Uso na landing principal selecionado pelo dono nesta conversa em 2026-10-12: #183 na abertura; #335 no fechamento, mantendo o carrossel. Confirmação individual para esses dois projetos não registrada aqui. |
-| muda arquitetura | `muda arquitetura` | filme da landing: lote de 2026-11-30 (pastas aline, elaine, juliana, kênia, letícia e duda, paula rock, rafa, suellen) | ⚠️ | ❓ | ❓ | Seção `#filme` da landing principal (`components/landing/ProjectsFilm.tsx`), pedida pelo dono em 2026-12-01. O lote foi entregue por ele em 2026-11-30 para LP e Instagram. Nenhum render foi alterado. O aceite individual da muda para esse lote não está registrado aqui. |
+| muda arquitetura | `muda • arquitetura possível` | filme da landing: lote de 2026-11-30 (pastas aline, elaine, juliana, kênia, letícia e duda, paula rock, rafa, suellen) | ⚠️ | ❓ | ❓ | Seção `#filme` da landing principal (`components/landing/ProjectsFilm.tsx`), pedida pelo dono em 2026-12-01. O lote foi entregue por ele em 2026-11-30 para LP e Instagram. Nenhum render foi alterado. O aceite individual da muda para esse lote não está registrado aqui. |
 
 > **`hall-entrada` saiu da landing em 2026-09-16** (decisão do dono, PR #213).
 > Os arquivos `public/proj-hall-entrada-*.jpg` foram apagados e entraram três
@@ -91,8 +91,9 @@ LP — é remover uma entrada do array `before_after` na linha de
 
 ## Grafia do crédito
 
-O crédito vai **exatamente como a pessoa assina**. `muda arquitetura` é
-minúsculo de propósito — escrever "Muda Arquitetura" erra o nome do cliente.
+O crédito vai **exatamente como a pessoa assina**. `muda • arquitetura possível`
+(desde 2026-12-01; antes `muda arquitetura`) é minúsculo e leva o ponto • de
+propósito — escrever "Muda Arquitetura" erra o nome do cliente.
 
 A grafia oficial da tabela acima é a fonte. Se mudar, muda aqui primeiro.
 

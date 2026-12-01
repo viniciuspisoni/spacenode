@@ -6,9 +6,9 @@ import { BeforeAfter } from '@/components/landing/BeforeAfter'
 const PROJECTS = [
   { id: 13, scene: 'Fachada residencial', credit: 'Natália Benchimol Maggi' },
   { id: 25, scene: 'Escritório', credit: 'Bruna Plentz' },
-  { id: 94, scene: 'Cozinha com marcenaria', credit: 'muda arquitetura' },
+  { id: 94, scene: 'Cozinha com marcenaria', credit: 'muda • arquitetura possível' },
   { id: 345, scene: 'Quarto com detalhes amarelos', credit: 'Nathalia Costa' },
-  { id: 142, scene: 'Pátio com espelho d’água', credit: 'muda arquitetura' },
+  { id: 142, scene: 'Pátio com espelho d’água', credit: 'muda • arquitetura possível' },
   { id: 100, scene: 'Sala de estar', credit: 'Nathalia Costa' },
   { id: 21, scene: 'Sala de estar colorida', credit: 'Bruna Plentz' },
   { id: 174, scene: 'Cozinha com bancada de madeira', credit: 'Natália Benchimol Maggi' },
