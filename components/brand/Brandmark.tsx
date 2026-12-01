@@ -42,7 +42,9 @@ export function Brandmark({
     return <StructuralN size={size} color={color} className={className} title={title} />;
   }
 
-  const width = (size * LOCKUP_WIDTH) / N_GRID;
+  // Largura inteira: com fração (ex.: 241,31 px) o navegador desliza o desenho entre
+  // pixels e as hastes finas do nome ficam moles em tela 1×. O viewBox mantém a proporção.
+  const width = Math.round((size * LOCKUP_WIDTH) / N_GRID);
   return (
     <svg
       width={width}
