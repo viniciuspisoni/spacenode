@@ -2,19 +2,21 @@
 
 Estudo de 01/12/2026, continuação de [ASAAS-ANUAL-PARCELADO.md](ASAAS-ANUAL-PARCELADO.md). Lá o Asaas entrava só para o anual em 12x. Aqui a pergunta é outra: e se ele cuidar de toda a cobrança? Nada foi implementado nem contratado.
 
+No mesmo dia, as dúvidas que iam para o gerente de contas foram pesquisadas sem falar com ninguém. Fontes: a conta do Stripe, o sandbox do Asaas, a Central de Ajuda e os Termos do Asaas, e a Prefeitura de Porto Alegre. Ver [Respostas da pesquisa](#respostas-da-pesquisa-01122026).
+
 ## Resumo
 
-**Vale a pena, mas não pela taxa.** Com as 4 assinaturas pagas de hoje (MRR de ~R$ 416), a economia seria de uns R$ 10 por mês. O que pesa de verdade são cinco coisas que o Stripe não entrega para esta conta:
+**Vale a pena, mas não pela taxa.** Hoje são 4 assinaturas pagas, todas em preço antigo: três Starter a R$ 89 e um Essence a R$ 99, ou R$ 366 por mês. Em novembro, o Stripe ficou com R$ 18,72 delas (5,1%). No Asaas seriam R$ 12,90, ou R$ 9,24 na promoção: **economia de R$ 6 a R$ 9 por mês**. O que pesa de verdade são cinco coisas que o Stripe não entrega para esta conta:
 
 1. **Pix já.** No Stripe a conta não tem a capacidade `pix_payments` (é só por convite). No Asaas basta cadastrar a chave Pix.
 2. **Anual em até 12x.** O Stripe não parcela no Brasil. No Asaas, o Pro anual em 12x custa menos de taxa do que o anual à vista custa hoje no Stripe.
 3. **Nota fiscal automática.** R$ 0,49 por NFS-e, emitida quando o pagamento confirma. Hoje é com o contador, à mão.
 4. **Boleto** a R$ 1,99 (no Stripe, R$ 3,45), para escritório que só paga assim.
-5. **Dinheiro do Pix no mesmo dia** e do boleto em D+1.
+5. **Dinheiro do Pix no mesmo dia** e do boleto em D+1. No cartão, os dois pagam em cerca de 30 dias: o Stripe em D+30, o Asaas em D+32.
 
 **O que se perde e precisa ser construído:**
 - o portal do cliente (cancelar, trocar cartão, ver faturas);
-- a retentativa automática do cartão recusado, que o Asaas não documenta;
+- a insistência no cartão recusado: o Asaas tenta só até 2 dias depois do vencimento e depois tira o cartão da assinatura. A régua de cobrança passa a ser nossa;
 - um checkout mais curto: o do Asaas pede CPF, celular e endereço;
 - a assinatura criptográfica do webhook.
 
@@ -25,23 +27,23 @@ Estudo de 01/12/2026, continuação de [ASAAS-ANUAL-PARCELADO.md](ASAAS-ANUAL-PA
 - Depois o mensal.
 - Por último, desligar o Stripe.
 
-Antes de escrever código, o dono precisa resolver quatro coisas com o Asaas e a prefeitura (ver Fase 0).
+Antes de escrever código, o dono precisa ter a conta de produção aprovada e juntar o que a nota fiscal pede: o certificado A1 e as escolhas do contador (ver Fase 0). O gerente de contas só entra para negociar a taxa do cartão, e não é urgente.
 
 ## O que melhora
 
 | | Stripe hoje | Asaas |
 |---|---|---|
 | **Pix avulso** (packs, anual à vista) | Indisponível: a conta não tem `pix_payments`, que é liberado só por convite | Basta cadastrar uma chave Pix. R$ 1,99 por Pix (R$ 0,99 até 28/02/2027), dinheiro na hora |
-| **Pix Automático** (assinatura no Pix) | Indisponível | Em produção desde 29/10/2026, mas precisa de liberação do gerente de contas (o sandbox recusou, ver resultados) |
+| **Pix Automático** (assinatura no Pix) | Indisponível | Em produção desde 29/10/2026. **Liga sozinho**, sem gerente, quando a conta é elegível: PJ aprovada, CNPJ com 6 meses ou mais, chave Pix e Pix ativo. Sem custo além do Pix. Não tem retentativa: se faltar saldo, a cobrança fica em aberto |
 | **Anual parcelado** | Não parcela no Brasil | Até 21x. 12x a 3,99% + R$ 0,49 sobre o total: Pro anual em 12x = **R$ 107,86** de taxa, contra **R$ 126,60** do anual à vista no Stripe |
-| **Taxa do cartão** | 3,99% + R$ 0,39, **mais 0,7% do Stripe Billing** em toda cobrança de assinatura | 2,99% + R$ 0,49 à vista (1,99% até 28/02/2027), sem taxa de recorrência |
-| **Nota fiscal** | O Stripe não emite NFS-e; hoje é com o contador | R$ 0,49 por nota. Pode sair sozinha na confirmação do pagamento, configurada uma vez por assinatura. Avisa por webhook (`INVOICE_AUTHORIZED` / `INVOICE_ERROR`) |
+| **Taxa do cartão** | 3,99% + R$ 0,39, **mais 0,7% do Stripe Billing** em toda fatura de assinatura (conferido na conta: R$ 0,62 por fatura de R$ 89) | 2,99% + R$ 0,49 à vista (1,99% até 28/02/2027), sem taxa de recorrência |
+| **Nota fiscal** | O Stripe não emite NFS-e; hoje é com o contador | R$ 0,49 por nota. Pode sair sozinha na confirmação do pagamento, configurada uma vez por assinatura. Avisa por webhook (`INVOICE_AUTHORIZED` / `INVOICE_ERROR`). Emite pelo padrão nacional, o único que Porto Alegre aceita, com o certificado A1 da empresa (ver [Nota fiscal em Porto Alegre](#nota-fiscal-em-porto-alegre)) |
 | **Boleto** | R$ 3,45 por boleto pago | R$ 1,99 (R$ 0,99 até 28/02/2027), crédito em D+1. Não entra no checkout hospedado: sai pela API ou pela página da fatura |
-| **Quando o dinheiro cai** | Conferir no Dashboard (a página de prazos do Stripe não lista o Brasil) | Cartão em D+32, Pix na hora, boleto em D+1. Antecipação do cartão: 1,25% ao mês à vista, 1,70% parcelado |
+| **Quando o dinheiro cai** | Cartão em D+30, com repasse diário para o C6 (conferido na configuração da conta) | Cartão em D+32, Pix na hora, boleto em D+1. Antecipação do cartão: 1,25% ao mês à vista, 1,70% parcelado. No cartão, empata com o Stripe |
 | **Conta** | Repasse para o C6 | Conta digital: 30 transferências grátis por mês, depois R$ 2 por Pix enviado; paga contas sem tarifa |
 | **Comissão de parceiros** | Não usado | Split: parte de cada cobrança cai direto na conta do parceiro (fixo ou %). Serve para pagar afiliados e arquitetos parceiros em dinheiro; hoje a indicação paga em nodes. Subconta: R$ 12,90 para criar; taxa do split não publicada |
 | **Lembretes de cobrança** | E-mails de falha do Stripe | E-mail, SMS (R$ 0,50), WhatsApp (R$ 0,55) e ligação (R$ 0,55). Importa no Pix e no boleto mensais, que dependem do cliente pagar |
-| **Contestação** | R$ 55 por contestação | Tarifa não publicada (perguntar) |
+| **Contestação** | R$ 55 por contestação | **Sem tarifa publicada**, e a tabela de taxas da API não tem esse item. A empresa perde o valor contestado, que fica retido durante a análise (Termos 14.13 a 14.15). Acima de 1% de contestações, o Asaas pode cobrar taxas extras ou suspender a conta (20.8) |
 | **Antifraude** | Radar | Grátis em toda cobrança no cartão |
 
 ## O que piora ou precisa ser construído
@@ -50,14 +52,15 @@ Antes de escrever código, o dono precisa resolver quatro coisas com o Asaas e a
 |---|---|---|---|
 | **Portal do cliente** | Billing Portal pronto: cancela, troca cartão, mostra faturas | Não existe | Página própria em `/app/billing`. Ela lista as cobranças com o link da fatura e o PDF da nota. Cancelar = parar a renovação, mantendo o plano até o fim do período pago |
 | **Trocar o cartão** | No portal | `PUT /v3/subscriptions/{id}/creditCard` funciona, mas recebe o número do cartão no nosso servidor | **Não usar:** passar número de cartão pelo nosso servidor põe a SpaceNode no escopo do PCI. Usar a página da fatura do Asaas, onde o cliente paga a cobrança em aberto com outro cartão, ou um checkout novo |
-| **Cartão recusado na renovação** | Smart Retries ligado; cancela no fim e o webhook rebaixa | **Não documentado** quantas vezes tenta. O sandbox não simula recusa: os cartões de recusa da doc foram aprovados | Perguntar ao gerente. Tratar `PAYMENT_OVERDUE` e `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`: e-mail nosso com o link da fatura e cancelamento depois de N dias |
+| **Mudar valor ou vencimento** de assinatura no cartão | Pelo portal ou pela API | Exige a tokenização liberada. A liberação é pedida ao atendimento e passa por análise | Sem tokenização, troca de plano vira assinatura nova pelo checkout. Hoje a troca já é manual |
+| **Cartão recusado na renovação** | Smart Retries ligado; cancela no fim e o webhook rebaixa | Tenta capturar até **2 dias depois do vencimento**. Depois tira o cartão da assinatura, a cobrança fica vencida e **não tenta mais**: o cliente tem que abrir a fatura e digitar outro cartão. Os Termos (7.2.2) ainda deixam o Asaas cancelar assinatura que passa meses sem pagamento | Régua nossa: no `PAYMENT_OVERDUE`, e-mail e WhatsApp com o link da fatura no 1º, 3º e 7º dia. Sem pagamento até o fim do período, cancelar e abrir a cortesia de 90 dias. Pesa mais que no Stripe, onde as Smart Retries recuperam parte sozinhas |
 | **Checkout** | Pede e-mail e cartão; tem Link e carteiras digitais | A página hospedada pede e-mail, nome, CPF/CNPJ, celular, endereço e cartão, com reCAPTCHA. **Recorrente só no cartão**; Pix só à vista | Mandar o cliente pré-criado com os dados que já temos, para encurtar a página. Medir a conversão antes e depois |
 | **Desconto no 1º mês** | Cupom (`STRIPE_LAUNCH_COUPON_ID`) | O `discount` da assinatura é desconto por pagar antes do vencimento, não cupom. O checkout não tem desconto | 1ª cobrança avulsa com desconto e assinatura começando no mês seguinte. Hoje não há oferta ativa |
 | **Troca de plano** | Calcula o proporcional | Não calcula | Hoje já é manual (o checkout devolve 409 e manda para o suporte). Sem perda |
 | **Segurança do webhook** | Assinatura HMAC por evento | Só um token fixo no header `asaas-access-token` | Conferir o token, **reler a cobrança na API antes de creditar** e aceitar só os IPs do Asaas |
 | **Reentrega do webhook** | Tenta por 3 dias | Pausa a fila depois de 15 falhas seguidas; guarda os eventos por 14 dias | Alerta quando a fila pausar. Endpoint para reprocessar |
 | **Origem da venda** | `metadata` da session carrega `sn_aid`, campanha e consentimento | Só `externalReference`, que vem vazio nas parcelas | Tabela nossa de checkouts guarda a origem; o webhook busca por id |
-| **Cartão estrangeiro** | Aceita (+2%) | Não confirmado | Perguntar. O público é brasileiro, então pesa pouco |
+| **Cartão estrangeiro** | Aceita (+2%) | Só com liberação prévia, pedida ao atendimento (análise de até 4 dias úteis). Depois, só cobrança avulsa e assinatura; sem parcelado, Pix, boleto ou link de pagamento | Pedir só quando aparecer cliente de fora. O público é brasileiro |
 | **Ferramentas internas** | Leem o Stripe direto | — | Reescrever: auditoria de checkouts, snapshot comercial, progresso no WhatsApp e evento de compra do Meta |
 
 ## Custo por venda
@@ -74,13 +77,15 @@ Taxa de cada venda, sem antecipar. "Stripe" é 3,99% + R$ 0,39, mais 0,7% do Bil
 | Pack 500 | R$ 89 | R$ 3,94 (4,43%) | R$ 3,15 (3,54%) | R$ 2,26 | R$ 1,99 |
 | Pack 4.000 | R$ 499 | R$ 20,30 (4,07%) | R$ 15,41 (3,09%) | R$ 10,42 | R$ 1,99 |
 
-**Falta conferir no Dashboard do Stripe se a conta paga os 0,7% do Billing.** A página de preços do Brasil diz que sim, para o modelo "pagamento por consumo". Sem eles, o Stripe fica entre 4,0% e 4,3% nas mensalidades. O Asaas continua ~1 ponto mais barato no cartão.
+**Conferido na conta do Stripe em 01/12: a conta paga os 0,7% do Billing.** Ele aparece no extrato como "Billing - Usage Fee", um lançamento por dia com fatura paga. Exemplos: R$ 0,62 numa fatura de R$ 89 e R$ 0,69 numa de R$ 99. O cartão sai a 3,99% + R$ 0,39, ou R$ 3,94 numa fatura de R$ 89.
+
+**Novembro de verdade:** 4 renovações somaram R$ 366. O Stripe ficou com R$ 18,72 (5,1%): R$ 16,16 de cartão e R$ 2,56 de Billing. No Asaas seriam R$ 12,90 na tabela padrão e R$ 9,24 na promoção.
 
 **Em escala**, com tíquete médio de R$ 250:
 
 | MRR | Stripe por mês | Asaas, só cartão | Asaas, 60% cartão e 40% Pix | Economia |
 |---|---|---|---|---|
-| R$ 500 (hoje) | R$ 24 | R$ 16 | R$ 11 | R$ 8 a R$ 13 |
+| R$ 500 | R$ 24 | R$ 16 | R$ 11 | R$ 8 a R$ 13 |
 | R$ 10.000 | R$ 485 | R$ 319 | R$ 223 | R$ 166 a R$ 262 |
 | R$ 50.000 | R$ 2.423 | R$ 1.593 | R$ 1.115 | R$ 830 a R$ 1.308 |
 
@@ -92,7 +97,7 @@ Rodados com `scripts/asaas-sandbox.mjs` (comandos novos `taxas`, `assinar` e `ra
 
 **1. A tabela de taxas da conta vem pela API** (`GET /v3/myAccount/fees`). É a do sandbox; a de produção pode ter outras condições.
 - Cartão: 2,99% à vista, 3,49% até 6x, 3,99% até 12x, 4,29% até 21x, mais R$ 0,49. Promoção de 1 ponto a menos até 28/02/2027. Crédito em 32 dias.
-- Pix: R$ 1,99 (R$ 0,99 na promoção). O campo `monthlyCreditsWithoutFee: 100` sugere 100 entradas de Pix grátis por mês. Falta confirmar se vale para cobranças ou só para Pix recebido na chave.
+- Pix: R$ 1,99 (R$ 0,99 na promoção). O campo `monthlyCreditsWithoutFee: 100` é a isenção de 100 Pix recebidos por mês. Ela **não vale para as nossas cobranças**: segundo a página de Pix do Asaas, é só para pessoa física. Também é só para Pix na chave ou em QR code estático; o Pix de fatura, com QR code dinâmico, paga a taxa normal.
 - Boleto: R$ 1,99 (R$ 0,99 na promoção), crédito em 1 dia.
 - NFS-e: R$ 0,49. Negativação na Serasa: R$ 9,90. Notificação: SMS R$ 0,50, WhatsApp R$ 0,55, ligação R$ 0,55, carta R$ 2,91.
 - Transferências: 30 grátis por mês; Pix enviado R$ 2; TED R$ 5.
@@ -107,9 +112,11 @@ Rodados com `scripts/asaas-sandbox.mjs` (comandos novos `taxas`, `assinar` e `ra
 - Mastercard 5184 0197 4037 3151;
 - Visa 4916 5613 5824 0741.
 
-A política de retentativa precisa vir do gerente ou de um teste em produção com valor baixo.
+A regra de retentativa estava na Central de Ajuda (ver "O que piora"). Um teste em produção só confirmaria quais webhooks chegam.
 
 **4. Pix Automático foi recusado**, com a mensagem: "Você não possui permissão para utilizar este recurso. Entre em contato com seu gerente de contas".
+
+A documentação explica a recusa. É a resposta padrão quando a conta não é elegível e a assinatura manda `pixAutomaticAuthorizationMode`. A conta do sandbox não tem chave Pix, então não é elegível. Em produção não precisa de gerente: a oferta liga sozinha quando a conta é elegível. Sem o campo, a assinatura nasce sem a oferta e sem erro.
 
 **5. Assinatura no Pix sem chave Pix cadastrada virou `BOLETO`.** Taxa de R$ 0,99. Em produção, a chave Pix do CNPJ tem que existir antes.
 
@@ -125,33 +132,55 @@ Então a assinatura no Pix sai pela API (com Pix Automático), não pela página
 **Ainda não testado:**
 - o pagamento na página hospedada: o reCAPTCHA exige uma pessoa;
 - o evento `CHECKOUT_PAID`;
-- a emissão de NFS-e, que exige dados fiscais na conta;
+- a emissão de NFS-e, que exige o certificado A1 na conta. O sandbox já mostra o que Porto Alegre pede, ver abaixo;
 - a renovação no mês seguinte: o sandbox não adianta o relógio.
+
+## Nota fiscal em Porto Alegre
+
+- **Só padrão nacional.** Desde 01/11/2025, Porto Alegre emite NFS-e só pelo sistema nacional. O Nota Legal ficou para consultar e cancelar notas antigas.
+- **Sem homologação com a prefeitura.** O Asaas emite pelo Portal Nacional e pede um destes acessos:
+  - o certificado digital e-CNPJ A1 (.pfx), que é o recomendado;
+  - o CNPJ e a senha do próprio Portal Nacional. O login gov.br não serve.
+- **O que o sandbox mostra** (a conta de teste está em Porto Alegre, `GET /v3/fiscalInfo/municipalOptions`):
+  - autenticação por certificado;
+  - cancelamento suportado;
+  - NBS obrigatório;
+  - campo de regime do Simples no portal nacional.
+- **Inscrição municipal:** a prefeitura não deixa emitir sem ela. Se o contador já emite NFS-e da SpaceNode, a inscrição existe e o CNPJ já está habilitado no Portal Nacional.
+- **Reforma tributária:** desde 2026, as notas levam campos de IBS e CBS. O Asaas os preenche no cadastro do serviço.
+
+**Códigos de serviço** que o sandbox lista para Porto Alegre:
+
+| Código | Serviço | ISS em Porto Alegre* |
+|---|---|---|
+| 01.03.01 | Processamento de dados, aplicativos e sistemas de informação | 5% |
+| 01.03.02 | Armazenamento ou hospedagem de dados, aplicativos e sistemas | 2% |
+| 01.05.01 | Licenciamento ou cessão de direito de uso de software | 2% |
+
+O NBS que descreve o produto é o 1.1506.21.00: "Serviços de hospedagem de aplicativos e programas software como serviço (SaaS)". O de licenciamento é o 1.1103.22.00.
+
+\* As alíquotas vêm de um site terceiro que copia a parametrização do sistema nacional (05/11/2026) e valem para o regime geral. No Simples, o ISS vai dentro do DAS. **A escolha do código é do contador**: no regime geral, 01.03.01 paga 5% de ISS, e 01.03.02 ou 01.05.01 pagam 2%.
+
+**Anual parcelado:** a nota pode sair uma pelo total ou uma por parcela.
+- **Pelo total:** só se for agendada antes da 1ª parcela ser paga. No cartão, isso quer dizer antes da confirmação, e a confirmação acontece na hora.
+- **Depois da confirmação:** ou uma nota por parcela, ou uma nota avulsa pelo total. A avulsa sai pela API, com o cliente como origem, no webhook de confirmação.
+
+Qual das duas usar é decisão do contador.
 
 ## Plano em fases
 
 ### Fase 0: antes do código (dono)
 
-- **Conta de produção** aprovada como PJ.
-- **Chave Pix** do CNPJ cadastrada.
+- **Conta de produção** aprovada como PJ, no nível 3: dados, documentos e selfie.
+- **Chave Pix** do CNPJ cadastrada. Com ela, e com o CNPJ aberto há 6 meses ou mais, o Pix Automático liga sozinho.
 - **Transferência automática** do saldo para o C6, para o dinheiro não ficar parado no Asaas.
-- **Pedir ao gerente de contas:**
-  - liberar o Pix Automático;
-  - liberar a tokenização;
-  - taxa negociada para o cartão;
-  - política de retentativa do cartão;
-  - tarifa de chargeback;
-  - se aceita cartão estrangeiro;
-  - limite para conta nova.
-- **NFS-e:**
-  - inscrição municipal em Porto Alegre;
-  - homologação do Asaas com a prefeitura;
-  - código do serviço e regime tributário, com o contador.
-- **No Dashboard do Stripe**, conferir:
-  - se a conta paga os 0,7% do Billing;
-  - o prazo de repasse.
-
-  É o que fecha a conta da economia.
+- **Nota fiscal:**
+  - o certificado e-CNPJ A1 (o do contador ou um novo) ou a senha do CNPJ no Portal Nacional;
+  - com o contador: código de serviço, NBS, regime tributário e a nota do anual parcelado (uma pelo total ou uma por parcela).
+- **Só se precisar**, pedido ao atendimento:
+  - a tokenização, para mudar valor ou vencimento de assinatura no cartão;
+  - o recebimento internacional, para cliente com cartão de fora.
+- **Gerente de contas:** só para negociar a taxa do cartão, quando o volume justificar.
 
 ### Fase 1: vendas avulsas (3 a 4 dias de código)
 
@@ -169,10 +198,10 @@ Então a assinatura no Pix sai pela API (com Pix Automático), não pela página
 
 - **Cobrança:**
   - checkout recorrente no cartão;
-  - Pix Automático pela API quando for liberado.
+  - Pix Automático pela API, que liga sozinho com a conta elegível.
 - **Telas e avisos:**
   - página própria de assinatura;
-  - lembretes de cobrança.
+  - régua do cartão recusado: o Asaas desiste 2 dias depois do vencimento.
 - **Rotinas:**
   - NFS-e automática por assinatura;
   - cancelamento no fim do período, por cron.
@@ -185,7 +214,7 @@ Então a assinatura no Pix sai pela API (com Pix Automático), não pela página
 - **Conta do Stripe:** manter aberta por uns 180 dias, para estornos e contestações.
 - **Termos e Privacidade:** pôr o Asaas como operador (cláusulas 4 a 6) e revisar a cláusula de pagamento.
 
-**Total:** cerca de 2 semanas de código, mais o tempo da conta, da prefeitura e do gerente.
+**Total:** cerca de 2 semanas de código, mais o tempo de aprovar a conta e configurar a nota fiscal.
 
 ## O que muda no código
 
@@ -216,20 +245,50 @@ Hoje 67 arquivos citam o Stripe. O núcleo:
 | Legais | `/termos`, `/privacidade` | Asaas como operador; regra do anual parcelado e do cancelamento |
 | Envs | Vercel | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_ENV`, `BILLING_PROVIDER_NEW_SALES` |
 
-## Perguntas para o gerente do Asaas
+## Respostas da pesquisa (01/12/2026)
 
-- Qual taxa de cartão vocês fazem para uma assinatura de SaaS (à vista, 2–6x, 7–12x) depois da promoção?
-- Pode liberar o Pix Automático e a tokenização na abertura da conta?
-- Quando a cobrança da assinatura no cartão é recusada, vocês tentam de novo? Quantas vezes e em que intervalo? A assinatura continua ativa?
-- Qual é a tarifa de chargeback?
-- As 100 entradas de Pix grátis por mês valem para cobranças geradas pela API?
-- Aceitam cartão emitido fora do Brasil?
-- Existe limite de valor ou de volume no cartão para conta nova?
-- A nota fiscal de um parcelamento sai uma pelo total ou uma por parcela?
+As perguntas que iam para o gerente, respondidas sem falar com ele:
+
+| Pergunta | Resposta | Onde |
+|---|---|---|
+| A conta paga os 0,7% do Stripe Billing? | **Sim.** "Billing - Usage Fee" no extrato, 0,7% de cada fatura | Conta do Stripe, extrato de taxas |
+| Em quanto tempo o Stripe repassa? | **D+30**, repasse diário para o C6 | Conta do Stripe, configuração de repasse |
+| Precisa do gerente para o Pix Automático? | **Não.** Liga sozinho para conta PJ aprovada, com CNPJ de 6 meses ou mais, chave Pix e Pix ativo. A recusa do sandbox é a resposta padrão de conta não elegível | Docs do Asaas: oferta em assinaturas e FAQ do Pix Automático |
+| E a tokenização? | Pedida ao atendimento, com análise. **Só é necessária** para mudar valor ou vencimento de assinatura no cartão | Docs do Asaas: tokenização e assinatura com cartão |
+| O que acontece quando o cartão é recusado na renovação? | Tenta até 2 dias depois do vencimento. Depois tira o cartão, a cobrança fica vencida e não tenta mais | Central de Ajuda do Asaas |
+| Tarifa de chargeback? | **Nenhuma publicada.** Perde-se o valor; acima de 1%, taxas extras ou suspensão | Termos do Asaas (14.13 a 14.15 e 20.8) e tabela de taxas da API |
+| As 100 entradas de Pix grátis valem para cobranças? | **Não.** São só para pessoa física, na chave ou em QR code estático | Página de Pix e blog do Asaas |
+| Aceitam cartão de fora do Brasil? | **Sim, com liberação prévia** (até 4 dias úteis), só em avulsa e assinatura | Central de Ajuda do Asaas |
+| Limite para conta nova? | **Nenhum publicado para o cartão.** Os Termos deixam o Asaas criar limites diários de saque e prazos de liberação (4.5) e recusar transação por risco (7.6) | Termos do Asaas |
+| A nota do parcelamento sai uma pelo total ou uma por parcela? | **As duas são possíveis.** Pelo total só se agendada antes da confirmação; depois, por parcela ou avulsa pelo total | Central de Ajuda do Asaas |
+| Precisa homologar o Asaas com a prefeitura? | **Não.** Porto Alegre só usa o padrão nacional; basta o A1 ou a senha do Portal Nacional | Prefeitura de Porto Alegre e Central de Ajuda do Asaas |
+
+**Ainda em aberto:**
+- a taxa negociada do cartão, que só o gerente dá;
+- a data de abertura do CNPJ, que decide o Pix Automático (dono);
+- o código de serviço, o regime e a nota do parcelado (contador).
 
 ## Fontes
 
 - Sandbox do Asaas, `GET /v3/myAccount/fees` e testes de 01/12/2026 (`scripts/asaas-sandbox.mjs`)
+- Sandbox do Asaas, `GET /v3/fiscalInfo/municipalOptions`, `/fiscalInfo/services` e `/fiscalInfo/nbsCodes` (conta em Porto Alegre)
+- Conta do Stripe pela API (01/12/2026): configuração de repasse, extrato de taxas e faturas pagas
+- [Asaas: falha no pagamento da assinatura com cartão](https://central.ajuda.asaas.com/hc/pt-br/articles/54672193044251)
+- [Asaas: Termos e Condições de Uso](https://central.ajuda.asaas.com/hc/pt-br/articles/32096847160859)
+- [Asaas: como receber pagamentos internacionais](https://central.ajuda.asaas.com/hc/pt-br/articles/31972902909851)
+- [Asaas: nota fiscal para cobranças parceladas](https://central.ajuda.asaas.com/hc/pt-br/articles/32088310082459)
+- [Asaas: ativar a NFS-e pelo Portal Nacional](https://central.ajuda.asaas.com/hc/pt-br/articles/54535178465819)
+- [Asaas: dados de acesso ao Portal Nacional](https://central.ajuda.asaas.com/hc/pt-br/articles/54570528095643)
+- [Asaas API: FAQ do Pix Automático](https://docs.asaas.com/docs/faq-2)
+- [Asaas: lançamento do Pix Automático](https://blog.asaas.com/release/pix-automatico/)
+- [Asaas API: tokenização](https://docs.asaas.com/reference/tokenizacao-de-cartao-de-credito)
+- [Asaas API: assinatura com cartão](https://docs.asaas.com/docs/criando-assinatura-com-cartao-de-credito)
+- [Asaas: Pix grátis nas 100 primeiras transações](https://blog.asaas.com/release/pix-gratuito-nas-100-primeiras-transacoes/)
+- [Asaas: Pix](https://asaas.com/pix-asaas)
+- [Porto Alegre: NFS-e Nacional obrigatória desde 1º de novembro](https://prefeitura.poa.br/smf/noticias/nfs-e-nacional-passa-ser-obrigatoria-em-porto-alegre-em-1o-de-novembro)
+- [Porto Alegre: ISSQN](https://prefeitura.poa.br/carta-de-servicos/issqn-imposto-sobre-servicos-de-qualquer-natureza)
+- [Porto Alegre: credenciamento para NFS-e](https://prefeitura.poa.br/smf/nota-legal/credenciamento-o-que-e)
+- [Buscador NCM: ISS de Porto Alegre (site terceiro)](https://buscadorncm.com.br/iss/rs/porto-alegre)
 - [Stripe: preços no Brasil](https://stripe.com/br/pricing)
 - [Stripe Billing: preços](https://stripe.com/br/billing/pricing)
 - [Stripe: disponibilidade de repasses](https://stripe.com/br/money-management/availability)
