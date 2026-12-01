@@ -8,7 +8,7 @@ vi.mock('@/lib/nodi/revisions/access', () => ({
 }))
 vi.mock('@/app/api/edit-v4/route', () => ({ POST: ctx.edit }))
 vi.mock('@/lib/gemini', () => ({ geminiTextJson: vi.fn(), geminiMultiVisionJson: ctx.vision }))
-vi.mock('@/lib/nodi/revisions/usage', () => ({ withRevisionUsage: (_: unknown, fn: () => Promise<unknown>) => fn() }))
+vi.mock('@/lib/nodi/revisions/usage', () => ({ recordRevisionUsage: vi.fn(), withRevisionUsage: (_: unknown, fn: () => Promise<unknown>) => fn() }))
 vi.mock('@/lib/rate-limit', () => ({ rateLimit: () => ({ allowed: true }) }))
 vi.mock('@/lib/storage/fetch', () => ({ fetchStorageBuffer: async () => Buffer.from('input') }))
 vi.mock('sharp', () => ({ default: () => ({ metadata: async () => ({ width: 100, height: 100 }), png: () => ({ toBuffer: async () => Buffer.from('mask') }) }) }))
