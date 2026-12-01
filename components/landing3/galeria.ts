@@ -77,4 +77,5 @@ export const SHOTS: Shot[] = [
 // 8674c1b4-315bb078. Arquivos guardados fora do site (tests/bench3/data/galeria-pendentes).
 
 // Antes e depois do meio da página: poucos pares, os mais fortes. O primeiro ocupa a largura toda.
-export const PAIRS = ['natalia-003', 'muda-079', 'bruna-020', 'muda-065', 'natalia-009', 'bruna-007']
+// O par do sofá bordô (muda-079) saiu a pedido do dono em 01/12/2026; o render segue na galeria.
+export const PAIRS = ['natalia-003', 'bruna-020', 'muda-065', 'natalia-009', 'bruna-007']
