@@ -22,7 +22,6 @@ import {
 export interface Render3EngineView {
   id: Render3EngineId
   name: string
-  description: string
   nodes: number
   options: number
 }
@@ -259,7 +258,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
               cols={2}
               value={engine}
               onChange={setEngine}
-              options={engines.map(x => ({ value: x.id, title: `${x.name} · ${x.nodes} nodes`, note: x.description }))}
+              options={engines.map(x => ({ value: x.id, title: `${x.name} · ${x.nodes} nodes` }))}
             />
           </ContextPanel>
         </div>

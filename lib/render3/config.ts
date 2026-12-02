@@ -25,8 +25,9 @@ export type Render3PromptProfile = 'orion' | 'quasar' | 'pulsar'
 
 export interface Render3EngineSpec {
   id: Render3EngineId
+  /** Só o nome no seletor, sem descrição: decisão do dono (02/12) para não
+   *  direcionar a escolha do usuário. */
   name: string
-  description: string
   falEndpoint: string
   /** Valor gravado em renders.engine (migrations 20261130120000 e 20261202120000). */
   dbEngine: 'mai27flash' | 'mai27' | 'seedream55' | 'nb21'
@@ -64,7 +65,6 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
   rigel: {
     id: 'rigel',
     name: 'Rigel 3.0',
-    description: 'Duas opções por clique para você escolher',
     falEndpoint: 'microsoft/mai-image-2.7/flash/edit',
     dbEngine: 'mai27flash',
     promptProfile: 'orion',
@@ -77,7 +77,6 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
   antares: {
     id: 'antares',
     name: 'Antares 3.0',
-    description: 'Uma opção, econômica e fiel ao projeto',
     falEndpoint: 'bytedance/seedream/v5.5/edit',
     dbEngine: 'seedream55',
     promptProfile: 'quasar',
@@ -91,7 +90,6 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
   altair: {
     id: 'altair',
     name: 'Altair 3.0',
-    description: 'Uma opção, econômica, com outro olhar',
     falEndpoint: 'google/nano-banana-2.1/edit',
     dbEngine: 'nb21',
     promptProfile: 'pulsar',
@@ -104,7 +102,6 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
   sirius: {
     id: 'sirius',
     name: 'Sirius 3.0',
-    description: 'Uma opção com o motor mais fiel',
     falEndpoint: 'microsoft/mai-image-2.7/edit',
     dbEngine: 'mai27',
     promptProfile: 'orion',
