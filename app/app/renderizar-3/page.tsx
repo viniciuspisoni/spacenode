@@ -20,7 +20,7 @@ export default async function Renderizar3Page() {
   // Só o que a UI precisa — endpoint e custo em US$ ficam no servidor.
   const engines: Render3EngineView[] = RENDER3_ENGINE_ORDER.map(id => {
     const e = RENDER3_ENGINES[id]
-    return { id, name: e.name, description: e.description, nodes: e.nodes, options: e.variants.length }
+    return { id, name: e.name, nodes: e.nodes, options: e.variants.length }
   })
 
   return <Render3Client initialCredits={balance.totalBalance} engines={engines} defaultEngine={RENDER3_DEFAULT_ENGINE} />
