@@ -268,11 +268,12 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
           <div className="spn-cost">
             <div className="spn-cost-figures">
               <div className="spn-cost-main">{q.nodes} nodes</div>
-              <div className="spn-cost-sub">
-                {!preview ? 'envie uma imagem para começar'
-                  : preparing ? 'lendo o projeto…'
-                  : q.options === 2 ? '2 opções para escolher' : '1 opção'}
-              </div>
+              {/* Sem "2 opções / 1 opção": não direcionar a escolha do motor (dono, 02/12). */}
+              {(!preview || preparing) && (
+                <div className="spn-cost-sub">
+                  {!preview ? 'envie uma imagem para começar' : 'lendo o projeto…'}
+                </div>
+              )}
             </div>
             <button type="button" className="spn-cta" onClick={handleGenerate}
               disabled={loading || preparing || !inputUrl || uploadingSample !== null}>
