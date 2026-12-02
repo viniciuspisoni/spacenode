@@ -165,15 +165,15 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
         <div className="spn-render-controls">
           <div className="spn-tool-panel-body" style={S.panelBody}>
             <div style={S.topbar}>
-              <span style={{ display: 'grid', gap: 4 }}>
-                <span style={S.pageTitle}>RENDERIZAR 3.0</span>
-                <Link href="/app/generate?classico=1" style={S.classicLink} title="Vega, Pulsar, Quasar e Orion">Motores clássicos →</Link>
-              </span>
+              <span style={S.pageTitle}>RENDERIZAR 3.0</span>
               <Link href="/app/billing" className="spn-balance spn-glass spn-glass--raised" style={{ textDecoration: 'none' }}>
                 <span className="spn-balance-dot" aria-hidden />
                 <b>{credits}</b> nodes
               </Link>
             </div>
+            <Link href="/app/generate?classico=1" className="spn-pill" style={S.switchPill}>
+              Motores clássicos →
+            </Link>
 
             <SettingGroup>
               <SettingRow icon={<RowIcon name="light" />} title="Luz" value={luzSummary} active={sheet === 'luz'} controls="r3-luz" onOpen={() => setSheet(s => s === 'luz' ? null : 'luz')} />
@@ -343,7 +343,7 @@ const S: Record<string, React.CSSProperties> = {
   panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
   topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
-  classicLink: { fontSize: 11, color: 'var(--color-text-secondary)', textDecoration: 'none' },
+  switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
   linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' },
   stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
   stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
