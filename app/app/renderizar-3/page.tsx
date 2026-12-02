@@ -3,10 +3,10 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { canUseRender3 } from '@/lib/render3/access'
-import { RENDER3_QUALITIES, RENDER3_QUALITY_ORDER } from '@/lib/render3/config'
-import Render3Client, { type Render3QualityView } from './Render3Client'
+import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
+import Render3Client, { type Render3EngineView } from './Render3Client'
 
-// Renderizar 3.0 — interno até o lançamento (RENDER3_ENABLED + equipe).
+// Renderizar 3.0 — fechado até o lançamento (RENDER3_ENABLED + equipe).
 // Para todo o resto a página não existe.
 export default async function Renderizar3Page() {
   const supabase = await createClient()
@@ -18,10 +18,10 @@ export default async function Renderizar3Page() {
 
   const balance = await getPayerBalance(admin, user.id)
   // Só o que a UI precisa — endpoint e custo em US$ ficam no servidor.
-  const qualities: Render3QualityView[] = RENDER3_QUALITY_ORDER.map(id => {
-    const q = RENDER3_QUALITIES[id]
-    return { id, name: q.name, description: q.description, nodes: q.nodes, options: q.options }
+  const engines: Render3EngineView[] = RENDER3_ENGINE_ORDER.map(id => {
+    const e = RENDER3_ENGINES[id]
+    return { id, name: e.name, description: e.description, nodes: e.nodes, options: e.variants.length }
   })
 
-  return <Render3Client initialCredits={balance.totalBalance} qualities={qualities} />
+  return <Render3Client initialCredits={balance.totalBalance} engines={engines} defaultEngine={RENDER3_DEFAULT_ENGINE} />
 }

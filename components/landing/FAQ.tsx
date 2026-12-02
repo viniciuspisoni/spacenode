@@ -33,7 +33,7 @@ const faqs: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'O que são Nodes?',
-    a: `São os créditos de uso. Cada geração, edição ou ampliação consome nodes conforme o recurso e a resolução — um render HD parte de 10 nodes; 2K, de 15; 4K, de 25. ${NODES_ROLLOVER_COPY_LANDING} O que sobrar de um mês soma com os nodes do mês seguinte. Os Nodes extras, comprados avulsos, não expiram — e o consumo usa primeiro os mensais.`,
+    a: `São os créditos de uso. Cada geração, edição ou ampliação consome nodes conforme o recurso e a resolução — um render HD parte de 15 nodes; 2K, de 20; 4K, de 35. ${NODES_ROLLOVER_COPY_LANDING} O que sobrar de um mês soma com os nodes do mês seguinte. Os Nodes extras, comprados avulsos, não expiram — e o consumo usa primeiro os mensais.`,
   },
   {
     q: 'Consigo usar as imagens com clientes?',

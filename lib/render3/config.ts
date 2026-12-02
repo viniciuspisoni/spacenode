@@ -1,26 +1,38 @@
-// Renderizar 3.0 — catálogo de qualidade, preço e acesso.
+// Renderizar 3.0 — catálogo de motores, preço e acesso.
 //
-// Dois motores, vindos do bench (tests/bench3, rótulos do dono 27–30/11/2026):
-//   • Padrão  = MAI-Image-2.7 Flash, 2 opções por clique (prompt base + v2).
-//               Com as duas juntas todo print teve ao menos 1 render entregável.
-//   • Máxima  = MAI-Image-2.7, 1 opção. Líder do bench (9/10 com luz corrigida).
+// Quatro motores com nome de estrela + "3.0" (decisão do dono, 02/12/2026),
+// todos vindos do bench (tests/bench3, rótulos do dono 27/11–02/12, luz
+// corrigida, 10 prints rotulados):
+//   • Rigel 3.0   = MAI-Image-2.7 Flash, 2 opções por clique (base + v2).
+//                   Com as duas juntas todo print teve ao menos 1 render bom.
+//   • Antares 3.0 = Seedream 5.5, 1 opção (base). 9/10.
+//   • Altair 3.0  = Nano Banana 2.1, 1 opção (v2). 9/10; a 2ª opção não somava.
+//   • Sirius 3.0  = MAI-Image-2.7, 1 opção. Líder do bench (9/10).
+// Os motores antigos (Vega, Pulsar, Quasar, Orion) seguem no Renderizar
+// clássico (/app/generate), fora deste catálogo.
 //
 // Preço pela régua do dono (01/12): margem bruta acima de 80% no Essence
 // anual, arredondando o total para cima de 5 em 5 nodes (26,5 → 30; 23 → 25).
 // Receita por node no piso Essence anual: US$ 0,02588 (docs/SPACENODE-3.0-
 // RENDERIZAR.md). Mudar aqui muda página, rota e cobrança.
 
-export type Render3Quality = 'padrao' | 'maxima'
+import type { Render3Variant } from './prompt'
 
-export interface Render3QualitySpec {
-  id: Render3Quality
+export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'sirius'
+
+/** Perfil de prompt do buildFidelityPrompt (o mesmo que o bench usou). */
+export type Render3PromptProfile = 'orion' | 'quasar' | 'pulsar'
+
+export interface Render3EngineSpec {
+  id: Render3EngineId
   name: string
   description: string
   falEndpoint: string
-  /** Valor gravado em renders.engine (migration 20261130120000). */
-  engine: 'mai27flash' | 'mai27'
-  /** Opções geradas por clique (cada uma é uma chamada ao fal). */
-  options: 1 | 2
+  /** Valor gravado em renders.engine (migrations 20261130120000 e 20261202120000). */
+  dbEngine: 'mai27flash' | 'mai27' | 'seedream55' | 'nb21'
+  promptProfile: Render3PromptProfile
+  /** Uma opção por variante, na ordem; cada uma é uma chamada ao fal. */
+  variants: readonly Render3Variant[]
   /** Nodes cobrados pelo clique inteiro (todas as opções). */
   nodes: number
   /** Custo estimado por opção em US$ (fal, 2K), para o registro. */
@@ -46,42 +58,74 @@ function nodesFor(estUsdPerOption: number, options: number): number {
   return nodesForUsd(estUsdPerOption * options + RENDER3_READ_USD)
 }
 
-export const RENDER3_QUALITIES: Record<Render3Quality, Render3QualitySpec> = {
-  padrao: {
-    id: 'padrao',
-    name: 'Padrão',
-    description: 'Duas opções para você escolher',
+const MAI_PARAMS = { resolution: '2K', output_format: 'png' }
+
+export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
+  rigel: {
+    id: 'rigel',
+    name: 'Rigel 3.0',
+    description: 'Duas opções por clique para você escolher',
     falEndpoint: 'microsoft/mai-image-2.7/flash/edit',
-    engine: 'mai27flash',
-    options: 2,
+    dbEngine: 'mai27flash',
+    promptProfile: 'orion',
+    variants: ['base', 'v2'],
     // 2 × US$ 0,045 + leitura ≈ US$ 0,091 → 17,6 → 20 nodes no total.
     nodes: nodesFor(0.045, 2),
     estUsdPerOption: 0.045,
-    params: { resolution: '2K', output_format: 'png' },
+    params: MAI_PARAMS,
   },
-  maxima: {
-    id: 'maxima',
-    name: 'Máxima',
+  antares: {
+    id: 'antares',
+    name: 'Antares 3.0',
+    description: 'Uma opção, econômica e fiel ao projeto',
+    falEndpoint: 'bytedance/seedream/v5.5/edit',
+    dbEngine: 'seedream55',
+    promptProfile: 'quasar',
+    variants: ['base'],
+    // fal: US$ 0,0405 em 2K + US$ 0,012 por imagem de entrada ≈ US$ 0,0525
+    // (+ leitura) → 10,3 → 15 nodes. Com amostras o custo sobe US$ 0,012 cada.
+    nodes: nodesFor(0.0525, 1),
+    estUsdPerOption: 0.0525,
+    params: { image_size: 'auto_2K', output_format: 'png', num_images: 1 },
+  },
+  altair: {
+    id: 'altair',
+    name: 'Altair 3.0',
+    description: 'Uma opção, econômica, com outro olhar',
+    falEndpoint: 'google/nano-banana-2.1/edit',
+    dbEngine: 'nb21',
+    promptProfile: 'pulsar',
+    variants: ['v2'],
+    // fal: ~US$ 0,062 em 2K (+ leitura) → 12,2 → 15 nodes.
+    nodes: nodesFor(0.062, 1),
+    estUsdPerOption: 0.062,
+    params: { resolution: '2K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
+  },
+  sirius: {
+    id: 'sirius',
+    name: 'Sirius 3.0',
     description: 'Uma opção com o motor mais fiel',
     falEndpoint: 'microsoft/mai-image-2.7/edit',
-    engine: 'mai27',
-    options: 1,
+    dbEngine: 'mai27',
+    promptProfile: 'orion',
+    variants: ['base'],
     // US$ 0,15 + leitura ≈ US$ 0,151 → 29,2 → 30 nodes.
     nodes: nodesFor(0.15, 1),
     estUsdPerOption: 0.15,
-    params: { resolution: '2K', output_format: 'png' },
+    params: MAI_PARAMS,
   },
 }
 
-export const RENDER3_QUALITY_ORDER: readonly Render3Quality[] = ['padrao', 'maxima']
+export const RENDER3_ENGINE_ORDER: readonly Render3EngineId[] = ['rigel', 'antares', 'altair', 'sirius']
+export const RENDER3_DEFAULT_ENGINE: Render3EngineId = 'rigel'
 
-export function isRender3Quality(v: unknown): v is Render3Quality {
-  return typeof v === 'string' && v in RENDER3_QUALITIES
+export function isRender3EngineId(v: unknown): v is Render3EngineId {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(RENDER3_ENGINES, v)
 }
 
 /** Nodes cobrados pelo clique inteiro. */
-export function render3Nodes(q: Render3Quality): number {
-  return RENDER3_QUALITIES[q].nodes
+export function render3Nodes(e: Render3EngineId): number {
+  return RENDER3_ENGINES[e].nodes
 }
 
 /**
@@ -89,8 +133,9 @@ export function render3Nodes(q: Render3Quality): number {
  * É o que vai em renders.nodes_charged de cada linha e o que se estorna
  * quando aquela opção falha.
  */
-export function render3Shares(q: Render3Quality): number[] {
-  const { nodes, options } = RENDER3_QUALITIES[q]
+export function render3Shares(e: Render3EngineId): number[] {
+  const { nodes, variants } = RENDER3_ENGINES[e]
+  const options = variants.length
   const base = Math.floor(nodes / options)
   return Array.from({ length: options }, (_, i) => base + (i === 0 ? nodes - base * options : 0))
 }

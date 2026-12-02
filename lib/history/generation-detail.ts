@@ -94,6 +94,11 @@ const ENGINE_ID_LABELS: Record<string, string> = {
   pulsar: 'Pulsar',
   quasar: 'Quasar',
   orion:  'Orion',
+  // Renderizar 3.0 (lib/render3/config): valor de renders.engine → nome.
+  mai27flash: 'Rigel 3.0',
+  seedream55: 'Antares 3.0',
+  nb21:       'Altair 3.0',
+  mai27:      'Sirius 3.0',
 }
 
 export function engineDisplayLabel(raw: string | null | undefined): string | null {

@@ -5,6 +5,12 @@
 //
 // Quando precisar mudar custo, adicionar engine, ou liberar uma resolução,
 // edita só este arquivo. UI, API e migrations leem daqui.
+//
+// Preços (02/12/2026) pela régua do dono: margem bruta acima de 80% no
+// Essence anual (US$ 0,02588 de receita por node → custo máximo de
+// US$ 0,005176/node), arredondando para cima de 5 em 5. Custo de UMA
+// tentativa na rota mais cara (fal); o retry de fidelidade não entra.
+// Estes são os motores clássicos; os do 3.0 ficam em lib/render3/config.
 
 export type EngineId   = 'vega' | 'quasar' | 'pulsar'
 export type Resolution = 'hd' | '2k' | '4k'
@@ -27,7 +33,8 @@ export const ENGINES: Record<EngineId, EngineConfig> = {
     description: 'Entrega final. Maior aderência ao projeto; a edição mantém o que não foi pedido.',
     falEndpoint: 'fal-ai/nano-banana-pro/edit',
     resolutions: ['2k', '4k'],
-    nodes:       { '2k': 20, '4k': 40 },
+    // fal: US$ 0,15 (2K) → 29 → 30; US$ 0,30 (4K) → 58 → 60. Eram 20/40.
+    nodes:       { '2k': 30, '4k': 60 },
   },
   pulsar: {
     id:          'pulsar',
@@ -36,7 +43,9 @@ export const ENGINES: Record<EngineId, EngineConfig> = {
     description: 'Iteração e volume. Exploração rápida em alta velocidade.',
     falEndpoint: 'fal-ai/nano-banana-2/edit',
     resolutions: ['hd', '2k', '4k'],
-    nodes:       { 'hd': 10, '2k': 15, '4k': 25 },
+    // fal: US$ 0,067 (1K) → 13 → 15; US$ 0,12 (2K) → 23 → 25;
+    // US$ 0,168 (4K) → 32,5 → 35. Eram 10/15/25.
+    nodes:       { 'hd': 15, '2k': 25, '4k': 35 },
   },
   quasar: {
     id:          'quasar',
@@ -62,6 +71,8 @@ export const ENGINES: Record<EngineId, EngineConfig> = {
     // em prod desde 06/09) é ~2× mais barata que a fal, que era a base do 28.
     // A 20 ele empata com o Vega 2K — o "Especial" deixou de custar mais que
     // o premium, o que é a consequência de ser o padrão.
+    // 02/12: segue 20 — na ModelArk (rota principal) a faixa cheia custa
+    // US$ 0,092 → 17,8 → 20 a 80%.
     nodes:       { '2k': 20 },
   },
 }

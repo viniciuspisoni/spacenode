@@ -35,8 +35,9 @@ interface PlanDisplay {
   features: PlanFeature[]
 }
 
-// Renders calculados com engine padrão por resolução: HD→Pulsar (10 nodes),
-// 2K→Vega (20), 4K→Vega (40). meterPct é proporcional ao maior plano
+// Renders calculados por resolução: HD→Pulsar (15 nodes desde 02/12/2026),
+// 2K→Quasar (20), 4K→40 nodes (Orion; o Pulsar 4K custa 35, então o número
+// segue conservador). meterPct é proporcional ao maior plano
 // exibido (Studio=100%). Nodes extras valem p/ qualquer plano pago.
 //
 // Escada cumulativa (2026-09-10). Antes os três cartões repetiam a MESMA
@@ -52,7 +53,7 @@ interface PlanDisplay {
 // simplesmente nunca contou. Essence não perde nada: nunca teve.
 const PLAN_DISPLAY: Record<SellablePlanId, PlanDisplay> = {
   essence: {
-    rendersHD: 80,  renders2K: 40,  renders4K: 20,
+    rendersHD: 53,  renders2K: 40,  renders4K: 20,
     meterPct: 20, featured: false, badge: '',
     // O acúmulo entra AQUI e só aqui: é fato de plataforma, vale para todo
     // plano pago, então mora na base da escada e sobe por herança ("Tudo do
@@ -68,7 +69,7 @@ const PLAN_DISPLAY: Record<SellablePlanId, PlanDisplay> = {
     ],
   },
   pro: {
-    rendersHD: 180, renders2K: 90,  renders4K: 45,
+    rendersHD: 120, renders2K: 90,  renders4K: 45,
     meterPct: 45, featured: true, badge: 'recomendado',
     features: [
       { label: 'Tudo do Essence' },
@@ -80,7 +81,7 @@ const PLAN_DISPLAY: Record<SellablePlanId, PlanDisplay> = {
     ],
   },
   studio: {
-    rendersHD: 400, renders2K: 200, renders4K: 100,
+    rendersHD: 266, renders2K: 200, renders4K: 100,
     meterPct: 100, featured: false, badge: '',
     // Sem segunda linha de propósito (decisão do dono, 2026-09-10): detalhar
     // o prioritário viraria promessa operacional com hora marcada, e hoje o
