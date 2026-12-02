@@ -1,7 +1,7 @@
-// Renderizar 3.0 — geração. Interno (lib/render3/access) até o lançamento.
+// Renderizar 3.0 — geração. Aberto atrás de RENDER3_ENABLED (lib/render3/access).
 //
 // Fluxo, na ordem:
-//   1. portão (flag + equipe interna) e validação — tudo antes de cobrar
+//   1. portão (RENDER3_ENABLED + login) e validação — tudo antes de cobrar
 //   2. débito do clique inteiro (consume_workspace_nodes, igual ao Renderizar)
 //   3. uma opção por variante do motor, em paralelo no fal (Rigel: base + v2;
 //      Antares, Altair e Sirius: 1 opção)

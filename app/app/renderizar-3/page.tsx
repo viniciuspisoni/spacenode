@@ -6,8 +6,8 @@ import { canUseRender3 } from '@/lib/render3/access'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
 import Render3Client, { type Render3EngineView } from './Render3Client'
 
-// Renderizar 3.0 — fechado até o lançamento (RENDER3_ENABLED + equipe).
-// Para todo o resto a página não existe.
+// Renderizar 3.0 — aberto a todo usuário logado quando RENDER3_ENABLED=1
+// (lib/render3/access). Com a chave desligada a página não existe.
 export default async function Renderizar3Page() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
