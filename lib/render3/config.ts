@@ -5,9 +5,10 @@
 //               Com as duas juntas todo print teve ao menos 1 render entregável.
 //   • Máxima  = MAI-Image-2.7, 1 opção. Líder do bench (9/10 com luz corrigida).
 //
-// Preço pela régua de 75% de margem bruta no Essence anual: custo máximo
-// US$ 0,00647 por node (docs/SPACENODE-3.0-RENDERIZAR.md). PROVISÓRIO — o
-// dono ainda não fechou o preço; mudar aqui muda página, rota e cobrança.
+// Preço pela régua do dono (01/12): margem bruta acima de 80% no Essence
+// anual, arredondando o total para cima de 5 em 5 nodes (26,5 → 30; 23 → 25).
+// Receita por node no piso Essence anual: US$ 0,02588 (docs/SPACENODE-3.0-
+// RENDERIZAR.md). Mudar aqui muda página, rota e cobrança.
 
 export type Render3Quality = 'padrao' | 'maxima'
 
@@ -27,8 +28,23 @@ export interface Render3QualitySpec {
   params: Record<string, unknown>
 }
 
-/** Teto de custo por node para 75% de margem no Essence anual (US$). */
-export const RENDER3_USD_PER_NODE_CAP = 0.00647
+/** Receita por node no piso do Essence anual (US$). */
+export const RENDER3_USD_REVENUE_PER_NODE = 0.02588
+/** Margem bruta mínima do Renderizar 3.0. */
+export const RENDER3_MIN_MARGIN = 0.8
+/** Teto de custo por node para a margem mínima (US$ 0,005176). */
+export const RENDER3_USD_PER_NODE_CAP = RENDER3_USD_REVENUE_PER_NODE * (1 - RENDER3_MIN_MARGIN)
+/** Custo da leitura (briefing do print) por clique, em US$. */
+export const RENDER3_READ_USD = 0.001
+
+/** Nodes para um custo: o mínimo que fecha a margem, de 5 em 5 para cima. */
+export function nodesForUsd(usd: number): number {
+  return Math.ceil(usd / RENDER3_USD_PER_NODE_CAP / 5) * 5
+}
+
+function nodesFor(estUsdPerOption: number, options: number): number {
+  return nodesForUsd(estUsdPerOption * options + RENDER3_READ_USD)
+}
 
 export const RENDER3_QUALITIES: Record<Render3Quality, Render3QualitySpec> = {
   padrao: {
@@ -38,8 +54,8 @@ export const RENDER3_QUALITIES: Record<Render3Quality, Render3QualitySpec> = {
     falEndpoint: 'microsoft/mai-image-2.7/flash/edit',
     engine: 'mai27flash',
     options: 2,
-    // 2 × US$ 0,045 + leitura ≈ US$ 0,091 → 15 nodes no total.
-    nodes: 15,
+    // 2 × US$ 0,045 + leitura ≈ US$ 0,091 → 17,6 → 20 nodes no total.
+    nodes: nodesFor(0.045, 2),
     estUsdPerOption: 0.045,
     params: { resolution: '2K', output_format: 'png' },
   },
@@ -50,8 +66,8 @@ export const RENDER3_QUALITIES: Record<Render3Quality, Render3QualitySpec> = {
     falEndpoint: 'microsoft/mai-image-2.7/edit',
     engine: 'mai27',
     options: 1,
-    // US$ 0,15 + leitura ≈ US$ 0,151 → 24 nodes.
-    nodes: 24,
+    // US$ 0,15 + leitura ≈ US$ 0,151 → 29,2 → 30 nodes.
+    nodes: nodesFor(0.15, 1),
     estUsdPerOption: 0.15,
     params: { resolution: '2K', output_format: 'png' },
   },

@@ -1,7 +1,10 @@
 // Renderizar 3.0 — lógica pura (sem rede, sem custo).
 
 import { describe, expect, it } from 'vitest'
-import { RENDER3_QUALITIES, RENDER3_USD_PER_NODE_CAP, render3Nodes, render3Shares } from '@/lib/render3/config'
+import {
+  nodesForUsd, RENDER3_QUALITIES, RENDER3_READ_USD, RENDER3_USD_PER_NODE_CAP,
+  RENDER3_USD_REVENUE_PER_NODE, render3Nodes, render3Shares,
+} from '@/lib/render3/config'
 import { buildRender3Prompt, colourLock, lightingValue, PROMPT_V2, PROMPT_V2_EXTERIOR, type PaletteColor } from '@/lib/render3/prompt'
 import { parseRender3Reading } from '@/lib/render3/read'
 
@@ -13,14 +16,24 @@ describe('preço', () => {
       expect(shares.reduce((a, b) => a + b, 0)).toBe(render3Nodes(q))
       for (const s of shares) expect(Number.isInteger(s) && s > 0).toBe(true)
     }
-    expect(render3Shares('padrao')).toEqual([8, 7])
+    expect(render3Shares('padrao')).toEqual([10, 10])
   })
 
-  it('fecha a régua de 75% no Essence anual (custo estimado + leitura)', () => {
+  it('margem acima de 80% no Essence anual, de 5 em 5 nodes', () => {
     for (const q of Object.values(RENDER3_QUALITIES)) {
-      const usd = q.estUsdPerOption * q.options + 0.001
-      expect(usd / q.nodes).toBeLessThanOrEqual(RENDER3_USD_PER_NODE_CAP)
+      const usd = q.estUsdPerOption * q.options + RENDER3_READ_USD
+      expect(1 - usd / (q.nodes * RENDER3_USD_REVENUE_PER_NODE)).toBeGreaterThanOrEqual(0.8)
+      expect(q.nodes % 5).toBe(0)
+      // o mínimo: 5 nodes a menos já fura a régua
+      expect(usd / (q.nodes - 5)).toBeGreaterThan(RENDER3_USD_PER_NODE_CAP)
     }
+    expect(render3Nodes('padrao')).toBe(20)
+    expect(render3Nodes('maxima')).toBe(30)
+  })
+
+  it('arredonda para cima de 5 em 5 (exemplos do dono)', () => {
+    expect(nodesForUsd(26.5 * RENDER3_USD_PER_NODE_CAP)).toBe(30)
+    expect(nodesForUsd(23 * RENDER3_USD_PER_NODE_CAP)).toBe(25)
   })
 })
 
