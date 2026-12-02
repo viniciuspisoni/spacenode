@@ -4,7 +4,8 @@
 //   • sem Interior/Exterior e sem Cena: a leitura do print decide
 //   • Luz: Original / Dia / Entardecer / Noite + luminárias
 //   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
-//   • Qualidade: Padrão (2 opções) ou Máxima (1 opção)
+//   • Motor: Rigel, Antares, Altair ou Sirius 3.0 (lib/render3/config)
+//   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
 //   • "Acrescentar à cena": texto opcional
 
 import { useRef, useState } from 'react'
@@ -12,21 +13,21 @@ import Link from 'next/link'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-lights'
 import type { Render3Light } from '@/lib/render3/prompt'
-import type { Render3Quality } from '@/lib/render3/config'
+import type { Render3EngineId } from '@/lib/render3/config'
 import type { Render3Surface } from '@/lib/render3/read'
 import {
   ChoiceGroup, ContextPanel, PillGroup, RowIcon, SettingGroup, SettingRow, summarize,
 } from '@/components/app/glass'
 
-export interface Render3QualityView {
-  id: Render3Quality
+export interface Render3EngineView {
+  id: Render3EngineId
   name: string
   description: string
   nodes: number
-  options: 1 | 2
+  options: number
 }
 
-type SheetId = 'luz' | 'materiais' | 'qualidade'
+type SheetId = 'luz' | 'materiais' | 'motor'
 
 const LIGHT_LABELS: Record<Render3Light, string> = {
   original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
@@ -44,9 +45,10 @@ function downloadImage(url: string) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Render3Client({ initialCredits, qualities }: {
+export default function Render3Client({ initialCredits, engines, defaultEngine }: {
   initialCredits: number
-  qualities: Render3QualityView[]
+  engines: Render3EngineView[]
+  defaultEngine: Render3EngineId
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [credits, setCredits] = useState(initialCredits)
@@ -60,7 +62,7 @@ export default function Render3Client({ initialCredits, qualities }: {
   const [sheet, setSheet] = useState<SheetId | null>(null)
   const [light, setLight] = useState<Render3Light>('original')
   const [fixtures, setFixtures] = useState<FixtureLights>('preserve')
-  const [quality, setQuality] = useState<Render3Quality>('padrao')
+  const [engine, setEngine] = useState<Render3EngineId>(defaultEngine)
   const [sceneText, setSceneText] = useState('')
   /** Amostra por superfície (chave = nome da superfície no painel). */
   const [samples, setSamples] = useState<Record<string, string>>({})
@@ -72,7 +74,7 @@ export default function Render3Client({ initialCredits, qualities }: {
   const [selected, setSelected] = useState(0)
   const [showOriginal, setShowOriginal] = useState(false)
 
-  const q = qualities.find(x => x.id === quality) ?? qualities[0]
+  const q = engines.find(x => x.id === engine) ?? engines[0]
   const sampleCount = Object.keys(samples).length
 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
@@ -132,7 +134,7 @@ export default function Render3Client({ initialCredits, qualities }: {
       const res = await fetch('/api/render3', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inputUrl, quality, light, fixtures, projectType, samples: sampleList, sceneText }),
+        body: JSON.stringify({ inputUrl, engine, light, fixtures, projectType, samples: sampleList, sceneText }),
       })
       const data = await res.json().catch(() => null)
       if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
@@ -153,7 +155,7 @@ export default function Render3Client({ initialCredits, qualities }: {
   const materiaisSummary = sampleCount
     ? `${sampleCount} amostra${sampleCount > 1 ? 's' : ''}`
     : 'Como no projeto'
-  const qualidadeSummary = `${q.name} · ${q.nodes} nodes`
+  const motorSummary = `${q.name} · ${q.nodes} nodes`
   const current = outputs[selected]
   const stageImage = current && !showOriginal ? current.url : preview
 
@@ -163,7 +165,10 @@ export default function Render3Client({ initialCredits, qualities }: {
         <div className="spn-render-controls">
           <div className="spn-tool-panel-body" style={S.panelBody}>
             <div style={S.topbar}>
-              <span style={S.pageTitle}>RENDERIZAR 3.0 · INTERNO</span>
+              <span style={{ display: 'grid', gap: 4 }}>
+                <span style={S.pageTitle}>RENDERIZAR 3.0</span>
+                <Link href="/app/generate?classico=1" style={S.classicLink} title="Vega, Pulsar, Quasar e Orion">Motores clássicos →</Link>
+              </span>
               <Link href="/app/billing" className="spn-balance spn-glass spn-glass--raised" style={{ textDecoration: 'none' }}>
                 <span className="spn-balance-dot" aria-hidden />
                 <b>{credits}</b> nodes
@@ -173,7 +178,7 @@ export default function Render3Client({ initialCredits, qualities }: {
             <SettingGroup>
               <SettingRow icon={<RowIcon name="light" />} title="Luz" value={luzSummary} active={sheet === 'luz'} controls="r3-luz" onOpen={() => setSheet(s => s === 'luz' ? null : 'luz')} />
               <SettingRow icon={<RowIcon name="materials" />} title="Materiais" value={materiaisSummary} active={sheet === 'materiais'} controls="r3-materiais" disabled={!inputUrl} onOpen={() => setSheet(s => s === 'materiais' ? null : 'materiais')} />
-              <SettingRow icon={<RowIcon name="output" />} title="Qualidade" value={qualidadeSummary} active={sheet === 'qualidade'} controls="r3-qualidade" onOpen={() => setSheet(s => s === 'qualidade' ? null : 'qualidade')} />
+              <SettingRow icon={<RowIcon name="output" />} title="Motor" value={motorSummary} active={sheet === 'motor'} controls="r3-motor" onOpen={() => setSheet(s => s === 'motor' ? null : 'motor')} />
             </SettingGroup>
 
             {!sheet && (
@@ -248,13 +253,13 @@ export default function Render3Client({ initialCredits, qualities }: {
             {sampleCount >= MAX_SAMPLES && <p className="spn-hint">Máximo de {MAX_SAMPLES} amostras por imagem.</p>}
           </ContextPanel>
 
-          <ContextPanel open={sheet === 'qualidade'} title="Qualidade" onClose={() => setSheet(null)} id="r3-qualidade">
+          <ContextPanel open={sheet === 'motor'} title="Motor" onClose={() => setSheet(null)} id="r3-motor">
             <ChoiceGroup
-              label="Qualidade"
+              label="Motor"
               cols={2}
-              value={quality}
-              onChange={setQuality}
-              options={qualities.map(x => ({ value: x.id, title: `${x.name} · ${x.nodes} nodes`, note: x.description }))}
+              value={engine}
+              onChange={setEngine}
+              options={engines.map(x => ({ value: x.id, title: `${x.name} · ${x.nodes} nodes`, note: x.description }))}
             />
           </ContextPanel>
         </div>
@@ -338,6 +343,7 @@ const S: Record<string, React.CSSProperties> = {
   panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
   topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
+  classicLink: { fontSize: 11, color: 'var(--color-text-secondary)', textDecoration: 'none' },
   linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' },
   stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
   stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },

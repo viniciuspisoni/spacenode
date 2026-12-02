@@ -3,13 +3,14 @@
 // Fluxo, na ordem:
 //   1. portão (flag + equipe interna) e validação — tudo antes de cobrar
 //   2. débito do clique inteiro (consume_workspace_nodes, igual ao Renderizar)
-//   3. N opções em paralelo no fal (Padrão: base + v2 no MAI Flash; Máxima: 1 no MAI 2.7)
+//   3. uma opção por variante do motor, em paralelo no fal (Rigel: base + v2;
+//      Antares, Altair e Sirius: 1 opção)
 //   4. por opção: correção de exposição (grátis) → bucket → linha em renders
 //   5. estorno da parte de cada opção que falhou (todas falharam = estorno total)
 //
 // Sem juiz e sem retry por nota: no bench o juiz LLM não concordou com o
 // rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. A
-// "segunda chance" do 3.0 é a 2ª opção do Padrão.
+// "segunda chance" do 3.0 é a 2ª opção do Rigel.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { fal } from '@fal-ai/client'
@@ -22,8 +23,8 @@ import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
 import { canUseRender3 } from '@/lib/render3/access'
 import {
-  RENDER3_MAX_SAMPLES, RENDER3_QUALITIES, RENDER3_SOURCE_AREA,
-  isRender3Quality, render3Nodes, render3Shares,
+  RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
+  isRender3EngineId, render3Nodes, render3Shares,
 } from '@/lib/render3/config'
 import {
   buildRender3Prompt, isRender3Light, samplePalette,
@@ -74,8 +75,8 @@ export async function POST(req: NextRequest) {
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Corpo inválido' }, { status: 400 }) }
 
-  const quality = body.quality
-  if (!isRender3Quality(quality)) return NextResponse.json({ error: 'Qualidade inválida' }, { status: 400 })
+  const engineId = body.engine
+  if (!isRender3EngineId(engineId)) return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
   const light = body.light ?? 'original'
   if (!isRender3Light(light)) return NextResponse.json({ error: 'Luz inválida' }, { status: 400 })
   const fixtures = resolveFixtureLights(body.fixtures)
@@ -112,10 +113,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Não foi possível ler a imagem ou a amostra. Envie de novo.' }, { status: 400 })
   }
 
-  const spec = RENDER3_QUALITIES[quality]
-  const nodes = render3Nodes(quality)
-  const shares = render3Shares(quality)
-  const variants: Render3Variant[] = spec.options === 2 ? ['base', 'v2'] : ['base']
+  const spec = RENDER3_ENGINES[engineId]
+  const nodes = render3Nodes(engineId)
+  const shares = render3Shares(engineId)
+  const variants = spec.variants
 
   // ── Débito ────────────────────────────────────────────────────────────────
   const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
@@ -132,7 +133,7 @@ export async function POST(req: NextRequest) {
 
   const runOption = async (variant: Render3Variant, share: number): Promise<OptionResult> => {
     const started = Date.now()
-    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText })
+    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
     try {
       const result = await withTimeout(
         fal.subscribe(spec.falEndpoint, { input: { prompt, image_urls: imageUrls, ...spec.params } as never }),
@@ -156,7 +157,7 @@ export async function POST(req: NextRequest) {
         ambient: projectType,
         style: projectType,
         lighting: light,
-        engine: spec.engine,
+        engine: spec.dbEngine,
         resolution: '2k',
         nodes_charged: share,
         fal_request_id: result.requestId ?? null,
@@ -164,7 +165,7 @@ export async function POST(req: NextRequest) {
         completed_at: new Date().toISOString(),
         duration_ms: ms,
         config_snapshot: {
-          render3: true, quality, variant, light, fixtures, projectType,
+          render3: true, engine3: engineId, variant, light, fixtures, projectType,
           sceneText: sceneText || null,
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
         },

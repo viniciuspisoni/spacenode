@@ -139,6 +139,8 @@ export interface Render3PromptInput {
   samples: Array<MaterialSampleSpec & { palette: PaletteColor[] }>
   /** "Acrescentar à cena" — texto livre opcional do usuário. */
   sceneText?: string
+  /** Perfil de prompt do motor (o mesmo do bench). Padrão: orion (MAI). */
+  profile?: 'orion' | 'quasar' | 'pulsar'
 }
 
 export function buildRender3Prompt(p: Render3PromptInput): string {
@@ -155,7 +157,7 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
     fidelityLevel: 'maximum',
     refinementText: p.sceneText?.trim() || undefined,
   }
-  let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: 'orion' })
+  let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: p.profile ?? 'orion' })
   if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType)}`
   if (!p.samples.length) return prompt
 

@@ -33,8 +33,9 @@ describe('isolamento do catálogo público', () => {
   })
 
   it('preços dos motores públicos ficam intactos', () => {
-    expect(ENGINES.vega.nodes).toEqual({ '2k': 20, '4k': 40 })
-    expect(ENGINES.pulsar.nodes).toEqual({ hd: 10, '2k': 15, '4k': 25 })
+    // preços de 02/12/2026 (margem de 80%); o piloto do Orion não mexe neles
+    expect(ENGINES.vega.nodes).toEqual({ '2k': 30, '4k': 60 })
+    expect(ENGINES.pulsar.nodes).toEqual({ hd: 15, '2k': 25, '4k': 35 })
     expect(ENGINES.quasar.nodes).toEqual({ '2k': 20 })
     // Quasar continua no Seedream — o piloto não mexe nele.
     expect(ENGINES.quasar.falEndpoint).toBe('bytedance/seedream/v5/pro/edit')

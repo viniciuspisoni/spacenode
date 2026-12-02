@@ -16,11 +16,12 @@ describe('contador de renders (floor(saldo / custo))', () => {
   // Combinações válidas hoje: vega 2k/4k, pulsar hd/2k/4k, quasar 2k
   // (o Quasar perdeu o 4K na PR #167 — Seedream 5.0 Pro só vai até 2K).
   const expected: Record<string, number> = {
-    'vega:2k':   4,  // 20 nodes
-    'vega:4k':   2,  // 40 nodes
-    'pulsar:hd': 8,  // 10 nodes
-    'pulsar:2k': 5,  // 15 nodes
-    'pulsar:4k': 3,  // 25 nodes
+    // preços de 02/12/2026 (margem de 80%, lib/engines.ts)
+    'vega:2k':   2,  // 30 nodes
+    'vega:4k':   1,  // 60 nodes
+    'pulsar:hd': 5,  // 15 nodes
+    'pulsar:2k': 3,  // 25 nodes
+    'pulsar:4k': 2,  // 35 nodes
     'quasar:2k': 4,  // 20 nodes — DEFAULT_ENGINE, inclusive na conta gratuita
   }
 

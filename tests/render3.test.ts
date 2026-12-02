@@ -2,33 +2,58 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  nodesForUsd, RENDER3_QUALITIES, RENDER3_READ_USD, RENDER3_USD_PER_NODE_CAP,
-  RENDER3_USD_REVENUE_PER_NODE, render3Nodes, render3Shares,
+  isRender3EngineId, nodesForUsd, RENDER3_ENGINE_ORDER, RENDER3_ENGINES, RENDER3_READ_USD,
+  RENDER3_USD_PER_NODE_CAP, RENDER3_USD_REVENUE_PER_NODE, render3Nodes, render3Shares,
 } from '@/lib/render3/config'
+import { ENGINES } from '@/lib/engines'
+import { engineDisplayLabel } from '@/lib/history/generation-detail'
 import { buildRender3Prompt, colourLock, lightingValue, PROMPT_V2, PROMPT_V2_EXTERIOR, type PaletteColor } from '@/lib/render3/prompt'
 import { parseRender3Reading } from '@/lib/render3/read'
 
 describe('preço', () => {
   it('as partes de cada opção somam o total cobrado', () => {
-    for (const q of ['padrao', 'maxima'] as const) {
-      const shares = render3Shares(q)
-      expect(shares).toHaveLength(RENDER3_QUALITIES[q].options)
-      expect(shares.reduce((a, b) => a + b, 0)).toBe(render3Nodes(q))
+    for (const e of RENDER3_ENGINE_ORDER) {
+      const shares = render3Shares(e)
+      expect(shares).toHaveLength(RENDER3_ENGINES[e].variants.length)
+      expect(shares.reduce((a, b) => a + b, 0)).toBe(render3Nodes(e))
       for (const s of shares) expect(Number.isInteger(s) && s > 0).toBe(true)
     }
-    expect(render3Shares('padrao')).toEqual([10, 10])
+    expect(render3Shares('rigel')).toEqual([10, 10])
   })
 
   it('margem acima de 80% no Essence anual, de 5 em 5 nodes', () => {
-    for (const q of Object.values(RENDER3_QUALITIES)) {
-      const usd = q.estUsdPerOption * q.options + RENDER3_READ_USD
+    for (const q of Object.values(RENDER3_ENGINES)) {
+      const usd = q.estUsdPerOption * q.variants.length + RENDER3_READ_USD
       expect(1 - usd / (q.nodes * RENDER3_USD_REVENUE_PER_NODE)).toBeGreaterThanOrEqual(0.8)
       expect(q.nodes % 5).toBe(0)
       // o mínimo: 5 nodes a menos já fura a régua
       expect(usd / (q.nodes - 5)).toBeGreaterThan(RENDER3_USD_PER_NODE_CAP)
     }
-    expect(render3Nodes('padrao')).toBe(20)
-    expect(render3Nodes('maxima')).toBe(30)
+    expect(RENDER3_ENGINE_ORDER.map(render3Nodes)).toEqual([20, 15, 15, 30])
+  })
+
+  it('os quatro motores 3.0: nome de estrela, variantes do bench, nome no Histórico', () => {
+    expect(RENDER3_ENGINE_ORDER.map(e => RENDER3_ENGINES[e].name)).toEqual(['Rigel 3.0', 'Antares 3.0', 'Altair 3.0', 'Sirius 3.0'])
+    expect(RENDER3_ENGINES.rigel.variants).toEqual(['base', 'v2'])
+    expect(RENDER3_ENGINES.antares.variants).toEqual(['base'])
+    expect(RENDER3_ENGINES.altair.variants).toEqual(['v2'])
+    for (const e of Object.values(RENDER3_ENGINES)) expect(engineDisplayLabel(e.dbEngine)).toBe(e.name)
+    expect(isRender3EngineId('padrao')).toBe(false)
+    expect(isRender3EngineId('toString')).toBe(false)
+  })
+
+  it('motores clássicos a 80%, de 5 em 5', () => {
+    expect(ENGINES.vega.nodes).toEqual({ '2k': 30, '4k': 60 })
+    expect(ENGINES.pulsar.nodes).toEqual({ hd: 15, '2k': 25, '4k': 35 })
+    expect(ENGINES.quasar.nodes).toEqual({ '2k': 20 })
+    const worst = { vega: { '2k': 0.15, '4k': 0.30 }, pulsar: { hd: 0.067, '2k': 0.12, '4k': 0.168 }, quasar: { '2k': 0.092 } } as const
+    for (const [id, costs] of Object.entries(worst)) {
+      for (const [res, usd] of Object.entries(costs)) {
+        const nodes = (ENGINES as Record<string, { nodes: Record<string, number> }>)[id].nodes[res]
+        expect(nodes % 5).toBe(0)
+        expect(1 - usd / (nodes * RENDER3_USD_REVENUE_PER_NODE)).toBeGreaterThanOrEqual(0.8)
+      }
+    }
   })
 
   it('arredonda para cima de 5 em 5 (exemplos do dono)', () => {
