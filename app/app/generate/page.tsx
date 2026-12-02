@@ -34,7 +34,8 @@ export default async function GeneratePage({
   // cai aqui sem parâmetros e segue para a tela nova. Com qualquer parâmetro
   // (?classico=1 do link da tela 3.0, ?reuse, ?source, ?return) fica no
   // Renderizar clássico, para não quebrar os fluxos que já apontam para cá.
-  if (Object.keys(sp).length === 0 && (await canUseRender3(admin, { id: user.id, email: user.email }))) {
+  const render3Allowed = await canUseRender3(admin, { id: user.id, email: user.email })
+  if (Object.keys(sp).length === 0 && render3Allowed) {
     redirect('/app/renderizar-3')
   }
 
@@ -84,6 +85,7 @@ export default async function GeneratePage({
       firstImageInternalTools={firstImageAccess.internalTools}
       key={`${user.id}:${review?.id ?? sp.source ?? 'new'}`}
       orionEnabled={orionAllowed}
+      render3Enabled={render3Allowed}
       orionProvider={orionAllowed ? orionProvider() : undefined}
       // Saldo TOTAL da bolsa (mensais + extras) — é o que consume_workspace_nodes
       // debita, então é o que gateia o CTA e alimenta o contador de renders.
