@@ -302,9 +302,16 @@ ApiResult ApiClient::SignUpload (const std::string& area, const std::string& mim
 	return r;
 }
 
-ApiResult ApiClient::Generate (const Json& body)
+ApiResult ApiClient::Render3Read (const std::string& sourceKey)
 {
-	return Authed ("POST", "/api/generate", &body, config_.generateTimeoutSeconds);
+	Json body = Json::MakeObject ();
+	body.Set ("sourceKey", sourceKey);
+	return Authed ("POST", "/api/render3/read", &body, config_.readTimeoutSeconds);
+}
+
+ApiResult ApiClient::Render3 (const Json& body)
+{
+	return Authed ("POST", "/api/render3", &body, config_.generateTimeoutSeconds);
 }
 
 // ── Raw bytes ────────────────────────────────────────────────────────────────

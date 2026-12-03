@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sn-archicad-e2e-'))
 
-// ── real PNGs (capture 1280x720, "render" 2048x1152) ──────────────────────────
+// ── real PNGs (capture 1280x720, Rigel image 2048x1152) ──────────────────────
 function png(w, h) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
   const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
@@ -29,6 +29,7 @@ function png(w, h) {
 }
 const capturePng = png(1280, 720)
 const renderPng = png(2048, 1152)
+const render2Png = png(1536, 1024)
 const capturePath = path.join(work, 'capture-source.png')
 fs.writeFileSync(capturePath, capturePng)
 
@@ -37,7 +38,8 @@ const DEVICE_ID = '0b2d6f0e-1c3a-4e5b-8f7a-9c0d1e2f3a4b'
 const DEVICE_SECRET = 'e2e-device-secret-' + crypto.randomBytes(6).toString('hex')
 const RENDER_ID = '7d1f2e3a-4b5c-4d6e-8f70-91a2b3c4d5e6'
 const catalog = JSON.parse(fs.readFileSync(path.join(here, '../fixtures/catalog.json'), 'utf8'))
-const seen = { claims: 0, refreshes: 0, tokens: new Set(), uploads: [], generates: [], signs: [], staleUse: 0, requests: [] }
+const RENDER2_ID = '2c4e6a8b-0d1f-4a3b-9c5d-7e8f9a0b1c2d'
+const seen = { claims: 0, refreshes: 0, tokens: new Set(), uploads: [], reads: [], renders: [], signs: [], staleUse: 0, requests: [] }
 let currentToken = null
 let origin = ''
 
@@ -93,12 +95,25 @@ const server = http.createServer(async (req, res) => {
       seen.uploads.push({ bytes: body, contentType: req.headers['content-type'] })
       return json(res, 200, { Key: 'ok' })
     }
-    if (req.method === 'POST' && p === '/api/generate') {
+    if (req.method === 'POST' && p === '/api/render3/read') {
       if (!authed(req, res)) return
-      const b = JSON.parse(body.toString()); seen.generates.push(b)
-      return json(res, 200, { outputUrl: `${origin}/files/out.png?sig=1`, previewUrl: `${origin}/files/out.png?sig=1`, originalUrl: `${origin}/files/in.png`, renderId: RENDER_ID, nodesCharged: 10, totalBalance: 110, fidelityWarning: false, seed: 42 })
+      const b = JSON.parse(body.toString()); seen.reads.push(b)
+      return json(res, 200, { inputUrl: `${origin}/files/in.png?sig=r`, width: 1280, height: 720, readingOk: true,
+        reading: { projectType: 'interior', surfaces: [
+          { nome: 'Piso', material: 'porcelanato cinza', surface: 'floor', where: 'bottom' },
+          { nome: 'Parede', material: 'reboco branco', surface: 'wall', where: 'left' }] } })
     }
-    if (req.method === 'GET' && p === '/files/out.png') { assert.ok(!req.headers.authorization, 'download must not carry the bearer'); res.writeHead(200, { 'content-type': 'image/png' }); return res.end(renderPng) }
+    if (req.method === 'POST' && p === '/api/render3') {
+      if (!authed(req, res)) return
+      const b = JSON.parse(body.toString()); seen.renders.push(b)
+      // Rigel since 03/12: one image, 10 Nodes.
+      return json(res, 200, { outputs: [
+        { url: `${origin}/files/out.png?sig=1`, renderId: RENDER_ID, variant: 'v2' }], failed: 0, nodesCharged: 10, refunded: 0, totalBalance: 100 })
+    }
+    if (req.method === 'GET' && (p === '/files/out.png' || p === '/files/out2.png')) {
+      assert.ok(!req.headers.authorization, 'download must not carry the bearer')
+      res.writeHead(200, { 'content-type': 'image/png' }); return res.end(p === '/files/out.png' ? renderPng : render2Png)
+    }
     json(res, 404, { error: 'not found ' + p })
   } catch (e) { json(res, 500, { error: String(e && e.message) }) }
 })
@@ -107,14 +122,24 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 origin = `http://127.0.0.1:${server.address().port}`
 
 // ── build + run the C++ client ────────────────────────────────────────────────
-const exe = path.join(work, 'e2e_test')
-const isMac = process.platform === 'darwin'
-if (!isMac) { console.error('The e2e runner currently builds the macOS transport only; on Windows run it manually with platform/win.'); process.exit(2) }
-const sources = ['core/Json.cpp', 'core/Util.cpp', 'core/ApiClient.cpp', 'core/Generation.cpp', 'core/Controller.cpp', 'platform/ConfiguredApiBaseUrl.cpp'].map((s) => path.join(root, s))
-const build = spawnSync(process.env.CXX || 'clang++', ['-std=c++20', '-fobjc-arc', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Werror', '-g', '-pthread',
-  path.join(here, 'e2e_test.cpp'), ...sources, path.join(root, 'platform/mac/MacPlatform.mm'),
-  '-framework', 'Foundation', '-framework', 'Security', '-framework', 'AppKit', '-o', exe], { stdio: 'inherit' })
-assert.equal(build.status, 0, 'e2e client failed to build')
+// macOS: clang++ straight (NSURLSession). Windows: CMake + MSVC (WinHTTP), see tests/e2e/CMakeLists.txt;
+// set CMAKE to cmake.exe when it is not on PATH.
+let exe = path.join(work, 'e2e_test')
+if (process.platform === 'darwin') {
+  const sources = ['core/Json.cpp', 'core/Util.cpp', 'core/ApiClient.cpp', 'core/Generation.cpp', 'core/Controller.cpp', 'platform/ConfiguredApiBaseUrl.cpp'].map((s) => path.join(root, s))
+  const build = spawnSync(process.env.CXX || 'clang++', ['-std=c++20', '-fobjc-arc', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Werror', '-g', '-pthread',
+    path.join(here, 'e2e_test.cpp'), ...sources, path.join(root, 'platform/mac/MacPlatform.mm'),
+    '-framework', 'Foundation', '-framework', 'Security', '-framework', 'AppKit', '-o', exe], { stdio: 'inherit' })
+  assert.equal(build.status, 0, 'e2e client failed to build')
+} else if (process.platform === 'win32') {
+  const cmake = process.env.CMAKE || 'cmake'
+  const out = path.join(root, 'build', 'e2e')
+  const conf = spawnSync(cmake, ['-S', here, '-B', out], { stdio: 'inherit' })
+  assert.equal(conf.status, 0, 'e2e client failed to configure')
+  const build = spawnSync(cmake, ['--build', out, '--config', 'Release'], { stdio: 'inherit' })
+  assert.equal(build.status, 0, 'e2e client failed to build')
+  exe = path.join(out, 'Release', 'e2e_test.exe')
+} else { console.error('The e2e runner builds the macOS and Windows transports only.'); process.exit(2) }
 
 const picturesDir = path.join(work, 'pictures'); const tempDir = path.join(work, 'tmp'); fs.mkdirSync(tempDir)
 const child = spawn(exe, [], { env: { ...process.env, SN_E2E_BASE_URL: origin, SN_E2E_PICTURES: picturesDir, SN_E2E_TEMP: tempDir, SN_E2E_CAPTURE_PNG: capturePath }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -129,17 +154,22 @@ assert.ok(seen.uploads[0].bytes.equals(capturePng), 'uploaded bytes are the capt
 assert.equal(seen.uploads[0].contentType, 'image/png')
 assert.equal(seen.signs.length, 1)
 assert.deepEqual({ area: seen.signs[0].area, contentType: seen.signs[0].contentType, sizeBytes: seen.signs[0].sizeBytes }, { area: 'render-source', contentType: 'image/png', sizeBytes: capturePng.length })
-assert.equal(seen.generates.length, 1, 'exactly one paid generation')
-const g = seen.generates[0]
-assert.equal(g.sourceKey, 'render/source/u1/e2e.png'); assert.equal(g.engine, 'vega'); assert.equal(g.resolution, 'hd')
-assert.equal(g.fidelityLevel, 'maximum'); assert.equal(g.background, 'Preservar Original'); assert.deepEqual(g.sceneElements, ['Plantas'])
-assert.equal(g.refinementText, 'piso de madeira clara'); assert.ok(!('imageBase64' in g))
+assert.equal(seen.reads.length, 1, 'exactly one free reading')
+assert.deepEqual(seen.reads[0], { sourceKey: 'render/source/u1/e2e.png' })
+assert.equal(seen.renders.length, 1, 'exactly one paid click')
+const g = seen.renders[0]
+assert.equal(g.inputUrl, `${origin}/files/in.png?sig=r`, 'render uses the inputUrl the reading returned')
+assert.equal(g.engine, 'rigel'); assert.equal(g.light, 'dia'); assert.equal(g.fixtures, 'on')
+assert.equal(g.projectType, 'interior', 'project type comes from the reading')
+assert.equal(g.sceneText, 'piso de madeira clara'); assert.deepEqual(g.samples, [])
+assert.deepEqual(g.client, { kind: 'archicad', version: '9.9.9' })
+for (const k of ['sourceKey', 'imageBase64', 'resolution', 'segment', 'environment', 'prompt']) assert.ok(!(k in g), 'no classic field: ' + k)
 assert.ok(seen.refreshes >= 1, 'token refresh path was exercised over real HTTP')
 assert.equal(seen.staleUse, 0, 'no request used a rotated-out token')
 assert.ok(!out.includes(DEVICE_SECRET) && !out.includes('access-1'), 'secrets never reach client output')
 const savedPath = /SAVED_PATH=(.*)/.exec(out)?.[1]
-assert.ok(savedPath && fs.readFileSync(savedPath).equals(renderPng), 'saved file is the rendered image, byte for byte')
-const order = seen.requests.filter((r) => /uploads\/sign|storage\/upload|api\/generate/.test(r)).join(' > ')
-assert.equal(order, 'POST /api/uploads/sign > PUT /storage/upload/sign/space-mestres/render/source/u1/e2e.png > POST /api/generate')
+assert.ok(savedPath && fs.readFileSync(savedPath.trim()).equals(renderPng), 'saved file is the render, byte for byte')
+const order = seen.requests.filter((r) => /uploads\/sign|storage\/upload|api\/render3/.test(r)).join(' > ')
+assert.equal(order, 'POST /api/uploads/sign > PUT /storage/upload/sign/space-mestres/render/source/u1/e2e.png > POST /api/render3/read > POST /api/render3')
 console.log('\nE2E OK —', seen.requests.length, 'requests;', 'refreshes:', seen.refreshes, '; work dir:', work)
 fs.rmSync(work, { recursive: true, force: true })

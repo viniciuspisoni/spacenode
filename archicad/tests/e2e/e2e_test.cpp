@@ -23,7 +23,7 @@ public:
 	std::string PicturesDirectory () override { return pictures_; }
 	std::string TempDirectory () override { return temp_; }
 	std::string ConfigDirectory () override { return temp_; }
-	std::string MachineName () override { return "E2E-Mac"; }
+	std::string MachineName () override { return "E2E-Machine"; }
 	bool EnsureDirectory (const std::string& p) override { return real_->EnsureDirectory (p); }
 	bool WriteFile (const std::string& p, const std::string& b) override { return real_->WriteFile (p, b); }
 	bool ReadFile (const std::string& p, std::string& b) override { return real_->ReadFile (p, b); }
@@ -66,7 +66,7 @@ std::string Env (const char* name)
 
 } // namespace
 
-TEST (e2e_pair_catalog_capture_upload_generate_save_over_real_http)
+TEST (e2e_pair_catalog_capture_upload_read_render3_save_over_real_http)
 {
 	const std::string base = Env ("SN_E2E_BASE_URL");
 	CHECK (!base.empty ());
@@ -83,6 +83,7 @@ TEST (e2e_pair_catalog_capture_upload_generate_save_over_real_http)
 	sv.shell = shell;
 	sv.capture = &capture;
 	sv.config.baseUrl = NormalizeBaseUrl (base);
+	sv.config.clientVersion = "9.9.9";
 	sv.sink = [&log] (const std::string& t, const Json& p) { log.Add (t, p); };
 	auto controller = Controller::Create (sv);
 
@@ -94,16 +95,23 @@ TEST (e2e_pair_catalog_capture_upload_generate_save_over_real_http)
 	CHECK (!shell->opened.empty ());
 	log.WaitMatch ("connection", [] (const Json& p) { return p["status"].AsString () == "connected"; }, 20000);
 	const Json catalog = log.WaitFor ("catalog", 1, 15000)["catalog"];
-	CHECK (catalog["engines"].Size () >= 1);
+	CHECK (catalog["render3"]["engines"].Size () >= 1);
+	CHECK (!catalog.Has ("engines"));   // the panel only gets the 3.0 block
 	CHECK_EQ (log.WaitFor ("session", 1, 5000)["email"].AsString (), std::string ("e2e@spacenode.test"));
 
-	const Json options = Json::Parse (R"({"engine":"vega","resolution":"hd","projectType":"interior","segment":"Residencial","environment":"Sala de estar","lighting":"Luz natural","background":"","sceneElements":["Plantas"],"prompt":"piso de madeira clara"})");
+	const Json options = Json::Parse (R"({"engine":"rigel","light":"dia","fixtures":"on","sceneText":"piso de madeira clara"})");
 	controller->Handle ("generate", options);
 	const Json cap = log.WaitFor ("capture", 1, 15000);
 	CHECK_EQ (cap["width"].AsNumber (), 1280.0);
+	const Json reading = log.WaitFor ("reading", 1, 30000);
+	CHECK (reading["readingOk"].AsBool ());
+	CHECK_EQ (reading["surfaces"].Size (), static_cast<std::size_t> (2));
 	const Json result = log.WaitFor ("result", 1, 60000);
+	// Rigel since 03/12: one image, 10 Nodes.
 	CHECK_EQ (result["nodesCharged"].AsNumber (), 10.0);
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (1));
 	CHECK (IsSafeUrl (result["outputUrl"].AsString ()));
+	CHECK (result["outputUrl"].AsString ().find ("/files/out.png") != std::string::npos);
 
 	controller->Handle ("save", Json ());
 	const Json saved = log.WaitFor ("saved", 1, 30000);

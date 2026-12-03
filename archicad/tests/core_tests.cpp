@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <thread>
 
 #include "Fakes.hpp"
@@ -22,16 +23,32 @@ static std::string MakePng (int w, int h)
 }
 
 static const char* kUuid = "0b2d6f0e-1c3a-4e5b-8f7a-9c0d1e2f3a4b";
+static const char* kUuid2 = "2c4e6a8b-0d1f-4a3b-9c5d-7e8f9a0b1c2d";
 
 static const char* kCatalog = R"({
- "engines":[{"id":"vega","name":"Vega","resolutions":[{"id":"hd","label":"HD","nodes":10},{"id":"4k","label":"4K","nodes":40}]},
-            {"id":"pulsar","name":"Pulsar","resolutions":[{"id":"hd","label":"HD","nodes":4}]}],
- "defaults":{"engine":"vega","resolution":"hd"},
- "projectTypes":[{"id":"interior","label":"Interior","backgrounds":["Preservar Original","Jardim"],"backgroundLabel":"Contexto",
-   "segments":[{"name":"Residencial","environments":["Sala de estar","Quarto"],"lighting":["Luz natural"],"sceneElements":["Plantas","Tapete"]}]}],
- "i18n":{"en":{"presets":{"Sala de estar":"Living room"},"ui":{"projectTypes":{"interior":"Interior"}}}},
+ "version":11,
+ "engines":[{"id":"vega","name":"Vega","resolutions":[{"id":"hd","label":"HD","nodes":10}]}],
+ "render3":{
+  "engines":[{"id":"rigel","name":"Rigel 3.0","nodes":10,"options":1},{"id":"sirius","name":"Sirius 3.0","nodes":30,"options":1}],
+  "defaults":{"engine":"rigel","light":"original","fixtures":"preserve"},
+  "lights":[{"id":"original","label":"Original"},{"id":"dia","label":"Dia"},{"id":"entardecer","label":"Entardecer"},{"id":"noite","label":"Noite"}],
+  "fixtures":[{"id":"preserve","label":"Manter"},{"id":"on","label":"Acesas"},{"id":"off","label":"Apagadas"}],
+  "resolution":"2k",
+  "historyNames":{"mai27flash":"Rigel 3.0","mai27":"Sirius 3.0"},
+  "limits":{"maxSamples":4,"sceneTextMax":40,"sourceMaxBytes":15728640}
+ },
+ "i18n":{"en":{"presets":{"Sala de estar":"Living room"},"render3":{"lights":{"dia":"Day"},"fixtures":{"on":"On"}}}},
  "animar":{"huge":"ignored"}
 })";
+
+// Same account before the 3.0 opens to everyone (canUseRender3 = false).
+static const char* kCatalogNo3 = R"({"version":11,"engines":[{"id":"vega","name":"Vega","resolutions":[{"id":"hd","nodes":10}]}]})";
+
+static const char* kReadOk = R"({"inputUrl":"https://cdn.test/render3-source/u/in.png","width":1920,"height":1080,"readingOk":true,
+ "reading":{"projectType":"exterior","surfaces":[
+  {"nome":"Piso","material":"porcelanato","surface":"floor","where":"bottom"},
+  {"nome":"","material":"x","surface":"wall","where":"left"},
+  {"nome":"Parede","material":"reboco","surface":"wall","where":"left"}]}})";
 
 // ── Json ─────────────────────────────────────────────────────────────────────
 
@@ -140,46 +157,86 @@ TEST (util_images_dates_misc)
 TEST (generation_validate_and_payload)
 {
 	const Json cat = Json::Parse (kCatalog);
-	CHECK_EQ (CostNodes (cat, "vega", "4k"), 40);
-	CHECK_EQ (CostNodes (cat, "vega", "8k"), -1);
+	CHECK (HasRender3 (cat));
+	CHECK (!HasRender3 (Json::Parse (kCatalogNo3)));
+	CHECK (!HasRender3 (Json::Parse (R"({"render3":{"engines":[]}})")));
+	CHECK_EQ (Render3Cost (cat, "rigel"), 10);
+	CHECK_EQ (Render3Cost (cat, "sirius"), 30);
+	CHECK_EQ (Render3Cost (cat, "vega"), -1);   // classic engines are not 3.0
+	CHECK_EQ (Render3OptionCount (cat, "rigel"), 1);
+	CHECK_EQ (Render3OptionCount (cat, "nope"), 1);
+	CHECK_EQ (Render3SceneTextMax (cat), static_cast<std::size_t> (40));
+	CHECK_EQ (Render3SceneTextMax (Json::Parse (R"({"render3":{"engines":[{"id":"a"}]}})")), kDefaultSceneTextMax);
+	const std::vector<std::string> db = Render3DbEngines (cat);
+	CHECK_EQ (db.size (), static_cast<std::size_t> (2));
+	CHECK_EQ (Render3DbEngines (Json::Parse (R"({"render3":{"engines":[{"id":"a"}]}})")).size (), static_cast<std::size_t> (4));
 
-	GenerateOptions o;
-	o.engine = "vega"; o.resolution = "hd"; o.segment = "Residencial"; o.environment = "Sala de estar"; o.lighting = "Luz natural";
-	o.sceneElements = {"Plantas"};
-	CHECK (ValidateOptions (cat, o).ok);
+	Render3Options o;
+	o.engine = "rigel"; o.light = "noite"; o.fixtures = "on";
+	CHECK (ValidateRender3 (cat, o).ok);
+	Render3Options bad = o; bad.engine = "vega";
+	CHECK_EQ (ValidateRender3 (cat, bad).field, std::string ("engine"));
+	bad = o; bad.light = "aurora";
+	CHECK_EQ (ValidateRender3 (cat, bad).field, std::string ("light"));
+	bad = o; bad.fixtures = "blink";
+	CHECK_EQ (ValidateRender3 (cat, bad).field, std::string ("fixtures"));
+	CHECK (!ValidateRender3 (Json::Parse (kCatalogNo3), o).ok);
+	const Render3Options parsed = Render3Options::FromJson (Json::Parse (R"({"engine":"sirius"})"));
+	CHECK_EQ (parsed.light, std::string ("original"));
+	CHECK_EQ (parsed.fixtures, std::string ("preserve"));
 
-	GenerateOptions bad = o; bad.engine = "nope";
-	CHECK_EQ (ValidateOptions (cat, bad).field, std::string ("engine"));
-	bad = o; bad.resolution = "4k"; bad.engine = "pulsar";
-	CHECK_EQ (ValidateOptions (cat, bad).field, std::string ("resolution"));
-	bad = o; bad.environment = "Garagem";
-	CHECK_EQ (ValidateOptions (cat, bad).field, std::string ("environment"));
-	bad = o; bad.sceneElements = {"Dragao"};
-	CHECK_EQ (ValidateOptions (cat, bad).field, std::string ("sceneElements"));
-	bad = o; bad.segment = "";
-	CHECK_EQ (ValidateOptions (cat, bad).field, std::string ("segment"));
+	// Scene text: one line, trimmed, capped in characters (not bytes).
+	CHECK_EQ (CleanSceneText ("  um\n\tdois   tr\x01" "es ", 100), std::string ("um dois tres"));
+	CHECK_EQ (CleanSceneText ("\xC3\xA1\xC3\xA9\xC3\xAD", 2), std::string ("\xC3\xA1\xC3\xA9"));
+
+	// Reading: unsafe URL refused; empty names dropped; exterior kept.
+	CHECK (!ParseRender3Read (Json::Parse (R"J({"inputUrl":"javascript:alert(1)"})J")).ok);
+	CHECK (!ParseRender3Read (Json::Parse ("[]")).ok);
+	const Render3Reading reading = ParseRender3Read (Json::Parse (kReadOk));
+	CHECK (reading.ok);
+	CHECK (reading.readingOk);
+	CHECK_EQ (reading.projectType, std::string ("exterior"));
+	CHECK_EQ (reading.surfaces.Size (), static_cast<std::size_t> (2));
+	CHECK_EQ (reading.width, 1920);
+	const Render3Reading noReading = ParseRender3Read (Json::Parse (R"({"inputUrl":"https://cdn.test/a.png","reading":{"projectType":"moon"}})"));
+	CHECK (noReading.ok);
+	CHECK_EQ (noReading.projectType, std::string ("interior"));
+	CHECK_EQ (noReading.surfaces.Size (), static_cast<std::size_t> (0));
 
 	Json facts = Json::MakeObject ();
 	facts.Set ("camera", Json::Parse (R"({"fovDeg":50})"));
-	o.prompt = "  madeira\nclara  ";
-	const Json body = BuildGeneratePayload (o, "render/source/u/abc.png", facts);
-	CHECK_EQ (body["sourceKey"].AsString (), std::string ("render/source/u/abc.png"));
-	CHECK_EQ (body["fidelityLevel"].AsString (), std::string ("maximum"));
-	CHECK_EQ (body["background"].AsString (), std::string ("Preservar Original"));
-	CHECK_EQ (body["refinementText"].AsString (), std::string ("madeira clara"));
+	o.sceneText = "  um cachorro\nno sofa e muito mais texto do que cabe aqui  ";
+	const Json body = BuildRender3Payload (o, reading, facts, "", Render3SceneTextMax (cat));
+	CHECK_EQ (body["inputUrl"].AsString (), std::string ("https://cdn.test/render3-source/u/in.png"));
+	CHECK_EQ (body["engine"].AsString (), std::string ("rigel"));
+	CHECK_EQ (body["light"].AsString (), std::string ("noite"));
+	CHECK_EQ (body["fixtures"].AsString (), std::string ("on"));
+	CHECK_EQ (body["projectType"].AsString (), std::string ("exterior"));
+	CHECK (body["samples"].IsArray ());
+	CHECK_EQ (body["sceneText"].AsString ().size (), static_cast<std::size_t> (40));
 	CHECK_EQ (body["modelFacts"]["camera"]["fovDeg"].AsNumber (), 50.0);
-	CHECK (!body.Has ("imageBase64"));
+	CHECK (!body.Has ("sourceKey"));
+	CHECK (!body.Has ("resolution"));
 	CHECK_EQ (body["client"]["kind"].AsString (), std::string ("archicad"));
 	CHECK (!body["client"].Has ("version"));
-	CHECK (!BuildGeneratePayload (o, "k", Json ()).Has ("modelFacts"));
-	CHECK_EQ (BuildGeneratePayload (o, "k", Json (), "1.0.0")["client"]["version"].AsString (), std::string ("1.0.0"));
+	CHECK (!BuildRender3Payload (o, reading, Json (), "", 500).Has ("modelFacts"));
+	CHECK_EQ (BuildRender3Payload (o, reading, Json (), "1.1.0", 500)["client"]["version"].AsString (), std::string ("1.1.0"));
+
+	const Json opts = Render3OptionsFrom (Json::Parse (std::string (R"({"outputs":[{"url":"https://cdn.test/a.png","renderId":")") + kUuid +
+		R"(","variant":"base"},{"url":"http://evil.test/b.png","renderId":"x"},{"url":"https://cdn.test/c.png","renderId":"not-a-uuid","variant":"v2"}]})"));
+	CHECK_EQ (opts.Size (), static_cast<std::size_t> (2));
+	CHECK_EQ (opts[static_cast<std::size_t> (0)]["renderId"].AsString (), std::string (kUuid));
+	CHECK (opts[static_cast<std::size_t> (1)]["renderId"].IsNull ());
+	CHECK_EQ (Render3OptionsFrom (Json::Parse ("{}")).Size (), static_cast<std::size_t> (0));
 
 	const Json slim = SlimCatalogForUi (cat);
 	CHECK (!slim.Has ("animar"));
-	CHECK_EQ (slim["engines"].Size (), static_cast<std::size_t> (2));
-	CHECK_EQ (slim["i18n"]["presets"]["Sala de estar"].AsString (), std::string ("Living room"));
-
-	CHECK_EQ (CleanPrompt (std::string (5000, 'a')).size (), kMaxPromptChars);
+	CHECK (!slim.Has ("engines"));
+	CHECK_EQ (slim["render3"]["engines"].Size (), static_cast<std::size_t> (2));
+	CHECK (!slim["render3"].Has ("historyNames"));
+	CHECK_EQ (slim["render3"]["limits"]["sceneTextMax"].AsNumber (), 40.0);
+	CHECK_EQ (slim["i18n"]["render3"]["lights"]["dia"].AsString (), std::string ("Day"));
+	CHECK (SlimCatalogForUi (Json::Parse (kCatalogNo3))["render3"].IsNull ());
 }
 
 // ── Flow (controller + client over a scripted server) ───────────────────────
@@ -194,6 +251,7 @@ struct Rig {
 	std::atomic<int> refreshCalls{0};
 	std::atomic<int> claimCalls{0};
 	std::atomic<int> generateCalls{0};
+	std::atomic<int> readCalls{0};
 	std::atomic<int> sessionUnauthorizedOnce{0};
 
 	Rig ()
@@ -204,6 +262,8 @@ struct Rig {
 		sv.http = http; sv.store = store; sv.shell = shell; sv.capture = &capture;
 		sv.config.baseUrl = "https://spacenode.test";
 		sv.config.pollIntervalOverrideMs = 20;
+		sv.config.recoverWaitSeconds = 0;     // no 170 s wait in tests
+		sv.config.recoverMinWaitSeconds = 0;
 		sv.sink = [this] (const std::string& t, const Json& p) { log.Add (t, p); };
 		controller = Controller::Create (sv);
 
@@ -238,21 +298,33 @@ struct Rig {
 			CHECK_EQ (r.body.substr (1, 3), std::string ("PNG"));
 			return FakeHttp::Json200 ("{}");
 		});
-		http->On ("POST /api/generate", [this] (const HttpRequest& r) {
-			++generateCalls;
+		http->On ("POST /api/render3/read", [this] (const HttpRequest& r) {
+			++readCalls;
 			const Json b = Json::Parse (r.body);
 			CHECK_EQ (b["sourceKey"].AsString (), std::string ("render/source/u/k.png"));
-			CHECK_EQ (b["engine"].AsString (), std::string ("vega"));
-			return FakeHttp::Json200 (std::string (R"({"outputUrl":"https://cdn.test/out.png","renderId":")") + kUuid + R"(","previewUrl":"https://cdn.test/p.png","originalUrl":"https://cdn.test/in.png","nodesCharged":10,"totalBalance":90,"fidelityWarning":false,"seed":7})");
+			return FakeHttp::Json200 (kReadOk);
+		});
+		http->On ("POST /api/render3", [this] (const HttpRequest& r) {
+			++generateCalls;
+			const Json b = Json::Parse (r.body);
+			CHECK_EQ (b["inputUrl"].AsString (), std::string ("https://cdn.test/render3-source/u/in.png"));
+			CHECK_EQ (b["engine"].AsString (), std::string ("rigel"));
+			CHECK_EQ (b["projectType"].AsString (), std::string ("exterior"));   // from the reading, not the panel
+			CHECK_EQ (b["client"]["kind"].AsString (), std::string ("archicad"));
+			CHECK_EQ (b["modelFacts"]["camera"]["fovDeg"].AsNumber (), 50.0);
+			// Rigel since 03/12: one image, 10 Nodes.
+			return FakeHttp::Json200 (std::string (R"({"outputs":[{"url":"https://cdn.test/out.png","renderId":")") + kUuid +
+				R"(","variant":"v2"}],"failed":0,"nodesCharged":10,"refunded":0,"totalBalance":90})");
 		});
 		http->On ("GET /out.png", [] (const HttpRequest&) { return FakeHttp::Json200 (MakePng (2048, 1152)); });
+		http->On ("GET /out2.png", [] (const HttpRequest&) { return FakeHttp::Json200 (MakePng (1536, 1024)); });
 	}
 
 	~Rig () { controller->Shutdown (); }
 
 	Json Options () const
 	{
-		return Json::Parse (R"({"engine":"vega","resolution":"hd","projectType":"interior","segment":"Residencial","environment":"Sala de estar","lighting":"Luz natural","background":"","sceneElements":["Plantas"],"prompt":"x"})");
+		return Json::Parse (R"({"engine":"rigel","light":"dia","fixtures":"on","sceneText":"um cachorro no jardim"})");
 	}
 
 	void ConnectAndLoad ()
@@ -404,16 +476,44 @@ TEST (flow_revoked_device_drops_credentials)
 	CHECK_EQ (rig.log.WaitFor ("connection", disconnectedBefore + 1)["status"].AsString (), std::string ("disconnected"));
 }
 
-TEST (flow_generate_success_and_save)
+static std::vector<std::string> CallOrder (Rig& rig)
+{
+	std::vector<std::string> order;
+	for (const HttpRequest& r : rig.http->Requests ()) {
+		std::string path = r.url;
+		const std::size_t p = path.find ("://");
+		if (p != std::string::npos) { const std::size_t s = path.find ('/', p + 3); path = s == std::string::npos ? "/" : path.substr (s); }
+		const std::size_t q = path.find ('?');
+		if (q != std::string::npos) path = path.substr (0, q);
+		if (path == "/api/uploads/sign" || path == "/upload" || path == "/api/render3/read" || path == "/api/render3")
+			order.push_back (r.method + " " + path);
+	}
+	return order;
+}
+
+TEST (flow_render3_success_choose_option_and_save)
 {
 	Rig rig;
 	rig.ConnectAndLoad ();
+	const Json catalogEvent = rig.log.WaitFor ("catalog");
+	CHECK_EQ (catalogEvent["catalog"]["render3"]["engines"].Size (), static_cast<std::size_t> (2));
 	rig.controller->Handle ("generate", rig.Options ());
 	const Json cap = rig.log.WaitFor ("capture");
 	CHECK_EQ (cap["width"].AsNumber (), 1920.0);
 	CHECK (!cap["lowResolution"].AsBool ());
+	const Json reading = rig.log.WaitFor ("reading");
+	CHECK_EQ (reading["projectType"].AsString (), std::string ("exterior"));
+	CHECK_EQ (reading["surfaces"].Size (), static_cast<std::size_t> (2));
+	CHECK (!reading["reused"].AsBool (true));
 	const Json result = rig.log.WaitFor ("result");
+	CHECK (result["render3"].AsBool ());
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (1));
+	CHECK_EQ (result["optionIndex"].AsNumber (-1), 0.0);
 	CHECK_EQ (result["outputUrl"].AsString (), std::string ("https://cdn.test/out.png"));
+	CHECK_EQ (result["originalUrl"].AsString (), std::string ("https://cdn.test/render3-source/u/in.png"));
+	CHECK_EQ (result["engineName"].AsString (), std::string ("Rigel 3.0"));
+	CHECK_EQ (result["light"].AsString (), std::string ("dia"));
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 10.0);
 	CHECK_EQ (result["totalBalance"].AsNumber (), 90.0);
 	CHECK_EQ (rig.generateCalls.load (), 1);
 	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
@@ -422,27 +522,111 @@ TEST (flow_generate_success_and_save)
 		CHECK (rig.shell->files.count ("/tmp/capture.png") == 0);   // temp capture removed
 	}
 
-	// order: sign -> put -> generate
-	std::vector<std::string> order;
-	for (const HttpRequest& r : rig.http->Requests ())
-		if (r.url.find ("/api/uploads/sign") != std::string::npos || r.url.find ("/upload") != std::string::npos || r.url.find ("/api/generate") != std::string::npos)
-			order.push_back (r.method);
-	CHECK_EQ (order.size (), static_cast<std::size_t> (3));
-	if (order.size () == 3) { CHECK_EQ (order[0], std::string ("POST")); CHECK_EQ (order[1], std::string ("PUT")); CHECK_EQ (order[2], std::string ("POST")); }
+	// order: sign -> put -> read -> render3 (charged last)
+	const std::vector<std::string> order = CallOrder (rig);
+	CHECK_EQ (order.size (), static_cast<std::size_t> (4));
+	if (order.size () == 4) {
+		CHECK_EQ (order[0], std::string ("POST /api/uploads/sign"));
+		CHECK_EQ (order[1], std::string ("PUT /upload"));
+		CHECK_EQ (order[2], std::string ("POST /api/render3/read"));
+		CHECK_EQ (order[3], std::string ("POST /api/render3"));
+	}
+
+	// One image: there is no 2nd option to choose.
+	Json outOfRange = Json::MakeObject ();
+	outOfRange.Set ("index", 1);
+	rig.controller->Handle ("chooseOption", outOfRange);
+	CHECK_EQ (rig.log.Count ("result"), 1);
 
 	rig.controller->Handle ("save", Json ());
 	const Json saved = rig.log.WaitFor ("saved");
 	const std::string path = saved["path"].AsString ();
-	CHECK (path.rfind ("/pictures/SpaceNode/spacenode-archicad-20260921", 0) == 0);
+	std::string slashed = path;   // JoinPath uses '\' on Windows
+	std::replace (slashed.begin (), slashed.end (), '\\', '/');
+	CHECK (slashed.rfind ("/pictures/SpaceNode/spacenode-archicad-20260921", 0) == 0);
 	CHECK (path.size () > 4 && path.substr (path.size () - 4) == ".png");
 	{
 		std::lock_guard<std::mutex> l (rig.shell->m_);
 		CHECK (rig.shell->files.count (path) == 1);
+		if (rig.shell->files.count (path) == 1) CHECK_EQ (rig.shell->files[path], MakePng (2048, 1152));
 	}
 	rig.controller->Handle ("reveal", Json ());
 	CHECK_EQ (rig.shell->revealed.size (), static_cast<std::size_t> (1));
 	rig.controller->Handle ("openResult", Json ());
 	CHECK_EQ (rig.shell->Opened ().back (), std::string ("https://cdn.test/out.png"));
+}
+
+// No engine returns two options since 03/12 (Rigel went to one image), but the
+// add-on stays generic: as many options as the route returns, and the chosen
+// one is what Save / Open follow.
+TEST (flow_render3_choose_option_when_the_route_returns_two)
+{
+	Rig rig;
+	rig.ConnectAndLoad ();
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) {
+		return FakeHttp::Json200 (std::string (R"({"outputs":[{"url":"https://cdn.test/out.png","renderId":")") + kUuid +
+			R"(","variant":"base"},{"url":"https://cdn.test/out2.png","renderId":")" + kUuid2 + R"(","variant":"v2"}],"failed":0,"nodesCharged":20,"refunded":0,"totalBalance":80})");
+	});
+	rig.controller->Handle ("generate", rig.Options ());
+	const Json result = rig.log.WaitFor ("result");
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (2));
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 20.0);
+	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
+
+	Json pick = Json::MakeObject ();
+	pick.Set ("index", 1);
+	rig.controller->Handle ("chooseOption", pick);
+	const Json chosen = rig.log.WaitFor ("result", 2);
+	CHECK_EQ (chosen["outputUrl"].AsString (), std::string ("https://cdn.test/out2.png"));
+	CHECK_EQ (chosen["renderId"].AsString (), std::string (kUuid2));
+	CHECK_EQ (chosen["optionIndex"].AsNumber (), 1.0);
+	Json outOfRange = Json::MakeObject ();
+	outOfRange.Set ("index", 7);
+	rig.controller->Handle ("chooseOption", outOfRange);
+	CHECK_EQ (rig.log.Count ("result"), 2);
+
+	rig.controller->Handle ("save", Json ());
+	const Json saved = rig.log.WaitFor ("saved");
+	{
+		std::lock_guard<std::mutex> l (rig.shell->m_);
+		const std::string path = saved["path"].AsString ();
+		CHECK (rig.shell->files.count (path) == 1);
+		if (rig.shell->files.count (path) == 1) CHECK_EQ (rig.shell->files[path], MakePng (1536, 1024));   // the chosen option
+	}
+	rig.controller->Handle ("openResult", Json ());
+	CHECK_EQ (rig.shell->Opened ().back (), std::string ("https://cdn.test/out2.png"));
+}
+
+TEST (flow_render3_same_view_reuses_the_read_print)
+{
+	Rig rig;
+	rig.ConnectAndLoad ();
+	rig.controller->Handle ("generate", rig.Options ());
+	rig.log.WaitFor ("result");
+	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
+	rig.controller->Handle ("generate", rig.Options ());   // same bytes captured again
+	CHECK (rig.log.WaitFor ("reading", 2)["reused"].AsBool ());
+	CHECK (!rig.log.WaitFor ("result", 2).IsNull ());
+	CHECK_EQ (rig.http->Count ("POST /api/uploads/sign"), 1);
+	CHECK_EQ (rig.readCalls.load (), 1);
+	CHECK_EQ (rig.generateCalls.load (), 2);
+
+	// A different view (other bytes) uploads and reads again.
+	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
+	rig.capture.pngBytes = MakePng (1920, 1081);
+	rig.controller->Handle ("generate", rig.Options ());
+	CHECK (!rig.log.WaitFor ("result", 3).IsNull ());
+	CHECK_EQ (rig.readCalls.load (), 2);
+
+	// A 400 from /api/render3 ("Envie a imagem de novo") drops the prepared print.
+	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"error":"Envie a imagem de novo."})", 400); });
+	rig.controller->Handle ("generate", rig.Options ());
+	CHECK_EQ (rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); })["message"].AsString (), std::string ("Envie a imagem de novo."));
+	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
+	rig.controller->Handle ("generate", rig.Options ());
+	rig.log.WaitFor ("reading", 5);
+	CHECK_EQ (rig.readCalls.load (), 3);
 }
 
 TEST (flow_generate_blocked_cases)
@@ -453,19 +637,49 @@ TEST (flow_generate_blocked_cases)
 
 	rig.ConnectAndLoad ();
 	Json bad = rig.Options ();
-	bad.Set ("environment", "Garagem");
+	bad.Set ("light", "aurora");
 	rig.controller->Handle ("generate", bad);
 	const Json e = rig.log.WaitMatch ("error", [] (const Json& p) { return p["code"].AsString () == "invalid_options"; });
-	CHECK_EQ (e["field"].AsString (), std::string ("environment"));
+	CHECK_EQ (e["field"].AsString (), std::string ("light"));
 
 	Json expensive = rig.Options ();
-	expensive.Set ("resolution", "4k");
-	rig.http->On ("GET /api/integrations/session", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"user":{"email":"a@b.com"},"balance":{"totalBalance":5}})"); });
+	expensive.Set ("engine", "sirius");
+	rig.http->On ("GET /api/integrations/session", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"user":{"email":"a@b.com"},"balance":{"totalBalance":25}})"); });
 	rig.controller->Handle ("refresh", Json ());
 	rig.log.WaitFor ("session", 2);
 	rig.controller->Handle ("generate", expensive);
-	CHECK (!rig.log.WaitMatch ("error", [] (const Json& p) { return p["code"].AsString () == "insufficient_nodes"; }).IsNull ());
+	const Json shortE = rig.log.WaitMatch ("error", [] (const Json& p) { return p["code"].AsString () == "insufficient_nodes"; });
+	CHECK_EQ (shortE["cost"].AsNumber (), 30.0);
 	CHECK_EQ (rig.capture.captures.load (), 0);   // never captured, never uploaded, never charged
+	CHECK_EQ (rig.generateCalls.load (), 0);
+}
+
+TEST (flow_account_without_render3_is_told_before_capturing)
+{
+	Rig rig;
+	rig.http->On ("GET /api/integrations/catalog", [] (const HttpRequest&) { return FakeHttp::Json200 (kCatalogNo3); });
+	rig.ConnectAndLoad ();
+	CHECK (rig.log.WaitFor ("catalog")["catalog"]["render3"].IsNull ());
+	rig.controller->Handle ("generate", rig.Options ());
+	CHECK_EQ (rig.log.WaitFor ("error")["code"].AsString (), std::string ("render3_unavailable"));
+	CHECK_EQ (rig.capture.captures.load (), 0);
+
+	// Access removed between catalog and click: the read answers 404.
+	Rig rig2;
+	rig2.http->On ("POST /api/render3/read", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"error":"Não encontrado"})", 404); });
+	rig2.ConnectAndLoad ();
+	rig2.controller->Handle ("generate", rig2.Options ());
+	CHECK_EQ (rig2.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); })["code"].AsString (), std::string ("render3_unavailable"));
+	CHECK_EQ (rig2.generateCalls.load (), 0);
+}
+
+TEST (flow_unreadable_print_is_not_charged)
+{
+	Rig rig;
+	rig.http->On ("POST /api/render3/read", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"inputUrl":"ftp://x/y.png"})"); });
+	rig.ConnectAndLoad ();
+	rig.controller->Handle ("generate", rig.Options ());
+	CHECK_EQ (rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); })["code"].AsString (), std::string ("read_failed"));
 	CHECK_EQ (rig.generateCalls.load (), 0);
 }
 
@@ -495,11 +709,25 @@ TEST (flow_server_error_402_maps_to_insufficient_nodes)
 {
 	Rig rig;
 	rig.ConnectAndLoad ();
-	rig.http->On ("POST /api/generate", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"error":"Saldo insuficiente"})", 402); });
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) { return FakeHttp::Json200 (R"({"error":"Nodes insuficientes. Necessários: 20."})", 402); });
 	rig.controller->Handle ("generate", rig.Options ());
 	const Json e = rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); });
 	CHECK_EQ (e["code"].AsString (), std::string ("insufficient_nodes"));
-	CHECK_EQ (e["message"].AsString (), std::string ("Saldo insuficiente"));
+	CHECK (e["message"].AsString ().rfind ("Nodes insuficientes", 0) == 0);
+}
+
+TEST (flow_all_options_failed_is_refunded)
+{
+	Rig rig;
+	rig.ConnectAndLoad ();
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) {
+		return FakeHttp::Json200 (R"({"error":"Não conseguimos gerar agora. Seus nodes foram devolvidos. Tente de novo.","refunded":10,"totalBalance":100})", 502);
+	});
+	rig.controller->Handle ("generate", rig.Options ());
+	const Json e = rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); });
+	CHECK_EQ (e["code"].AsString (), std::string ("render3_refunded"));
+	CHECK_EQ (e["refunded"].AsNumber (), 10.0);
+	CHECK_EQ (rig.log.Count ("result"), 0);
 }
 
 TEST (flow_upload_failure_is_not_charged)
@@ -509,32 +737,38 @@ TEST (flow_upload_failure_is_not_charged)
 	rig.http->On ("PUT /upload", [] (const HttpRequest&) { return FakeHttp::Json200 ("{}", 500); });
 	rig.controller->Handle ("generate", rig.Options ());
 	CHECK (!rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); }).IsNull ());
+	CHECK_EQ (rig.readCalls.load (), 0);
 	CHECK_EQ (rig.generateCalls.load (), 0);
 }
 
-TEST (flow_network_loss_recovers_paid_render)
+TEST (flow_network_loss_recovers_the_paid_image)
 {
 	Rig rig;
 	rig.ConnectAndLoad ();
-	rig.http->On ("POST /api/generate", [] (const HttpRequest&) { return FakeHttp::Down (); });
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) { return FakeHttp::Down (); });
 	rig.http->On ("GET /api/renders/list", [] (const HttpRequest&) {
+		// newest first, like /api/renders/list
 		return FakeHttp::Json200 (std::string (R"({"renders":[
-		 {"id":"11111111-1111-4111-8111-111111111111","created_at":"2020-01-01T00:00:00Z","output_url":"https://cdn.test/old.png","ambient":"render"},
-		 {"id":")") + kUuid + R"(","created_at":"2026-09-21T14:13:25Z","output_url":"https://cdn.test/new.png","preview_url":null,"input_url":"https://cdn.test/in.png","nodes_charged":10,"ambient":"render"}]})");
+		 {"id":"33333333-3333-4333-8333-333333333333","engine":"vega","created_at":"2026-09-21T14:13:40Z","output_url":"https://cdn.test/classic.png","nodes_charged":30},
+		 {"id":")") + kUuid2 + R"(","engine":"mai27flash","created_at":"2026-09-21T14:13:30Z","output_url":"https://cdn.test/v2.png","nodes_charged":10},
+		 {"id":")" + kUuid + R"(","engine":"mai27flash","created_at":"2026-09-21T14:13:25Z","output_url":"https://cdn.test/base.png","nodes_charged":10},
+		 {"id":"11111111-1111-4111-8111-111111111111","engine":"mai27flash","created_at":"2020-01-01T00:00:00Z","output_url":"https://cdn.test/old.png","nodes_charged":10}]})");
 	});
 	rig.controller->Handle ("generate", rig.Options ());
 	const Json result = rig.log.WaitFor ("result");
 	CHECK (result["recovered"].AsBool ());
-	CHECK_EQ (result["outputUrl"].AsString (), std::string ("https://cdn.test/new.png"));
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (1));   // Rigel makes one image: no more than that is adopted
+	CHECK_EQ (result["outputUrl"].AsString (), std::string ("https://cdn.test/base.png"));   // oldest row of this click
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 10.0);
 }
 
 TEST (flow_network_loss_without_match_reports_lost)
 {
 	Rig rig;
 	rig.ConnectAndLoad ();
-	rig.http->On ("POST /api/generate", [] (const HttpRequest&) { return FakeHttp::Down (); });
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) { return FakeHttp::Down (); });
 	rig.http->On ("GET /api/renders/list", [] (const HttpRequest&) {
-		return FakeHttp::Json200 (R"({"renders":[{"id":"11111111-1111-4111-8111-111111111111","created_at":"2020-01-01T00:00:00Z","output_url":"https://cdn.test/old.png"}]})");
+		return FakeHttp::Json200 (R"({"renders":[{"id":"11111111-1111-4111-8111-111111111111","engine":"mai27flash","created_at":"2020-01-01T00:00:00Z","output_url":"https://cdn.test/old.png"}]})");
 	});
 	rig.controller->Handle ("generate", rig.Options ());
 	CHECK_EQ (rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); })["code"].AsString (), std::string ("generate_lost"));
@@ -551,7 +785,9 @@ TEST (flow_restore_render_by_id_and_bad_id)
 	Json p = Json::MakeObject ();
 	p.Set ("id", std::string (kUuid));
 	rig.controller->Handle ("restoreRender", p);
-	CHECK_EQ (rig.log.WaitFor ("result")["outputUrl"].AsString (), std::string ("https://cdn.test/out2.png"));
+	const Json restored = rig.log.WaitFor ("result");
+	CHECK_EQ (restored["outputUrl"].AsString (), std::string ("https://cdn.test/out2.png"));
+	CHECK (!restored.Has ("options"));
 	Json bad = Json::MakeObject ();
 	bad.Set ("id", "../../x");
 	rig.controller->Handle ("restoreRender", bad);
@@ -587,7 +823,7 @@ TEST (flow_shutdown_aborts_and_silences)
 	auto rig = std::make_unique<Rig> ();
 	rig->ConnectAndLoad ();
 	Rig* r = rig.get ();
-	rig->http->On ("POST /api/generate", [r] (const HttpRequest&) {
+	rig->http->On ("POST /api/render3", [r] (const HttpRequest&) {
 		for (int i = 0; i < 50 && !r->http->cancelled; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (50));
 		return FakeHttp::Down ();
 	});

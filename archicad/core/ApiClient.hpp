@@ -17,8 +17,15 @@ struct ApiConfig {
 	std::string integrationsPrefix = "/api/integrations";   // pair/*, session, catalog, render
 	std::string platform = "archicad";
 	std::string userAgent = "SpaceNode-Archicad";
-	std::string clientVersion;                              // x.y.z do add-on → `client` do /api/generate
-	int generateTimeoutSeconds = 320;                       // /api/generate maxDuration = 300
+	std::string clientVersion;                              // x.y.z do add-on → `client` do /api/render3
+	int generateTimeoutSeconds = 320;                       // /api/render3 maxDuration = 300
+	int readTimeoutSeconds = 75;                            // /api/render3/read maxDuration = 60
+	// Lost connection after POST /api/render3: the server keeps generating
+	// (and charging). Wait for the whole click (one image per engine since
+	// 03/12; options run in parallel, ~150 s each) before looking for its
+	// rows in the history.
+	int recoverWaitSeconds = 170;
+	int recoverMinWaitSeconds = 8;
 	int pollIntervalOverrideMs = 0;                         // tests only: replaces the server's pollInterval
 };
 
@@ -69,7 +76,9 @@ public:
 	ApiResult GetRender (const std::string& renderId);
 	ApiResult ListRenders ();
 	ApiResult SignUpload (const std::string& area, const std::string& mime, long long sizeBytes, std::string& key, std::string& uploadUrl);
-	ApiResult Generate (const Json& body);
+	// Renderizar 3.0: read is free (normalizes + reads the print), render3 charges.
+	ApiResult Render3Read (const std::string& sourceKey);
+	ApiResult Render3 (const Json& body);
 
 	// ── Unauthenticated byte transfer (signed URLs) ──
 	ApiResult PutBytes (const std::string& uploadUrl, const std::string& mime, const std::string& bytes);
