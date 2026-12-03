@@ -21,12 +21,39 @@
 import { GoogleGenAI, createPartFromBase64, createPartFromText, type Part } from '@google/genai'
 import { fetchStorageBytes } from '@/lib/storage/fetch'
 
-export const GEMINI_MODEL = 'gemini-2.5-flash'
+// Modelo de texto/visão de todos os callers deste arquivo (briefing e audit do
+// Renderizar, leitura do 3.0, DNA do Spaces, Apresentar, marketing).
+//
+// gemini-2.5-flash → gemini-3.8-flash em 03/12/2026. O 2.5 Flash saiu do ciclo
+// de vida: aposentadoria no Vertex em 20/10/2026 e desligamento na API direta
+// em 01/12/2026 (lá as chamadas passam a ser roteadas para o 3.5 Flash-Lite).
+// Em 03/12 ele ainda respondia no Vertex, mas sem garantia nenhuma. O 3.8
+// Flash é o substituto que o Google indica no Vertex, com aposentadoria só a
+// partir de 02/09/2027 (docs.cloud.google.com/vertex-ai/generative-ai/docs/
+// learn/model-versions). Medido em 03/12 com o prompt real do briefing, em 2
+// prints: Vertex global 9,3–11,1 s, JSON válido, inventário de 6–7 superfícies
+// com região (o 2.5 no us-central1 levou 9,3–10,3 s). Aceita o mesmo
+// thinkingBudget: 0; thinkingLevel MINIMAL dá 400.
+// GEMINI_TEXT_MODEL troca o modelo sem mexer no código (rollback incluído).
+export const GEMINI_MODEL = process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash'
+
+/**
+ * Região do Vertex para o modelo de texto. GEMINI_VERTEX_LOCATION manda; sem
+ * ela, o 2.5 fica em us-central1 (o mais rápido em set/26) e os 3.x vão para
+ * o endpoint global: o 3.8 Flash dá 404 em us-central1 (sonda countTokens de
+ * 03/12/2026) e existe só no global.
+ */
+export function geminiVertexLocation(model: string = GEMINI_MODEL): string {
+  const fromEnv = process.env.GEMINI_VERTEX_LOCATION?.trim()
+  if (fromEnv) return fromEnv
+  return model.startsWith('gemini-2.5') ? 'us-central1' : 'global'
+}
+
 const DEFAULT_TIMEOUT_MS     = 30_000
 const DEFAULT_MAX_TOKENS     = 1200
 const IMAGE_FETCH_TIMEOUT_MS = 15_000
 
-// Retry de erro transiente. O gemini-2.5-flash devolve 503 UNAVAILABLE ("high
+// Retry de erro transiente. O Gemini Flash devolve 503 UNAVAILABLE ("high
 // demand") e 429 RESOURCE_EXHAUSTED em picos — erros que somem sozinhos em
 // segundos. Sem backoff, um único pico derrubava a extração de DNA inteira com
 // "Falha na análise da Vista Mestre", mesmo com a request seguinte voltando em
@@ -42,10 +69,12 @@ const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504])
 // 2026-09-05, o briefing de visão levou 49 s e o audit 19–40 s com 503 "high
 // demand" em cadeia — era metade do tempo percebido de um render Vega. O
 // Vertex usa a quota do projeto (mesma credencial dos renders de imagem) e
-// não passa por esse pool. GEMINI_VIA_VERTEX=1 liga; GEMINI_VERTEX_LOCATION
-// escolhe a região — default 'us-central1': medido no mesmo render, briefing
-// 7,8–8,0 s e audit 3,2–3,7 s, contra 50–63 s / 3,6–3,9 s no endpoint
-// 'global' e 20–33 s / 63–76 s (falhando) na API direta. Se o Vertex falhar com erro NÃO
+// não passa por esse pool. GEMINI_VIA_VERTEX=1 liga; a região vem de
+// geminiVertexLocation (ver acima). Com o 2.5 Flash, em set/26: briefing
+// 7,8–8,0 s e audit 3,2–3,7 s em us-central1, contra 50–63 s / 3,6–3,9 s no
+// endpoint 'global' e 20–33 s / 63–76 s (falhando) na API direta. Com o 3.8
+// Flash (só global), em 03/12/2026: briefing 9,3–11,1 s no Vertex global e
+// 26–33 s na API direta. Se o Vertex falhar com erro NÃO
 // transiente (404 de modelo, permissão, credencial), a chamada cai UMA vez
 // pra API direta — configuração errada nunca derruba DNA/briefing/audit.
 type GeminiTransport = 'vertex' | 'direct'
@@ -64,7 +93,7 @@ let _vertexClient: GoogleGenAI | null = null
 function vertexClient(): GoogleGenAI {
   if (!_vertexClient) {
     const project   = process.env.GOOGLE_VERTEX_PROJECT?.trim()
-    const location  = process.env.GEMINI_VERTEX_LOCATION?.trim() || 'us-central1'
+    const location  = geminiVertexLocation()
     const credsJson = process.env.GOOGLE_VERTEX_CREDENTIALS_JSON?.trim()
     _vertexClient = new GoogleGenAI({
       vertexai: true,

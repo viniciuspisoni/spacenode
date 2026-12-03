@@ -77,6 +77,7 @@ import { fetchStorageBuffer, assertSafeFetchUrl } from '@/lib/storage/fetch'
 import { nearestSupportedAspectRatio } from '@/lib/ai/aspect-ratio'
 import { renderFrame, renderFrameCrop, aspectDrift, RenderFormatError } from '@/lib/ai/render-frame'
 import { analyzeImage } from '@/lib/fidelity-engine'
+import { GEMINI_MODEL } from '@/lib/gemini'
 import { buildMaterialRegionSheet } from '@/lib/ai/fidelity/material-regions'
 import { hasCurrentMaterialAnalysis } from '@/lib/ai/material-inventory'
 import { DIRECT_UPLOAD_AREAS, downloadDirectUpload } from '@/lib/storage/direct-upload'
@@ -145,7 +146,10 @@ interface AttemptOutcome {
 
 // Teto do briefing de visão inline (PROJECT FACTS). analyzeImage nunca lança
 // (fallback interno) — o race cobre lentidão extrema sem travar a geração.
-const BRIEFING_TIMEOUT_MS = 15_000
+// 15 → 20 s em 03/12/2026 com a troca para o gemini-3.8-flash (Vertex global):
+// 9,3–12,3 s medidos em 5 leituras reais, perto demais dos 15 s. É o mesmo teto
+// do próprio analyzeImage (VISION_TIMEOUT_MS).
+const BRIEFING_TIMEOUT_MS = 20_000
 
 // Type-guard mínimo pro briefing cacheado em renders.config_snapshot (foi
 // persistido por nós via parseBriefing, mas o JSONB não tem contrato de tipo).
@@ -1274,6 +1278,8 @@ export async function POST(req: NextRequest) {
         aspect_ratio:    aspectRatio,
         source_frame:    sourceFrame,
         briefing_source: briefingSource,
+        // Modelo que fez a leitura (só quando ela rodou agora; cache traz a do render anterior).
+        briefing_model: briefingSource === 'vision' ? GEMINI_MODEL : null,
         anchor_used: hasAnchor,
         material_ref_count: materialSamples.length,
         material_region_count: materialRegionSheet?.surfaces.length ?? 0,
