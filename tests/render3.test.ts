@@ -118,5 +118,7 @@ describe('leitura', () => {
   it('tipo desconhecido vira interior; JSON quebrado lança', () => {
     expect(parseRender3Reading('{"projectType":"x"}')).toEqual({ projectType: 'interior', surfaces: [] })
     expect(() => parseRender3Reading('nope')).toThrow()
+    // O Flash às vezes cerca o JSON com ```json.
+    expect(parseRender3Reading('```json\n{"projectType":"exterior","surfaces":[]}\n```').projectType).toBe('exterior')
   })
 })

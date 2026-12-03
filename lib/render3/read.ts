@@ -44,8 +44,12 @@ const clean = (v: unknown, max: number): string =>
 
 /** Valida a saída do modelo; nunca confia no formato. */
 export function parseRender3Reading(raw: string): Render3Reading {
+  // O Flash às vezes cerca o JSON com ```json mesmo pedindo application/json:
+  // lê do primeiro { ao último }.
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
   let data: unknown
-  try { data = JSON.parse(raw) } catch { throw new Error('leitura: JSON inválido') }
+  try { data = JSON.parse(start >= 0 && end > start ? raw.slice(start, end + 1) : raw) } catch { throw new Error('leitura: JSON inválido') }
   const o = (data ?? {}) as { projectType?: unknown; surfaces?: unknown }
   const projectType: Render3ProjectType = o.projectType === 'exterior' ? 'exterior' : 'interior'
   const list = Array.isArray(o.surfaces) ? o.surfaces : []
