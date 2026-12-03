@@ -30,17 +30,23 @@ const USE = [
 ] as const
 
 // Cada linha responde "por que de dentro do SketchUp e não do navegador?".
-// Uma frase, um fato — nada aqui é promessa. As condições de verdade:
+// Uma frase, um fato — nada aqui é promessa. As condições de verdade
+// (plugin 2.0.0, Renderizar 3.0 como padrão e os clássicos a um clique):
 // - viewport/higiene: main.rb tira arestas sketchy, névoa, guias e seção.
-// - mapa de arestas: `want_edge`, captura dupla da MESMA câmera.
-// - sol: prompts.ts só injeta o bloco solar quando a iluminação é
-//   "Preservar Original" — daí o "ao usar a luz original", não "sempre".
+// - material: no 3.0 a vista é lida (superfícies com nome) e render3.rb
+//   manda a TEXTURA do material do modelo como amostra da superfície (até
+//   4), sem recorte. Só no 3.0 — daí o "No Renderizar 3.0".
+// - lente e altura do olho: modelFacts nos dois caminhos; o sol só com a
+//   luz Original (render3/prompt.ts) ou "Preservar Original" (prompts.ts),
+//   daí o "com a luz original", não "sempre".
+// - arquivo: no 3.0 trava os ajustes (motor, luz, luminárias, texto e
+//   amostras); nos clássicos, semente + presets. Os dois viajam no .skp.
 const FEATURES = [
   { title: 'A vista vira o render.', body: 'Captura direto do viewport. Arestas sketchy, névoa, guias e grade de seção ficam fora da imagem que a IA vê.' },
-  { title: 'Geometria como verdade.', body: 'Um mapa de arestas da mesma câmera acompanha a vista para orientar a geração com a geometria do modelo.' },
-  { title: 'Sol e lente reais.', body: 'Ao usar a luz original, data, hora, local e lente do modelo ajudam a orientar as sombras do render.' },
-  { title: 'O estilo fica no arquivo.', body: 'Trave o estilo de um render aprovado e ele viaja com o .skp. Quem abrir o arquivo herda a mesma paleta.' },
-  { title: 'Cenas em lote.', body: 'Selecione as cenas e gere o caderno inteiro com os mesmos presets e a mesma semente.' },
+  { title: 'O material vem do modelo.', body: 'No Renderizar 3.0, a textura que você aplicou no SketchUp vira a amostra da superfície. Nada para recortar.' },
+  { title: 'Sol e lente reais.', body: 'Lente e altura do olho do modelo entram na geração; com a luz original, data, hora e local orientam as sombras.' },
+  { title: 'Os ajustes ficam no arquivo.', body: 'Trave os ajustes de um render aprovado e eles viajam com o .skp. Quem abrir o arquivo herda os mesmos.' },
+  { title: 'Cenas em lote.', body: 'Selecione as cenas e gere o caderno inteiro com os mesmos ajustes, uma cena depois da outra.' },
   { title: 'Espelhos de verdade.', body: 'Marque a face do espelho e o reflexo real entra em toda captura, calculado para a câmera daquele momento.' },
 ] as const
 
