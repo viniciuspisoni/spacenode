@@ -152,13 +152,21 @@
   letter-spacing: -0.055em;
   text-shadow: 0 2px 60px rgba(0, 0, 0, 0.35);
 }
-.heroScroll {
-  margin: 40px 0 0;
-  font-size: 13px;
+/* Capa com uma ação: frase curta, a pílula branca e a letra miúda do teste. */
+.heroLead {
+  max-width: 34em;
+  margin: 32px 0 28px;
+  font-size: clamp(15px, 1.4vw, 18px);
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 24px rgba(0, 0, 0, 0.5);
+}
+.heroFine {
+  margin: 16px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.02em;
   color: rgba(255, 255, 255, 0.7);
 }
-.heroScroll span { display: inline-block; animation: nudge 1.8s ease-in-out infinite; }
-@keyframes nudge { 50% { transform: translateY(5px); } }
 
 .heroEnd {
   position: absolute;
@@ -389,6 +397,9 @@
 .cta:hover { transform: scale(1.04); }
 .cta:focus-visible, .navLinks a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 .close small { margin-top: 16px; font-size: 13px; color: var(--mute); }
+/* Convite depois dos comparadores. */
+.galleryCta { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: clamp(40px, 6vw, 64px); }
+.galleryCta small { font-size: 13px; color: var(--mute); }
 
 .footer {
   display: flex;
@@ -497,6 +508,7 @@
 }
 .planName span { display: block; margin-top: 6px; font-size: 14px; color: var(--mute); }
 .planNodes, .planPrice { font-size: clamp(20px, 2vw, 26px); font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.planNodes span { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--mute); }
 .planNodes small, .planPrice small { font-size: 13px; font-weight: 400; color: var(--mute); }
 .planPrice { white-space: nowrap; }
 .planPrice s { margin-right: 10px; font-size: 0.7em; color: var(--mute); text-decoration-thickness: 1px; }
@@ -562,7 +574,7 @@
 .marqueeTrack { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: marquee linear infinite; }
 .marqueeTrack li { flex: none; height: clamp(170px, 20vw, 300px); padding-right: 12px; }
 .marqueeReverse .marqueeTrack { animation-direction: reverse; }
-.marqueeRow:hover .marqueeTrack, .marqueeRow:focus-within .marqueeTrack { animation-play-state: paused; }
+.marqueeRow:hover .marqueeTrack, .marqueeRow:focus-within .marqueeTrack, .marqueeRow:active .marqueeTrack { animation-play-state: paused; }
 @keyframes marquee { to { transform: translateX(-50%); } }
 .showcaseItem {
   position: relative;
@@ -734,7 +746,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .step, .company, .fact { opacity: 1; transform: none; transition: none; }
-  .heroScroll span, .hero .heroImg, .marqueeTrack { animation: none; }
+  .hero .heroImg, .marqueeTrack { animation: none; }
   .stickyCta { transition: none; }
   .marqueeRow { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
 }
