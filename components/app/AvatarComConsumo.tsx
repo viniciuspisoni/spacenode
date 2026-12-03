@@ -19,7 +19,7 @@ interface Props {
   // saldo carregado do server pra primeira render (sem flicker)
   initialPlanBalance: number
   initialPlanTotal:   number
-  /** Nodes extras (avulsos, sem validade). */
+  /** Nodes extras (avulsos; 12 meses desde a regra de dezembro/2026). */
   initialExtraBalance: number
   initialPlanId:      PlanId
 }
@@ -37,7 +37,7 @@ export function AvatarComConsumo({
   const [extraBalance, setExtraBalance] = useState(initialExtraBalance)
   const [planId, setPlanId]             = useState<PlanId>(initialPlanId)
   // Preenchido só depois de um cancelamento: prazo em que o saldo acumulado
-  // ainda pode ser gasto (90 dias). Chega do /api/users/me/balance, não do
+  // ainda pode ser gasto (o fim, ou 90 dias para assinaturas antigas). Chega do /api/users/me/balance, não do
   // server render (o popover só abre depois do primeiro refresh).
   const [nodesExpireAt, setNodesExpireAt] = useState<string | null>(null)
   const [usageDays, setUsageDays]       = useState<{ day: string; nodes: number }[]>([])

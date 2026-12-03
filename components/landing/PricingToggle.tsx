@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { track } from '@/lib/analytics/client'
 import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, SELLABLE_PLANS, recommendPlan, type SellablePlanId, type PaidPlanId, type BillingCycle } from '@/lib/plans'
 import { EXTRA_NODE_PACKS } from '@/lib/extra-nodes'
-import { NODES_GRACE_DAYS, NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
+import { NODES_POLICY_COPY } from '@/lib/billing/nodes'
 import { SUPPORT_EMAIL, supportWhatsAppUrl } from '@/lib/support'
 import { formatBRL } from '@/lib/launch-offer'
 import { startLandingCheckout } from '@/lib/billing/landing-checkout'
@@ -396,15 +396,15 @@ export function PricingToggle() {
         <p className="spn-pricing-sub">
           Comece com 80 Nodes grátis, sem cartão. Quando precisar de mais imagens,
           escolha seu volume mensal. Nodes são os créditos de geração e{' '}
-          <b>podem acumular por até {NODES_GRACE_DAYS} dias</b> enquanto sua
-          assinatura estiver ativa. No plano mensal, você cancela quando quiser.
+          <b>acumulam, sem limite,</b> enquanto sua assinatura estiver ativa.
+          No plano mensal, você cancela quando quiser.
         </p>
         {/* A regra do acúmulo em destaque: é a objeção nº 1 de quem tem mês
-            fraco de projeto e some da assinatura pra não "perder" nodes.
-            Provisório (2026-09-18): a vitrine deixou de prometer o prazo
-            pós-cancelamento — ver NODES_ROLLOVER_COPY_LANDING. */}
+            fraco de projeto e some da assinatura pra não "perder" nodes. Vai
+            junto a contrapartida (o saldo expira no fim da assinatura) — regra
+            de dezembro/2026, ver lib/billing/nodes.ts. */}
         <p className="spn-pricing-rollover spn-glass">
-          {NODES_ROLLOVER_COPY_LANDING}
+          {NODES_POLICY_COPY}
         </p>
 
         {/* Billing toggle — some junto com a pausa do ciclo anual */}

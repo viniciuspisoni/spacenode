@@ -12,7 +12,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { recommendPlan, getPlanById, type PlanId } from '@/lib/plans'
-import { NODES_ROLLOVER_COPY } from '@/lib/billing/nodes'
+import { EXTRA_NODES_VALIDITY_MONTHS, NODES_ROLLOVER_COPY } from '@/lib/billing/nodes'
 
 interface Props {
   count:        number
@@ -145,7 +145,7 @@ export function InsufficientBalancePanel({ count, costPer, total, available, cur
               Nodes extras
             </div>
             <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', lineHeight: 1.55 }}>
-              500 nodes por R$ 89, sem validade. Sem mexer no seu plano.
+              500 nodes por R$ 89, válidos por {EXTRA_NODES_VALIDITY_MONTHS} meses. Sem mexer no seu plano.
             </div>
             <button
               onClick={handleAvulso}

@@ -13,7 +13,13 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getPlanById, isSellablePlanId } from '@/lib/plans'
-import { graceDeadline } from '@/lib/billing/nodes'
+import {
+  extraNodesExpiry,
+  graceDeadline,
+  isLegacyNodesRule,
+  packExpiryArgs,
+  referralNodesExpiry,
+} from '@/lib/billing/nodes'
 import type { AsaasInstallment, AsaasPayment } from './client'
 import {
   annualGrantPrefix,
@@ -154,12 +160,17 @@ async function handlePaid(deps: ProcessDeps, payment: AsaasPayment): Promise<Pro
       .is('asaas_customer_id', null)
   }
 
+  const now = (deps.now ?? (() => new Date()))()
+
   if (row.product_type === 'extra') {
     if (!row.pack_size) return ok('pack sem tamanho')
+    // A partir da vigência da regra de dezembro/2026 o pack vale 12 meses;
+    // antes, sem validade. Na reentrega a RPC devolve o pack que já existe.
     const { error: rpcErr } = await db.rpc('add_lumen_pack', {
       user_id_input:           row.user_id,
       pack_size_input:         row.pack_size,
       stripe_session_id_input: packKey(row.id),
+      ...packExpiryArgs(extraNodesExpiry(now)),
     })
     if (rpcErr) {
       console.error('[asaas webhook] add_lumen_pack falhou:', rpcErr)
@@ -203,6 +214,7 @@ async function handlePaid(deps: ProcessDeps, payment: AsaasPayment): Promise<Pro
     referred_user_id_input: row.user_id,
     invoice_id_input:       referralKey(row.id),
     plan_input:             plan.id,
+    ...packExpiryArgs(referralNodesExpiry(now)),
   })
   if (refErr) {
     console.error('[asaas webhook] grant_referral_nodes falhou:', refErr)
@@ -257,6 +269,20 @@ async function ensureContract(deps: ProcessDeps, row: CheckoutRow, payment: Asaa
     }
   }
 
+  // O prazo que o saldo tinha ANTES da compra (de um cancelamento anterior).
+  // O grant do anual logo abaixo o apaga; guardado no contrato, é a ele que um
+  // estorno devolve a pessoa (handleReversal). Sem prazo (assinante ativo do
+  // Stripe ou conta que nunca assinou), nada é gravado.
+  const { data: before, error: pErr } = await db.from('profiles')
+    .select('nodes_expire_at')
+    .eq('id', row.user_id)
+    .maybeSingle()
+  if (pErr) {
+    console.error('[asaas webhook] leitura do prazo do saldo falhou:', pErr)
+    return null
+  }
+  const priorDeadline = (before as { nodes_expire_at?: string | null } | null)?.nodes_expire_at ?? null
+
   const { startsAt, endsAt } = contractPeriod((deps.now ?? (() => new Date()))())
   const { error } = await db.from('asaas_contracts').upsert({
     user_id:           row.user_id,
@@ -267,6 +293,7 @@ async function ensureContract(deps: ProcessDeps, row: CheckoutRow, payment: Asaa
     value_cents:       row.value_cents,
     starts_at:         startsAt.toISOString(),
     ends_at:           endsAt.toISOString(),
+    ...(priorDeadline ? { reversal_nodes_expire_at: priorDeadline } : {}),
   }, { onConflict: 'checkout_id', ignoreDuplicates: true })
   if (error) {
     console.error('[asaas webhook] criação do contrato falhou:', error)
@@ -307,8 +334,9 @@ async function markPaid(deps: ProcessDeps, row: CheckoutRow, payment: AsaasPayme
 //       do cron), até o que houver de saldo. O que a pessoa tinha antes da
 //       compra fica: o assinante do mensal que passou para o anual e pediu o
 //       arrependimento não perde o que já tinha pago no Stripe;
-//    2. sem outra assinatura, o plano volta ao free e o que sobrou ganha os
-//       90 dias de sempre, como num cancelamento;
+//    2. sem outra assinatura, o plano volta ao free e o que sobrou volta ao
+//       prazo que tinha antes da compra (reversalNodesDeadline): o estorno
+//       desfaz a compra, então devolve a pessoa à situação de antes;
 //    3. só então o contrato é encerrado. Se 1 ou 2 falham, a reentrega do
 //       Asaas acha o contrato ainda ativo e refaz tudo; as duas RPCs são
 //       idempotentes (a chave da retirada e o LEAST do prazo).
@@ -317,6 +345,33 @@ async function markPaid(deps: ProcessDeps, row: CheckoutRow, payment: AsaasPayme
 //
 // Estorno parcial combinado com o cliente também encerra. Se a ideia era
 // manter algo, o ajuste é manual (grant_plan_nodes com kind 'adjustment').
+
+/**
+ * Prazo do saldo que sobra num estorno do anual sem outra assinatura ativa.
+ *
+ * O estorno desfaz a compra, então a pessoa volta ao prazo de antes dela,
+ * guardado em `reversal_nodes_expire_at`:
+ *  • gravado na criação do contrato, quando a pessoa vinha de um cancelamento
+ *    (o prazo que o grant do anual apagou);
+ *  • ou gravado pelo webhook do Stripe, quando o mensal acabou durante o
+ *    anual (o prazo que o fim do mensal teria dado, pela data de início dele).
+ * É o caso do assinante do mensal que desligou a renovação, comprou o anual e
+ * se arrependeu: se o mensal era de antes da vigência, ele recupera os 90 dias.
+ * Se o mensal ainda está ativo, nem chega aqui (hasOtherActiveBilling) — o fim
+ * dele, mais tarde, decide pela data de início dele.
+ *
+ * Sem nada guardado, a pessoa não tinha prazo correndo antes da compra (nunca
+ * assinou). Aí vale a data de início do próprio contrato: antes da vigência,
+ * os 90 dias de sempre; depois, o saldo do plano expira na hora.
+ */
+export function reversalNodesDeadline(
+  contract: { starts_at?: string | null; reversal_nodes_expire_at?: string | null },
+  now: Date,
+): Date {
+  const saved = contract.reversal_nodes_expire_at ? new Date(contract.reversal_nodes_expire_at) : null
+  if (saved && Number.isFinite(saved.getTime())) return saved
+  return isLegacyNodesRule(contract.starts_at) ? graceDeadline(now, now) : now
+}
 
 async function handleReversal(
   deps: ProcessDeps,
@@ -336,7 +391,7 @@ async function handleReversal(
 
   if (row.product_type === 'plan') {
     const { data: contract, error: cErr } = await db.from('asaas_contracts')
-      .select('id, status')
+      .select('id, status, starts_at, reversal_nodes_expire_at')
       .eq('checkout_id', row.id)
       .maybeSingle()
     if (cErr) {
@@ -357,10 +412,11 @@ async function handleReversal(
 
       const still = await hasOtherActiveBilling(db, row.user_id, row.id)
       if (still === null) return fail('db')
+      const deadline = reversalNodesDeadline(contract, now)
       if (!still) {
         const { error: graceErr } = await db.rpc('start_nodes_grace', {
           user_id_input: row.user_id,
-          grace_until:   graceDeadline(now).toISOString(),
+          grace_until:   deadline.toISOString(),
         })
         if (graceErr) {
           console.error('[asaas webhook] start_nodes_grace falhou:', graceErr)
@@ -380,7 +436,9 @@ async function handleReversal(
       console.warn(
         `[asaas webhook] ${kind === 'refund' ? 'ESTORNO' : 'CHARGEBACK'} do anual ` +
         `(checkout ${row.id}, user ${row.user_id}) — contrato encerrado, ${taken} nodes do contrato retirados` +
-        (still ? ', usuário segue com outra assinatura' : ', plano voltou ao free com 90 dias para o saldo restante')
+        (still
+          ? ', usuário segue com outra assinatura'
+          : `, plano voltou ao free e o saldo restante vale até ${deadline.toISOString()}`)
       )
     }
   } else {

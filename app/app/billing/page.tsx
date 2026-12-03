@@ -142,11 +142,11 @@ async function readAsaasNotice(
 async function readAsaasContract(admin: SupabaseClient, userId: string): Promise<CurrentContract | null> {
   // Como o contrato do Stripe: enfeite da tela. Erro (ou a tabela ainda não
   // existir, antes da migration) não pode derrubar a página de cobrança.
-  let data: { value_cents: number; ends_at: string; installment_count: number } | null = null
+  let data: { value_cents: number; starts_at: string; ends_at: string; installment_count: number } | null = null
   try {
     const res = await admin
       .from('asaas_contracts')
-      .select('value_cents, ends_at, installment_count')
+      .select('value_cents, starts_at, ends_at, installment_count')
       .eq('user_id', userId)
       .eq('status', 'active')
       .order('ends_at', { ascending: false })
@@ -166,6 +166,7 @@ async function readAsaasContract(admin: SupabaseClient, userId: string): Promise
     provider:      'asaas',
     endsAt:        data.ends_at,
     installments:  data.installment_count,
+    startedAt:     data.starts_at,
   }
 }
 
@@ -184,6 +185,8 @@ async function readCurrentContract(subscriptionId: string | null | undefined): P
       billing: match.billing,
       grandfathered: item.price.id !== getStripePriceId(match.plan.id, match.billing),
       provider: 'stripe',
+      // Decide a regra de nodes no fim desta assinatura (lib/billing/nodes.ts).
+      startedAt: sub.start_date ? new Date(sub.start_date * 1000).toISOString() : undefined,
     }
   } catch (error) {
     console.warn('[billing] falha ao consultar o contrato atual:', error)
@@ -202,13 +205,15 @@ export default async function BillingPage({ searchParams }: Props) {
   const balance = await getPayerBalance(admin, user.id)
 
   // Packs de Nodes extras (tabela mantém o nome interno legado lumen_packs).
-  // Ordenado por purchased_at — é a ordem em que o consumo os debita.
+  // Na ordem em que o consumo os debita (consume_nodes_v2): o que vence antes
+  // primeiro, os sem validade ('infinity') por último; empate pela compra.
   const { data: extraRows } = await admin
     .from('lumen_packs')
     .select('id, pack_size, nodes_initial, nodes_remaining, purchased_at, expires_at, status, source_type')
     .eq('user_id', balance.payerId)
     .eq('status', 'active')
     .gt('expires_at', new Date().toISOString())
+    .order('expires_at', { ascending: true })
     .order('purchased_at', { ascending: true })
 
   // Elegibilidade à oferta de lançamento (só para anunciar — quem decide de

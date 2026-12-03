@@ -16,6 +16,7 @@ import {
 import { ENGINES } from '@/lib/engines'
 import { SELLABLE_PLANS } from '@/lib/plans'
 import { EXTRA_NODE_PACKS } from '@/lib/extra-nodes'
+import { EXTRA_NODES_VALIDITY_MONTHS } from '@/lib/billing/nodes'
 
 describe('normalizeText', () => {
   it('remove acento, caixa e pontuação', () => {
@@ -102,8 +103,11 @@ describe('conteúdo dinâmico (fonte de verdade)', () => {
     for (const pack of EXTRA_NODE_PACKS) {
       expect(text).toContain(String(pack.price))
     }
-    // sem validade — a base não pode voltar a prometer expiração
-    expect(text).toContain('sem validade')
+    // regra de dezembro/2026: 12 meses para os novos, sem validade para os
+    // comprados antes — a base fala os dois, e nunca "não expiram nunca"
+    expect(text).toContain(`valem ${EXTRA_NODES_VALIDITY_MONTHS} meses`)
+    expect(text).toContain('seguem sem validade')
+    expect(text).not.toMatch(/não expiram/)
     // pergunta com o nome antigo continua achando a entrada nova
     expect(matchKb('o que são lumens?', null)[0]?.entry.id).toBe('nodes-extras')
   })

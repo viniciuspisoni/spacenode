@@ -115,7 +115,7 @@ interface SidebarProps {
   userAvatar: string | null
   planBalance: number
   planTotal: number
-  /** Nodes extras (avulsos, sem validade). */
+  /** Nodes extras (avulsos; 12 meses desde a regra de dezembro/2026). */
   extraBalance: number
   planId: PlanId
 }
