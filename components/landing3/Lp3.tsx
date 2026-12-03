@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import ForceDarkScope from '@/lib/theme/ForceDarkScope'
 import { Logo } from '@/components/brand'
 import { BeforeAfter } from '@/components/landing/BeforeAfter'
@@ -8,6 +8,7 @@ import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SEL
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
 import styles from './Lp3.module.css'
+import { clamp, useInView, useScrollProgress } from './hooks'
 import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, shotSrcSet, type Office, type Shot } from './galeria'
 
 const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
@@ -70,53 +71,6 @@ const STEPS = [
 const PAIR_SHOTS = PAIRS.map(key => SHOTS.find(s => s.key === key)).filter((s): s is Shot => !!s)
 
 const MANIFESTO = 'Antes de desenhar, a SpaceNode 3.0 entende o que você projetou. Cada parede, cada material, cada fonte de luz. Depois disso, o render é só consequência.'
-
-/** Progresso 0→1 de um bloco alto enquanto ele atravessa a viewport. */
-function useScrollProgress(ref: RefObject<HTMLElement | null>, mode: 'sticky' | 'pass' = 'sticky') {
-  const [progress, setProgress] = useState(0)
-  useEffect(() => {
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const el = ref.current
-      if (!el) return
-      const rect = el.getBoundingClientRect()
-      const vh = window.innerHeight
-      const p = mode === 'sticky'
-        ? -rect.top / Math.max(1, rect.height - vh)
-        : (vh * 0.85 - rect.top) / Math.max(1, rect.height + vh * 0.2)
-      setProgress(Math.min(1, Math.max(0, p)))
-    }
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update) }
-    update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-      if (frame) cancelAnimationFrame(frame)
-    }
-  }, [ref, mode])
-  return progress
-}
-
-/** Revela uma vez ao entrar na tela. */
-function useInView<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [seen, setSeen] = useState(false)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setSeen(true); io.disconnect() }
-    }, { threshold: 0.2 })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
-  return [ref, seen] as const
-}
-
-const clamp = (v: number) => Math.min(1, Math.max(0, v))
 
 // A imagem inicial da página, escolhida pelo dono em 01/12/2026: render da
 // ENNE Arquitetura e Interiores (Natália Maggi). O print que a gerou aparece

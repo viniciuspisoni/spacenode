@@ -73,7 +73,7 @@ export default function RootLayout({
             escuras entram na exceção: a landing, as LPs de campanha e todo
             o namespace /sketchup (a página do plugin, a de conexão e a de
             pareamento — o painel dentro do SketchUp é escuro, e a página
-            que o vende usa os mesmos tokens de vidro).
+            que o vende é preta, na identidade da LP do 3.0).
 
             Mesma ideia pra --glass-intensity: sem isto, quem salvou um
             valor longe do meio veria o vidro "saltar" da receita padrão
