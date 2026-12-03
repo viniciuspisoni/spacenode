@@ -173,7 +173,7 @@ export async function POST(req: Request) {
 
     // ── Normalizador (camada invisível; custo/latência separados) ───────────
     // No dry_run o LLM é pulado (fallback determinístico): dry-run = custo ZERO
-    // absoluto, incluindo as frações de centavo do gemini-2.5-flash.
+    // absoluto, incluindo as frações de centavo do modelo de texto.
     const normalized = await normalizeInstruction({
       instructionPt: instruction,
       intent,

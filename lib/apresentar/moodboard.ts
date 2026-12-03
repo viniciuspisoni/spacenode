@@ -2,7 +2,7 @@
 //
 // Analisa uma imagem de referência (opcional) + presets do usuário e devolve
 // um MoodboardResult estruturado (paleta de cores, materiais sugeridos,
-// conceito editorial e tags). Usa Gemini direto (gemini-2.5-flash) — visão
+// conceito editorial e tags). Usa Gemini direto (GEMINI_MODEL) — visão
 // quando há imagem de referência, texto puro quando não há. Migrado do gateway
 // FAL any-llm (claude-3.5-sonnet morto lá com 400). Ver lib/gemini.ts.
 //

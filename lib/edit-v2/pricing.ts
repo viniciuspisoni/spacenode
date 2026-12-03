@@ -51,8 +51,9 @@ export const MODEL_COST_USD: Record<EditModelIdV2, Record<ResolvedResolution, nu
   'gemini-3-pro-image': { '1K': 0.134, '2K': 0.134, '4K': 0.24 },
 }
 
-/** Camadas invisíveis (gemini-2.5-flash) — medidas separadamente por pedido do
- *  fundador; estes são tetos estimados p/ telemetria até termos médias reais. */
+/** Camadas invisíveis (GEMINI_MODEL; estimadas no 2.5 Flash, e o 3.8 custa ~2,5×
+ *  por token de entrada) — medidas separadamente por pedido do fundador; estes
+ *  são tetos estimados p/ telemetria até termos médias reais. */
 export const NORMALIZER_COST_USD = 0.0005
 export const SEMANTIC_GATE_COST_USD = 0.0015
 

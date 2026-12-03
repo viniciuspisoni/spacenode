@@ -32,15 +32,14 @@ const TIMEOUT_MS: Record<GeminiImageModel, number> = {
   'gemini-3-pro-image': 150_000,
 }
 
-/** ID canônico (telemetria/pricing) → ID exposto na API hoje. A validação de
- *  ambiente (2026-06-12, listagem oficial de modelos da chave do projeto)
- *  mostrou apenas as variantes -preview; o alias sem sufixo pode não resolver.
- *  Override por env quando o GA chegar — sem deploy de código. */
+/** ID canônico (telemetria/pricing) → ID na API. Os -preview foram desligados
+ *  pelo Google em 25/06/2026; desde 03/12/2026 o padrão é o ID GA (countTokens
+ *  200 na chave do projeto). As envs continuam valendo como override. */
 const API_MODEL_NAME: Record<GeminiImageModel, string> = {
   'gemini-3.1-flash-image':
-    process.env.GEMINI_FLASH_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-image-preview',
+    process.env.GEMINI_FLASH_IMAGE_MODEL?.trim() || 'gemini-3.1-flash-image',
   'gemini-3-pro-image':
-    process.env.GEMINI_PRO_IMAGE_MODEL?.trim() || 'gemini-3-pro-image-preview',
+    process.env.GEMINI_PRO_IMAGE_MODEL?.trim() || 'gemini-3-pro-image',
 }
 
 let _client: GoogleGenAI | null = null

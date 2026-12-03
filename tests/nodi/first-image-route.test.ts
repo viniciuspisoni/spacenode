@@ -53,9 +53,9 @@ describe('authenticated first-image API', () => {
     mock.internalTools = false
     const response = await POST(request({ ...input(), variant: undefined }))
     expect(response.status).toBe(200)
-    expect((await response.json()).answer).toMatchObject({ variant: 'control', modelLabel: 'Gemini 2.5 Flash' })
+    expect((await response.json()).answer).toMatchObject({ variant: 'control', modelLabel: 'Gemini 3.8 Flash' })
     expect(mock.agent.mock.calls[0][0]).toMatchObject({ variant: 'control', context: { qa: false } })
-    expect(mock.log.mock.calls[0][1].meta).toMatchObject({ model: 'google/gemini-2.5-flash', provider: 'control', qa: false })
+    expect(mock.log.mock.calls[0][1].meta).toMatchObject({ model: 'google/gemini-3.8-flash', provider: 'control', qa: false })
   })
   it('routes finished renders away from AI before upload lookup or quota reservation', async () => {
     const response = await POST(request({ ...input(), context: { ...context, referenceKind: 'render' } }))
