@@ -23,6 +23,7 @@ export function BeforeAfter({
   priority = false,
   sizes,
   caption,
+  start = 50,
 }: {
   base: Src
   render: Src
@@ -32,8 +33,10 @@ export function BeforeAfter({
   priority?: boolean
   sizes: string
   caption?: string
+  /** Posição inicial da divisória, em % da largura (o render aparece à direita dela). */
+  start?: number
 }) {
-  const [pos, setPos] = useState(50)
+  const [pos, setPos] = useState(start)
   const frameRef = useRef<HTMLDivElement>(null)
   const lg = size === 'lg'
 

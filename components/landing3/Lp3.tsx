@@ -410,6 +410,8 @@ function Gallery() {
               render={shotSrc(item.key)}
               caption={item.scene}
               aspect={i === 0 ? '21 / 9' : '16 / 9'}
+              // Abre mostrando quase todo o render; o print fica numa faixa à esquerda.
+              start={16}
               sizes={i === 0 ? '100vw' : '(max-width: 800px) 100vw, 50vw'}
             />
             <figcaption>
