@@ -6,7 +6,7 @@
 //   • Rigel 3.0   = MAI-Image-2.7 Flash, 2 opções por clique (base + v2).
 //                   Com as duas juntas todo print teve ao menos 1 render bom.
 //   • Antares 3.0 = Seedream 5.5, 1 opção (base). 9/10.
-//   • Altair 3.0  = Nano Banana 2.1, 1 opção (base). Bench: base 8/10, v2 9/10,
+//   • Quasar 3.0  = Nano Banana 2.1, 1 opção (base). Bench: base 8/10, v2 9/10,
 //                   mas o dono preferiu a base 7×3; no 1º teste logado (03/12)
 //                   a v2 mudou enquadramento e objeto → base desde 03/12.
 //   • Sirius 3.0  = MAI-Image-2.7, 1 opção. Líder do bench (9/10).
@@ -89,9 +89,11 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     estUsdPerOption: 0.0525,
     params: { image_size: 'auto_2K', output_format: 'png', num_images: 1 },
   },
+  // Chamado de Altair 3.0 até 03/12, quando o dono trocou para Quasar 3.0.
+  // O id interno segue 'altair': está gravado em renders.config_snapshot.engine3.
   altair: {
     id: 'altair',
-    name: 'Altair 3.0',
+    name: 'Quasar 3.0',
     falEndpoint: 'google/nano-banana-2.1/edit',
     dbEngine: 'nb21',
     promptProfile: 'pulsar',

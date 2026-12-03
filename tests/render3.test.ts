@@ -33,7 +33,7 @@ describe('preço', () => {
   })
 
   it('os quatro motores 3.0: nome de estrela, variantes do bench, nome no Histórico', () => {
-    expect(RENDER3_ENGINE_ORDER.map(e => RENDER3_ENGINES[e].name)).toEqual(['Rigel 3.0', 'Antares 3.0', 'Altair 3.0', 'Sirius 3.0'])
+    expect(RENDER3_ENGINE_ORDER.map(e => RENDER3_ENGINES[e].name)).toEqual(['Rigel 3.0', 'Antares 3.0', 'Quasar 3.0', 'Sirius 3.0'])
     expect(RENDER3_ENGINES.rigel.variants).toEqual(['base', 'v2'])
     expect(RENDER3_ENGINES.antares.variants).toEqual(['base'])
     expect(RENDER3_ENGINES.altair.variants).toEqual(['base'])

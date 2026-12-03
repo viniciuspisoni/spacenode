@@ -4,7 +4,7 @@
 //   • sem Interior/Exterior e sem Cena: a leitura do print decide
 //   • Luz: Original / Dia / Entardecer / Noite + luminárias
 //   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
-//   • Motor: Rigel, Antares, Altair ou Sirius 3.0 (lib/render3/config)
+//   • Motor: Rigel, Antares, Quasar 3.0 ou Sirius 3.0 (lib/render3/config)
 //   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
 //   • "Acrescentar à cena": texto opcional
 
