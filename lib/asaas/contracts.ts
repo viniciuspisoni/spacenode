@@ -70,7 +70,18 @@ export function contractPeriod(start: Date): { startsAt: Date; endsAt: Date } {
 
 /** Mês 0 (ativação) e meses 1 a 11 (cron) do contrato anual. */
 export function annualMonthKey(checkoutId: string, month: number): string {
-  return `asaas:annual:${checkoutId}:${month}`
+  return `${annualGrantPrefix(checkoutId)}${month}`
+}
+
+/** Começo comum das chaves de todos os meses de um contrato: é por ele que o
+ *  estorno acha o que o contrato creditou. */
+export function annualGrantPrefix(checkoutId: string): string {
+  return `asaas:annual:${checkoutId}:`
+}
+
+/** Estorno ou chargeback do anual: a retirada dos nodes do contrato. */
+export function annualRevokeKey(checkoutId: string): string {
+  return `asaas:revoke:${checkoutId}`
 }
 
 /** Pack de nodes extras: um checkout, um pack. */

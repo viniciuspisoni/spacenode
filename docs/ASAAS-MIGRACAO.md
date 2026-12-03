@@ -262,28 +262,35 @@ Packs de nodes e plano anual pelo checkout hospedado do Asaas. Uma página só, 
   - pack: `add_lumen_pack` com a chave `asaas:<checkout>`;
   - anual: cria o contrato (`asaas_contracts`) e credita o 1º mês pelo `grant_plan_nodes` com a chave `asaas:annual:<checkout>:0`. As 12 parcelas do 12x caem na mesma chave e creditam uma vez só.
 - **Cron** `annual-nodes`, de hora em hora: credita os meses 1 a 11 no aniversário. No fim do contrato, encerra e abre a janela de 90 dias do saldo.
-- **Estorno ou chargeback:**
-  - do anual: encerra o contrato e volta o plano ao free na hora, com os nodes do plano expirando já;
-  - de pack: zera o que sobrou do pack.
-  - Acordo com o cliente que mantenha alguma coisa: ajuste à mão.
+- **Estorno ou chargeback do anual**, nesta ordem:
+  1. saem do saldo só os nodes que o contrato creditou (a soma das chaves `asaas:annual:<checkout>:*`), até o que houver de saldo. A RPC é `revoke_granted_plan_nodes`, idempotente pela chave `asaas:revoke:<checkout>`. O que a pessoa tinha antes fica: o assinante do mensal que passou para o anual e pediu o arrependimento não perde o que pagou no Stripe;
+  2. sem outra assinatura, o plano volta ao free e o saldo restante ganha os 90 dias de sempre;
+  3. o contrato é encerrado por último, para a reentrega do Asaas refazer os passos 1 e 2 se um deles falhar.
+- **Estorno ou chargeback de pack:** zera o que sobrou do pack.
+- **Acordo com o cliente que mantenha alguma coisa:** ajuste à mão.
 
 **Verificado:**
-- 20 testes (`tests/asaas.test.ts` e `tests/asaas-billing-ui.test.ts`);
+- 18 testes em `tests/asaas.test.ts` e 3 em `tests/asaas-billing-ui.test.ts`;
 - typecheck;
 - o sandbox aceitou o corpo exato que a rota monta, para o anual e para o pack;
-- o sandbox recusa callback em `localhost`. Em dev, a volta cai em `https://spacenode.app`.
+- o sandbox recusa callback em `localhost`. Em dev, a volta cai em `https://spacenode.app`;
+- **compras reais no sandbox pelo preview, em 03/12/2026.** Os avisos foram reentregues à mão na rota real, porque o preview fica atrás do login da Vercel e o Asaas não chega nele:
+  - **pack de 500 no cartão, R$89:** a taxa foi de R$2,26, que é 1,99% + R$0,49 da promoção à vista. O pack entrou, a reentrega e o `PAYMENT_RECEIVED` não somaram, e o estorno zerou o pack;
+  - **Essence anual em 12x:** as 12 parcelas chegam `CONFIRMED` na hora, todas com o `checkoutSession`. A 1ª abriu o contrato e deu +800 nodes, e a 2ª não somou. O cron com a data adiantada creditou o mês 1 uma vez. O estorno de `/installments/{id}/refund` pôs as 12 parcelas em `REFUNDED`;
+  - **a regra nova do estorno**, rodada no banco com os dados dessa compra: tirou os 1.600 nodes do contrato, deixou os 62 de antes com 90 dias, e a segunda chamada não fez nada;
+- **detalhe da API:** o `externalReference` do checkout não passa para a cobrança. Só o `checkoutSession` liga a cobrança ao usuário.
 
-**Ainda não verificado:** o pagamento de ponta a ponta. A página do Asaas tem reCAPTCHA, então uma pessoa precisa pagar. Também precisa da migration aplicada e do webhook apontando para um endereço público.
+**Ainda não verificado:** o Asaas entregando o webhook direto no nosso endereço. Isso se confere na primeira venda em produção.
 
 **Para ligar:**
 1. Itens da Fase 0: conta de produção aprovada e chave Pix do CNPJ.
-2. Aplicar a migration `20261203120000_asaas_checkout.sql`. Ela só cria tabelas e uma coluna nula, e nada no código quebra sem ela.
+2. As migrations `20261203120000_asaas_checkout.sql` e `20261203150000_asaas_revoke_contract_nodes.sql` já estão aplicadas em produção (03/12/2026).
 3. Na Vercel:
    - `ASAAS_ENV=production`;
    - `ASAAS_API_KEY` (a chave `$aact_prod_…`; o código recusa chave e ambiente trocados);
    - `ASAAS_WEBHOOK_TOKEN`;
    - `NEXT_PUBLIC_ASAAS_CHECKOUT_ENABLED=1`;
-   - depois, redeploy.
+   - depois, um deploy com build novo, porque a flag `NEXT_PUBLIC` entra no build.
 4. No painel do Asaas, cadastrar o webhook:
    - URL `https://spacenode.app/api/asaas/webhook`;
    - o mesmo token;

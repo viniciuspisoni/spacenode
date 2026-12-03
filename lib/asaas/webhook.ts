@@ -13,9 +13,12 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getPlanById, isSellablePlanId } from '@/lib/plans'
+import { graceDeadline } from '@/lib/billing/nodes'
 import type { AsaasInstallment, AsaasPayment } from './client'
 import {
+  annualGrantPrefix,
   annualMonthKey,
+  annualRevokeKey,
   checkoutStatusFor,
   classifyAsaasEvent,
   contractPeriod,
@@ -299,9 +302,17 @@ async function markPaid(deps: ProcessDeps, row: CheckoutRow, payment: AsaasPayme
 // No 12x chegam 12 eventos (um por parcela): o primeiro age, os outros
 // encontram o contrato já encerrado e saem sem fazer nada.
 //
-//  • Anual: contrato encerrado e plano volta ao free na hora; os nodes do
-//    plano expiram já (sem os 90 dias da cortesia, que é para quem pagou e
-//    cancelou). Os packs avulsos não são tocados.
+//  • Anual, nesta ordem:
+//    1. saem do saldo os nodes que ESTE contrato creditou (mês 0 e os meses
+//       do cron), até o que houver de saldo. O que a pessoa tinha antes da
+//       compra fica: o assinante do mensal que passou para o anual e pediu o
+//       arrependimento não perde o que já tinha pago no Stripe;
+//    2. sem outra assinatura, o plano volta ao free e o que sobrou ganha os
+//       90 dias de sempre, como num cancelamento;
+//    3. só então o contrato é encerrado. Se 1 ou 2 falham, a reentrega do
+//       Asaas acha o contrato ainda ativo e refaz tudo; as duas RPCs são
+//       idempotentes (a chave da retirada e o LEAST do prazo).
+//    Os packs avulsos não são tocados.
 //  • Pack: o saldo restante do pack é zerado.
 //
 // Estorno parcial combinado com o cliente também encerra. Se a ideia era
@@ -324,32 +335,52 @@ async function handleReversal(
   const now = (deps.now ?? (() => new Date()))()
 
   if (row.product_type === 'plan') {
-    const { data: ended, error: endErr } = await db.from('asaas_contracts')
-      .update({ status, ended_at: now.toISOString() })
+    const { data: contract, error: cErr } = await db.from('asaas_contracts')
+      .select('id, status')
       .eq('checkout_id', row.id)
-      .eq('status', 'active')
-      .select('id')
-    if (endErr) {
-      console.error('[asaas webhook] encerrar contrato falhou:', endErr)
+      .maybeSingle()
+    if (cErr) {
+      console.error('[asaas webhook] leitura do contrato falhou:', cErr)
       return fail('db')
     }
-    if (ended && ended.length > 0) {
+    if (contract?.status === 'active') {
+      const { data: revoked, error: revErr } = await db.rpc('revoke_granted_plan_nodes', {
+        user_id_input:    row.user_id,
+        grant_key_prefix: annualGrantPrefix(row.id),
+        revoke_key:       annualRevokeKey(row.id),
+        source_input:     'asaas',
+      })
+      if (revErr) {
+        console.error('[asaas webhook] revoke_granted_plan_nodes falhou:', revErr)
+        return fail('db')
+      }
+
       const still = await hasOtherActiveBilling(db, row.user_id, row.id)
       if (still === null) return fail('db')
       if (!still) {
         const { error: graceErr } = await db.rpc('start_nodes_grace', {
           user_id_input: row.user_id,
-          grace_until:   now.toISOString(),
+          grace_until:   graceDeadline(now).toISOString(),
         })
         if (graceErr) {
           console.error('[asaas webhook] start_nodes_grace falhou:', graceErr)
           return fail('db')
         }
       }
+
+      const { error: endErr } = await db.from('asaas_contracts')
+        .update({ status, ended_at: now.toISOString() })
+        .eq('id', contract.id)
+        .eq('status', 'active')
+      if (endErr) {
+        console.error('[asaas webhook] encerrar contrato falhou:', endErr)
+        return fail('db')
+      }
+      const taken = (revoked as { revoked?: number } | null)?.revoked ?? 0
       console.warn(
         `[asaas webhook] ${kind === 'refund' ? 'ESTORNO' : 'CHARGEBACK'} do anual ` +
-        `(checkout ${row.id}, user ${row.user_id}) — contrato encerrado` +
-        (still ? ', usuário segue com outra assinatura' : ', plano voltou ao free')
+        `(checkout ${row.id}, user ${row.user_id}) — contrato encerrado, ${taken} nodes do contrato retirados` +
+        (still ? ', usuário segue com outra assinatura' : ', plano voltou ao free com 90 dias para o saldo restante')
       )
     }
   } else {
