@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import ForceDarkScope from '@/lib/theme/ForceDarkScope'
 import { Logo } from '@/components/brand'
 import { BeforeAfter } from '@/components/landing/BeforeAfter'
