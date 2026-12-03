@@ -165,6 +165,7 @@ void Controller::Handle (const std::string& type, const Json& payload)
 			catalog_ = Json ();
 			lastBalance_ = Json ();
 			lastResult_ = Json ();
+			prepared_ = PreparedSource ();
 			cv_.notify_all ();
 		}
 		api_.Disconnect ();
@@ -202,6 +203,7 @@ void Controller::Handle (const std::string& type, const Json& payload)
 			was = generating_;
 			++generateEpoch_;
 			generating_ = false;
+			cv_.notify_all ();   // wakes a lost-connection wait (SleepGenerate)
 		}
 		if (was) {
 			Json j = Json::MakeObject ();
@@ -211,6 +213,8 @@ void Controller::Handle (const std::string& type, const Json& payload)
 			st.Set ("stage", "cancelled");
 			Emit ("status", std::move (st));
 		}
+	} else if (type == "chooseOption") {
+		ChooseOption (static_cast<int> (payload["index"].AsNumber (-1)));
 	} else if (type == "save") {
 		Spawn ([this] { SaveResult (); });
 	} else if (type == "reveal") {
@@ -376,17 +380,43 @@ void Controller::LoadSessionAndCatalog ()
 	Emit ("catalog", std::move (c));
 }
 
-// ── Generate ─────────────────────────────────────────────────────────────────
+// ── Generate (Renderizar 3.0) ────────────────────────────────────────────────
 
-static double BalanceTotal (const Json& balance)
+namespace {
+
+constexpr long long kPreparedTtlSeconds = 45 * 60;
+
+double BalanceTotal (const Json& balance)
 {
 	if (balance.IsNumber ()) return balance.AsNumber ();
 	return balance["totalBalance"].AsNumber (balance["total_balance"].AsNumber (-1));
 }
 
+// FNV-1a 64: tells "same captured bytes" apart, nothing cryptographic.
+std::string Digest (const std::string& bytes)
+{
+	unsigned long long h = 1469598103934665603ULL;
+	for (unsigned char c : bytes) { h ^= c; h *= 1099511628211ULL; }
+	static const char* hex = "0123456789abcdef";
+	std::string out (16, '0');
+	for (int i = 15; i >= 0; --i) { out[static_cast<std::size_t> (i)] = hex[h & 15]; h >>= 4; }
+	return out + "-" + std::to_string (bytes.size ());
+}
+
+void SetStage (Json& j, const char* stage) { j.Set ("stage", stage); }
+
+} // namespace
+
+bool Controller::SleepGenerate (int milliseconds, unsigned epoch)
+{
+	std::unique_lock<std::mutex> lock (mutex_);
+	cv_.wait_for (lock, std::chrono::milliseconds (milliseconds), [&] { return closed_ || generateEpoch_ != epoch; });
+	return !closed_ && generateEpoch_ == epoch;
+}
+
 void Controller::StartGenerate (const Json& payload)
 {
-	const GenerateOptions options = GenerateOptions::FromJson (payload);
+	const Render3Options options = Render3Options::FromJson (payload);
 	Json catalog;
 	Json balance;
 	bool busy = false;
@@ -399,8 +429,9 @@ void Controller::StartGenerate (const Json& payload)
 	if (busy) { EmitError ("generate", "busy", "A generation is already running."); return; }
 	if (!api_.HasCredentials ()) { EmitError ("generate", "not_connected", "Connect your SpaceNode account first."); return; }
 	if (!catalog.IsObject ()) { EmitError ("generate", "catalog_missing", "The catalog has not loaded yet."); return; }
+	if (!HasRender3 (catalog)) { EmitError ("generate", "render3_unavailable", "Render 3.0 is not available on this account yet."); return; }
 	{
-		const OptionsCheck check = ValidateOptions (catalog, options);
+		const OptionsCheck check = ValidateRender3 (catalog, options);
 		if (!check.ok) {
 			Json j = Json::MakeObject ();
 			j.Set ("scope", "generate");
@@ -412,7 +443,7 @@ void Controller::StartGenerate (const Json& payload)
 		}
 	}
 	{
-		const int cost = CostNodes (catalog, options.engine, options.resolution);
+		const int cost = Render3Cost (catalog, options.engine);
 		const double have = BalanceTotal (balance);
 		if (cost > 0 && have >= 0 && have < cost) {
 			Json j = Json::MakeObject ();
@@ -444,7 +475,7 @@ void Controller::StartGenerate (const Json& payload)
 		b.Set ("busy", true);
 		Emit ("busy", std::move (b));
 		Json st = Json::MakeObject ();
-		st.Set ("stage", "capture");
+		SetStage (st, "capture");
 		Emit ("status", std::move (st));
 	}
 
@@ -469,10 +500,10 @@ void Controller::StartGenerate (const Json& payload)
 		Emit ("capture", std::move (c));
 	}
 	CapturedView view = cap.view;
-	Spawn ([this, epoch, options, view] { RunGenerate (epoch, options, view); });
+	Spawn ([this, epoch, options, view, catalog] { RunGenerate (epoch, options, view, catalog); });
 }
 
-void Controller::RunGenerate (unsigned epoch, GenerateOptions options, CapturedView view)
+void Controller::RunGenerate (unsigned epoch, Render3Options options, CapturedView view, Json catalog)
 {
 	const auto stale = [&] {
 		std::lock_guard<std::mutex> lock (mutex_);
@@ -489,8 +520,16 @@ void Controller::RunGenerate (unsigned epoch, GenerateOptions options, CapturedV
 	};
 	const auto stage = [&] (const char* name) {
 		Json st = Json::MakeObject ();
-		st.Set ("stage", name);
+		SetStage (st, name);
 		Emit ("status", std::move (st));
+	};
+	// 404 from /api/render3* = the account lost access to the 3.0 (canUseRender3).
+	const auto emitRender3Error = [&] (const ApiResult& r) {
+		if (r.code == "not_found") {
+			EmitError ("generate", "render3_unavailable", "Render 3.0 is not available on this account.");
+			return;
+		}
+		EmitErrorFrom ("generate", r);
 	};
 
 	std::string bytes;
@@ -505,82 +544,140 @@ void Controller::RunGenerate (unsigned epoch, GenerateOptions options, CapturedV
 		return;
 	}
 
-	// 1) signed upload (nothing is charged up to here)
-	stage ("upload");
-	std::string key, uploadUrl;
-	ApiResult r = api_.SignUpload ("render-source", view.mime, static_cast<long long> (bytes.size ()), key, uploadUrl);
-	if (stale ()) return;
-	if (!r.ok) { EmitErrorFrom ("generate", r); finish (); return; }
-	r = api_.PutBytes (uploadUrl, view.mime, bytes);
-	bytes.clear ();
-	bytes.shrink_to_fit ();
-	if (stale ()) return;
-	if (!r.ok) {
-		EmitError ("generate", r.Network () ? "network" : "server", "The image upload failed. Nothing was charged.");
-		finish ();
-		return;
-	}
-
-	// 2) generate (this is where Nodes are charged)
-	stage ("generate");
-	const long long startedAt = s_.shell->NowEpoch ();
-	std::string previousId;
+	// 1) the print: reuse the one prepared for these exact bytes, or upload + read
+	//    (nothing is charged up to here).
+	const std::string digest = Digest (bytes);
+	std::string account;
+	Render3Reading reading;
+	bool reused = false;
 	{
 		std::lock_guard<std::mutex> lock (mutex_);
-		previousId = previousRenderId_;
+		account = s_.config.baseUrl + "|" + email_;
+		const long long now = s_.shell->NowEpoch ();
+		if (prepared_.reading.ok && prepared_.digest == digest && prepared_.account == account && now - prepared_.at <= kPreparedTtlSeconds) {
+			reading = prepared_.reading;
+			reused = true;
+		}
 	}
-	const Json body = BuildGeneratePayload (options, key, view.facts, api_.Config ().clientVersion);
-	r = api_.Generate (body);
+	if (!reused) {
+		stage ("upload");
+		std::string key, uploadUrl;
+		ApiResult r = api_.SignUpload ("render-source", view.mime, static_cast<long long> (bytes.size ()), key, uploadUrl);
+		if (stale ()) return;
+		if (!r.ok) { EmitErrorFrom ("generate", r); finish (); return; }
+		r = api_.PutBytes (uploadUrl, view.mime, bytes);
+		if (stale ()) return;
+		if (!r.ok) {
+			EmitError ("generate", r.Network () ? "network" : "server", "The image upload failed. Nothing was charged.");
+			finish ();
+			return;
+		}
+		stage ("read");
+		r = api_.Render3Read (key);
+		if (stale ()) return;
+		if (!r.ok) { emitRender3Error (r); finish (); return; }
+		reading = ParseRender3Read (r.data);
+		if (!reading.ok) {
+			EmitError ("generate", "read_failed", "Could not prepare the view. Nothing was charged.");
+			finish ();
+			return;
+		}
+		std::lock_guard<std::mutex> lock (mutex_);
+		prepared_.digest = digest;
+		prepared_.account = account;
+		prepared_.at = s_.shell->NowEpoch ();
+		prepared_.reading = reading;
+	}
+	bytes.clear ();
+	bytes.shrink_to_fit ();
+	{
+		Json rd = Json::MakeObject ();
+		rd.Set ("projectType", reading.projectType);
+		rd.Set ("surfaces", reading.surfaces);
+		rd.Set ("readingOk", reading.readingOk);
+		rd.Set ("reused", reused);
+		Emit ("reading", std::move (rd));
+	}
+
+	// 2) /api/render3 (this is where Nodes are charged)
+	stage ("generate");
+	const long long startedAt = s_.shell->NowEpoch ();
+	const Json body = BuildRender3Payload (options, reading, view.facts, api_.Config ().clientVersion, Render3SceneTextMax (catalog));
+	const ApiResult r = api_.Render3 (body);
 	if (stale ()) return;   // cancelled: the server may still finish — it lands in the history
 
-	Json result = Json::MakeObject ();
+	const int expected = Render3OptionCount (catalog, options.engine);
+	Json opts = Json::MakeArray ();
+	Json money = Json::MakeObject ();
 	bool recovered = false;
-	if (r.ok && !r.data["outputUrl"].AsString ().empty ()) {
-		result.Set ("renderId", r.data["renderId"]);
-		result.Set ("outputUrl", r.data["outputUrl"]);
-		result.Set ("previewUrl", r.data["previewUrl"]);
-		result.Set ("originalUrl", r.data["originalUrl"]);
-		result.Set ("nodesCharged", r.data["nodesCharged"]);
-		result.Set ("totalBalance", r.data["totalBalance"]);
-		result.Set ("fidelityWarning", r.data["fidelityWarning"].AsBool () || r.data["semanticWarning"].AsBool ());
-		result.Set ("seed", r.data["seed"]);
-	} else if (r.Network ()) {
-		// The server may have finished and charged while the connection dropped:
-		// look for the render created after we started.
-		stage ("recover");
-		const ApiResult list = api_.ListRenders ();
-		if (stale ()) return;
-		if (list.ok) {
-			for (const Json& row : list.data["renders"].Items ()) {
-				const std::string ambient = row["ambient"].AsString ();
-				if (ambient == "video" || ambient == "upscale") continue;
-				if (!previousId.empty () && row["id"].AsString () == previousId) continue;
-				long long created = 0;
-				if (!ParseIso8601 (row["created_at"].AsString (), created) || created < startedAt - 60) continue;
-				if (row["output_url"].AsString ().empty ()) continue;
-				result.Set ("renderId", row["id"]);
-				result.Set ("outputUrl", row["output_url"]);
-				result.Set ("previewUrl", row["preview_url"]);
-				result.Set ("originalUrl", row["input_url"]);
-				result.Set ("nodesCharged", row["nodes_charged"]);
-				recovered = true;
-				break;
-			}
+	if (r.ok) {
+		opts = Render3OptionsFrom (r.data);
+		money.Set ("nodesCharged", r.data["nodesCharged"]);
+		money.Set ("refunded", r.data["refunded"]);
+		money.Set ("failedOptions", r.data["failed"]);
+		money.Set ("totalBalance", r.data["totalBalance"]);
+		if (opts.Size () == 0) {
+			EmitError ("generate", "generate_failed", "The server answered without an image.");
+			finish ();
+			return;
 		}
-		if (!recovered) {
+	} else if (r.Network ()) {
+		opts = RecoverLostRender3 (epoch, startedAt, expected, catalog);
+		if (stale ()) return;
+		if (opts.Size () == 0) {
 			EmitError ("generate", "generate_lost", "The connection dropped during generation. Check the history before generating again: Nodes may have been used.");
 			finish ();
 			return;
 		}
+		double charged = 0;
+		for (const Json& o : opts.Items ()) charged += o["nodesCharged"].AsNumber (0);
+		money.Set ("nodesCharged", charged);
+		money.Set ("failedOptions", expected - static_cast<int> (opts.Size ()));
+		recovered = true;
 	} else {
-		EmitErrorFrom ("generate", r);
+		if (r.status == 400) {
+			// "Envie a imagem de novo": the prepared print is no longer accepted.
+			std::lock_guard<std::mutex> lock (mutex_);
+			prepared_ = PreparedSource ();
+		}
+		if (r.data["totalBalance"].IsNumber ()) {
+			std::lock_guard<std::mutex> lock (mutex_);
+			lastBalance_ = Json::MakeObject ();
+			lastBalance_.Set ("totalBalance", r.data["totalBalance"]);
+		}
+		if (r.status == 502 && r.data["refunded"].AsNumber (0) > 0) {
+			Json j = Json::MakeObject ();
+			j.Set ("scope", "generate");
+			j.Set ("code", "render3_refunded");
+			j.Set ("message", RedactSecrets (r.message));
+			j.Set ("refunded", r.data["refunded"]);
+			j.Set ("totalBalance", r.data["totalBalance"]);
+			Emit ("error", std::move (j));
+		} else {
+			emitRender3Error (r);
+		}
 		finish ();
 		return;
 	}
 
+	const Json& engine = Render3Engine (catalog, options.engine);
+	Json result = Json::MakeObject ();
+	result.Set ("render3", true);
+	result.Set ("options", opts);
+	result.Set ("optionIndex", 0);
+	result.Set ("outputUrl", opts[static_cast<std::size_t> (0)]["outputUrl"]);
+	result.Set ("renderId", opts[static_cast<std::size_t> (0)]["renderId"]);
+	result.Set ("previewUrl", Json ());
+	result.Set ("originalUrl", reading.inputUrl);
+	for (const Json::Member& m : money.Members ()) result.Set (m.first, m.second);
 	result.Set ("recovered", recovered);
+	result.Set ("reused", reused);
 	result.Set ("engine", options.engine);
-	result.Set ("resolution", options.resolution);
+	result.Set ("engineName", engine["name"].AsString (options.engine));
+	result.Set ("light", options.light);
+	result.Set ("fixtures", options.fixtures);
+	result.Set ("projectType", reading.projectType);
+	result.Set ("resolution", "2k");
 	result.Set ("viewName", view.viewName);
 	result.Set ("sourceWidth", view.width);
 	result.Set ("sourceHeight", view.height);
@@ -593,11 +690,76 @@ void Controller::RunGenerate (unsigned epoch, GenerateOptions options, CapturedV
 			lastBalance_.Set ("totalBalance", result["totalBalance"]);
 		}
 		lastResult_ = result;
-		previousRenderId_ = result["renderId"].AsString ();
 		lastSavedPath_.clear ();
 	}
 	Emit ("result", result);
 	finish ();
+}
+
+// Connection lost after POST /api/render3: the server keeps generating (and
+// charging). Wait for the click to end, then adopt the 3.0 rows created after
+// it started — at most as many as the engine makes per click, oldest first.
+Json Controller::RecoverLostRender3 (unsigned epoch, long long startedAt, int expected, const Json& catalog)
+{
+	Json found = Json::MakeArray ();
+	{
+		Json st = Json::MakeObject ();
+		SetStage (st, "recover");
+		Emit ("status", std::move (st));
+	}
+	const long long elapsed = s_.shell->NowEpoch () - startedAt;
+	long long wait = s_.config.recoverWaitSeconds - elapsed;
+	if (wait < s_.config.recoverMinWaitSeconds) wait = s_.config.recoverMinWaitSeconds;
+	if (wait > 0 && !SleepGenerate (static_cast<int> (wait * 1000), epoch)) return found;
+
+	std::vector<std::string> known;
+	{
+		std::lock_guard<std::mutex> lock (mutex_);
+		for (const Json& o : lastResult_["options"].Items ()) known.push_back (o["renderId"].AsString ());
+		known.push_back (lastResult_["renderId"].AsString ());
+	}
+	const std::vector<std::string> engines = Render3DbEngines (catalog);
+	const ApiResult list = api_.ListRenders ();
+	if (!list.ok) return found;
+
+	std::vector<const Json*> rows;
+	for (const Json& row : list.data["renders"].Items ()) {
+		const std::string id = row["id"].AsString ();
+		if (id.empty () || std::find (known.begin (), known.end (), id) != known.end ()) continue;
+		if (std::find (engines.begin (), engines.end (), row["engine"].AsString ()) == engines.end ()) continue;
+		if (!IsSafeUrl (row["output_url"].AsString ())) continue;
+		long long created = 0;
+		if (!ParseIso8601 (row["created_at"].AsString (), created) || created < startedAt - 60) continue;
+		rows.push_back (&row);
+	}
+	// The history comes newest first; the click's first option is the oldest.
+	for (auto it = rows.rbegin (); it != rows.rend () && static_cast<int> (found.Size ()) < expected; ++it) {
+		Json item = Json::MakeObject ();
+		item.Set ("outputUrl", (**it)["output_url"]);
+		item.Set ("renderId", (**it)["id"]);
+		item.Set ("variant", Json ());
+		item.Set ("nodesCharged", (**it)["nodes_charged"]);
+		found.Push (std::move (item));
+	}
+	return found;
+}
+
+void Controller::ChooseOption (int index)
+{
+	Json result;
+	{
+		std::lock_guard<std::mutex> lock (mutex_);
+		const Json& opts = lastResult_["options"];
+		if (index < 0 || static_cast<std::size_t> (index) >= opts.Size ()) return;
+		const Json& chosen = opts[static_cast<std::size_t> (index)];
+		if (!IsSafeUrl (chosen["outputUrl"].AsString ())) return;
+		lastResult_.Set ("outputUrl", chosen["outputUrl"]);
+		lastResult_.Set ("renderId", chosen["renderId"]);
+		lastResult_.Set ("optionIndex", index);
+		lastSavedPath_.clear ();
+		result = lastResult_;
+	}
+	Emit ("result", result);
 }
 
 // ── Recover / save ───────────────────────────────────────────────────────────
@@ -627,7 +789,9 @@ void Controller::RestoreRender (const std::string& renderId)
 		std::lock_guard<std::mutex> lock (mutex_);
 		// keep context fields from the in-memory result when it is the same render
 		if (lastResult_["renderId"].AsString () == r.data["id"].AsString ()) {
-			for (const char* k : {"engine", "resolution", "viewName", "fidelityWarning", "seed", "totalBalance"})
+			// Only the chosen option comes back: the other one's link expired too,
+			// and it stays in the History.
+			for (const char* k : {"render3", "engine", "engineName", "light", "fixtures", "projectType", "resolution", "viewName", "totalBalance"})
 				if (lastResult_.Has (k)) result.Set (k, lastResult_[k]);
 		}
 		lastResult_ = result;

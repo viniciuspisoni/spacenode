@@ -4,13 +4,16 @@ Tudo abaixo **não pôde ser provado sem o aplicativo** (o que foi provado está
 [README.md](README.md#o-que-foi-e-o-que-não-foi-verificado)). Ordem = risco
 decrescente: se os itens 1–5 falharem, o resto nem começa.
 
-Preparação: Archicad **29**. O modo Demo recusa `Save`; **Testar captura 3D**
-mostra a restrição sem pareamento ou cobrança. Para validar a imagem e o fluxo
-completo, use licença ativa.
-`python3 archicad/tools/archicad.py build && python3 archicad/tools/archicad.py install`,
-registre o `.bundle`/`.apx` em *Options ▸ Add-On Manager ▸ Edit List of Available
-Add-Ons… ▸ Add…*, reinicie. Backend: o ambiente com `/api/integrations/*` no ar
-(ou `SPACENODE_API_URL=http://localhost:3000`, abrindo o Archicad pelo terminal).
+Preparação: Archicad **30** com licença ativa ou trial e o **MDID real** em
+`RFIX/AddOnFix.grc` (o `1 / 1` de desenvolvimento só carrega em Demo, e o Demo
+recusa `Save`; ver README ▸ MDID). **Testar captura 3D** mostra a restrição sem
+pareamento ou cobrança.
+`python archicad/tools/archicad.py build && python archicad/tools/archicad.py install`,
+registre o `.apx`/`.bundle` em *Opções ▸ Gerenciador de Extensões ▸ Editar lista
+de extensões disponíveis… ▸ Adicionar…*, reinicie. Backend: o 3.0 precisa do
+catálogo v11 com o bloco `render3` e das rotas `/api/render3/*` — em produção
+depois do lançamento, ou `SPACENODE_API_URL=http://localhost:3000` com
+`RENDER3_ENABLED=1` (abrindo o Archicad pelo terminal) ou o `archicad.json`.
 
 ## A. Carregamento e paleta (bloqueantes)
 
@@ -50,7 +53,10 @@ Add-Ons… ▸ Add…*, reinicie. Backend: o ambiente com `/api/integrations/*` 
 
 | # | Passo | Esperado |
 |---|---|---|
-| 20 | Gerar (Pulsar HD, barato) | Ordem sign → PUT → generate; custo cobrado = custo exibido; saldo atualiza; imagem aparece |
+| 20 | Gerar com **Antares** (15 Nodes, o mais barato) | Ordem sign → PUT → `render3/read` → `render3`; "Leitura da vista" lista superfícies coerentes com a vista; custo cobrado = custo exibido; saldo atualiza; imagem aparece |
+| 20a | Gerar com **Rigel** (20 Nodes) e escolher a Opção 2 | Duas opções lado a lado; a escolhida vira a imagem principal e é a que *Salvar imagem* grava |
+| 20b | Gerar de novo **sem mexer na vista** | Sem novo upload nem nova leitura (reaproveita até 45 min); trocar a vista → lê de novo |
+| 20c | Luz *Noite* + luminárias *Acesas* + "Acrescentar à cena" | O render troca só a luz e acrescenta o pedido; resto fiel à captura |
 | 21 | *Salvar imagem* / *Mostrar na pasta* / *Abrir no navegador* | Arquivo em `Imagens/SpaceNode/…`; Finder/Explorer seleciona; navegador abre a URL assinada |
 | 22 | Esperar > 55 min (ou `#expire` no harness para ver a UI) | Aviso de link expirado + **Atualizar link** busca `/render?id=` e volta a mostrar |
 | 23 | Desligar a rede durante *Gerar* | Se o servidor terminou: render recuperado do histórico (aviso "Recuperado…"); senão `generate_lost` |
@@ -65,9 +71,10 @@ Add-Ons… ▸ Add…*, reinicie. Backend: o ambiente com `/api/integrations/*` 
 | 27 | Zip baixado da internet (quarentena) | Instruções do `INSTALL.txt` (`xattr -dr com.apple.quarantine`) funcionam |
 | 28 | `build --release` com MDID real | Add-on aparece como não-privado; sem aviso de MDID |
 
-## F. Windows (nada executado aqui)
+## F. Windows (compila e passa nos testes; nada executado no Archicad)
 
-Build `archicad.py build` com VS 2022/v143; carregar `.apx`; itens 1–25 repetidos.
+`archicad.py build` com VS 2022/v143 gera o `.apx` (dez/2026) e o e2e roda por
+WinHTTP real; falta carregar o `.apx` e repetir os itens 1–25.
 Específicos: WinHTTP atrás de proxy corporativo/PAC; TLS 1.2/1.3; Credential
 Manager (`SpaceNode/Archicad/<url>`); `ShellExecuteW` abrindo navegador e
 `explorer /select`; caminhos com acento/OneDrive em *Imagens*; DPI 125–200 %;
@@ -85,4 +92,6 @@ sem vazamento de threads); `ACAPI_KeepInMemory(true)` não impedir o encerrament
 Câmera/sol em `modelFacts` e lote de vistas salvas: leia `API_3DProjectionInfo`
 (`ACAPI_View_Get3DProjectionSets`) e confirme **no aplicativo** a unidade e o
 eixo de `viewCone`, a altura do olho em relação ao pavimento e a enumeração do
-Navigator antes de enviar qualquer valor ao `/api/generate`.
+Navigator antes de enviar qualquer valor ao `/api/render3`. Amostras de
+material (`samples`): ler as texturas das superfícies da vista pelo DevKit e
+ligá-las às superfícies lidas, como o SketchUp faz.

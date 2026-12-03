@@ -68,7 +68,99 @@
     "projectTypes": {
      "interior": "Interior"
     }
+   },
+   "render3": {
+    "lights": {
+     "original": "Original",
+     "dia": "Day",
+     "entardecer": "Late afternoon",
+     "noite": "Night"
+    },
+    "fixtures": {
+     "preserve": "Keep original",
+     "on": "On",
+     "off": "Off"
+    }
    }
+  }
+ },
+ "version": 11,
+ "render3": {
+  "engines": [
+   {
+    "id": "rigel",
+    "name": "Rigel 3.0",
+    "nodes": 20,
+    "options": 2
+   },
+   {
+    "id": "antares",
+    "name": "Antares 3.0",
+    "nodes": 15,
+    "options": 1
+   },
+   {
+    "id": "altair",
+    "name": "Altair 3.0",
+    "nodes": 15,
+    "options": 1
+   },
+   {
+    "id": "sirius",
+    "name": "Sirius 3.0",
+    "nodes": 30,
+    "options": 1
+   }
+  ],
+  "defaults": {
+   "engine": "rigel",
+   "light": "original",
+   "fixtures": "preserve"
+  },
+  "lights": [
+   {
+    "id": "original",
+    "label": "Original"
+   },
+   {
+    "id": "dia",
+    "label": "Dia"
+   },
+   {
+    "id": "entardecer",
+    "label": "Entardecer"
+   },
+   {
+    "id": "noite",
+    "label": "Noite"
+   }
+  ],
+  "fixtures": [
+   {
+    "id": "preserve",
+    "label": "Manter original"
+   },
+   {
+    "id": "on",
+    "label": "Acesas"
+   },
+   {
+    "id": "off",
+    "label": "Apagadas"
+   }
+  ],
+  "resolution": "2k",
+  "historyNames": {
+   "mai27flash": "Rigel 3.0",
+   "mai27": "Sirius 3.0",
+   "seedream55": "Antares 3.0",
+   "nb21": "Altair 3.0"
+  },
+  "limits": {
+   "maxSamples": 4,
+   "sceneTextMax": 500,
+   "sourceMaxBytes": 15728640,
+   "sampleMaxBytes": 5242880
   }
  }
 }

@@ -40,5 +40,5 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    print("UI harness on http://localhost:%d/ (hash scenarios: #lowres #no3d #short #lost #expire #warn #light)" % port)
+    print("UI harness on http://localhost:%d/ (hash scenarios: #lowres #no3d #short #lost #expire #light #no3 #noread #refund #half)" % port)
     http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

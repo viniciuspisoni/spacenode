@@ -56,6 +56,7 @@
   .card h2 { margin: 0 0 4px; font-size: 13px; font-weight: 400; color: var(--text); }
   .muted { color: var(--text-3); }
   .small { font-size: 12px; }
+  .hint { margin: 6px 0 0; font-size: 12px; color: var(--text-3); }
   .label { display: block; margin: 0 0 6px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
   .stack { display: flex; flex-direction: column; gap: 12px; }
   .row { display: flex; align-items: center; gap: 8px; }
@@ -74,23 +75,23 @@
   .btn.sm { height: 30px; padding: 0 12px; font-size: 12px; }
   .icon-btn { width: 30px; height: 30px; padding: 0; }
 
-  select, textarea { width: 100%; border-radius: var(--r-inner); border: 1px solid var(--border-strong); background: var(--input); padding: 8px 10px; }
-  select { height: 38px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-3) 50%), linear-gradient(135deg, var(--text-3) 50%, transparent 50%);
-           background-position: calc(100% - 17px) 16px, calc(100% - 12px) 16px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
-  textarea { resize: vertical; min-height: 72px; max-height: 200px; }
-  select:disabled, textarea:disabled { opacity: .5; }
+  textarea { width: 100%; border-radius: var(--r-inner); border: 1px solid var(--border-strong); background: var(--input); padding: 8px 10px;
+             resize: vertical; min-height: 64px; max-height: 200px; }
+  textarea:disabled { opacity: .5; }
 
-  .seg { display: flex; gap: 4px; padding: 3px; background: var(--chip); border-radius: var(--r-inner); }
-  .seg button { flex: 1; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); }
-  .seg button[aria-pressed="true"] { background: var(--chip-active); color: var(--chip-active-fg); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { height: 28px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--chip); color: var(--text-2); font-size: 12px; }
-  .chip:hover { background: var(--chip-hover); }
+  .chip:hover:not(:disabled) { background: var(--chip-hover); }
+  .chip:disabled { opacity: .5; cursor: not-allowed; }
   .chip[aria-pressed="true"] { background: var(--chip-active); color: var(--chip-active-fg); border-color: transparent; }
 
   .engines { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .engine { height: 44px; border-radius: var(--r-inner); border: 1px solid var(--border-strong); background: var(--chip); text-align: left; padding: 0 12px; }
+  .engine { min-height: 52px; border-radius: var(--r-inner); border: 1px solid var(--border-strong); background: var(--chip); text-align: left; padding: 8px 12px;
+            display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .engine .price { font-size: 12px; color: var(--text-3); }
+  .engine:disabled { opacity: .5; cursor: not-allowed; }
   .engine[aria-pressed="true"] { background: var(--chip-active); color: var(--chip-active-fg); border-color: transparent; }
+  .engine[aria-pressed="true"] .price { color: var(--chip-active-fg); opacity: .7; }
 
   .code { font: 400 28px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.16em; text-align: center; padding: 18px 8px;
           background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-inner); user-select: all; -webkit-user-select: all; }
@@ -106,9 +107,19 @@
   @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
   @media (prefers-reduced-motion: reduce) { .progress::after { animation: none; width: 100%; opacity: .5; } }
 
-  .result img { display: block; width: 100%; border-radius: var(--r-inner); background: var(--preview-bg); cursor: zoom-in; min-height: 120px; object-fit: contain; }
+  .reading { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--r-inner); background: var(--bg-elevated); border: 1px solid var(--border); }
+  .reading ul { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
+  .reading li span { color: var(--text-3); }
+
+  .result img.main { display: block; width: 100%; border-radius: var(--r-inner); background: var(--preview-bg); cursor: zoom-in; min-height: 120px; object-fit: contain; }
+  .options3 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .options3 button { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: var(--r-inner); border: 1px solid var(--border); background: var(--chip);
+                     color: var(--text-2); font-size: 12px; text-align: left; }
+  .options3 button img { width: 64px; height: 40px; flex: none; object-fit: cover; border-radius: 8px; display: block; background: var(--preview-bg); }
+  .options3 button[aria-checked="true"] { border-color: var(--border-focus); color: var(--text); }
+  .options3 button:disabled { opacity: .5; cursor: default; }
   .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--text-3); }
-  .kv b { font-weight: 400; color: var(--text-2); }
+  .kv b { font-weight: 400; color: var(--text-2); text-align: right; }
   a.link { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   footer { padding: 10px 16px 14px; font-size: 11px; color: var(--text-4); display: flex; justify-content: space-between; }
 </style>
@@ -133,65 +144,88 @@
   'use strict';
 
   // ── i18n ───────────────────────────────────────────────────────────────────
+  // O painel é só o Renderizar 3.0 (decisão do dono, 03/12): a vista é lida no
+  // servidor e o usuário escolhe luz, luminárias e motor. Sem cena, ambiente
+  // ou resolução — o 3.0 sai sempre em 2K e o preço é do clique inteiro.
   var STR = {
     pt: {
       connectTitle: 'Renderize a vista 3D do Archicad',
-      connectBody: 'Conecte sua conta SpaceNode para gerar renders fotorrealistas a partir da janela 3D que você está vendo — com a mesma fidelidade do app web.',
+      connectBody: 'Conecte sua conta SpaceNode para gerar renders fotorrealistas com o Renderizar 3.0 a partir da janela 3D que você está vendo.',
       connect: 'Conectar conta', connecting: 'Conectando…', cancel: 'Cancelar', disconnect: 'Desconectar',
       pairTitle: 'Aprove no navegador', pairBody: 'Abrimos a SpaceNode no seu navegador. Confira que o código abaixo é o mesmo e confirme.',
       pairReopen: 'Abrir navegador de novo', pairExpires: 'Expira em', pairWaiting: 'Aguardando aprovação…',
       balance: 'Saldo', nodes: 'Nodes', refresh: 'Atualizar',
       view: 'Vista', viewBody: 'Usamos a janela 3D atual do Archicad, exatamente como aparece na tela. Enquadre a vista antes de gerar.',
       open3d: 'Abrir janela 3D', testCapture: 'Testar captura 3D', captureOk: 'Captura 3D concluída. Nenhuma imagem foi enviada.', lastCapture: 'Última captura', lowRes: 'Imagem pequena. Aumente a janela 3D para um resultado mais nítido.',
-      project: 'Projeto', interior: 'Interior', exterior: 'Exterior', segment: 'Segmento', environment: 'Ambiente', lighting: 'Iluminação',
-      sceneElements: 'Elementos de cena', engine: 'Motor', resolution: 'Resolução', tweak: 'Ajuste fino (opcional)',
-      tweakPh: 'Ex.: madeira clara no piso, luz de fim de tarde…',
+      r3Title: 'Renderizar 3.0',
+      r3Unavailable: 'O Renderizar 3.0 ainda não está liberado nesta conta. Quando abrir, toque em Atualizar e ele aparece aqui, sem trocar o plugin.',
+      r3Light: 'Luz', r3Fixtures: 'Luminárias', r3Engine: 'Motor',
+      r3LightHint: 'Original mantém a luz da captura. As outras trocam só a luz.',
+      r3EngineHint: 'Renderiza em 2K. O preço é do clique inteiro.',
+      r3PromptLabel: 'Acrescentar à cena (opcional)', r3PromptPlaceholder: 'Ex.: vaso de flores sobre a mesa, cortina de linho na janela',
+      r3PromptHint: 'Entra como acréscimo; o resto segue o que a captura mostra.',
+      r3Reading: 'Leitura da vista', r3ReadFailed: 'Não deu pra ler as superfícies desta vista. O render preserva os materiais do mesmo jeito.',
+      r3Option: 'Opção', r3OptionFailed: 'Uma das opções falhou; devolvemos {n} Nodes.',
+      interior: 'Interior', exterior: 'Exterior',
       generate: 'Gerar render', generating: 'Gerando…', stageCapture: 'Capturando a vista 3D…', stageUpload: 'Enviando a imagem…',
+      stageRead: 'Lendo a vista — não cobra Nodes…',
       stageGenerate: 'Gerando o render — pode levar alguns minutos', stageRecover: 'Procurando o render no histórico…', stageSave: 'Salvando…',
       cancelWait: 'Parar de esperar', cancelNote: 'Se o render já estiver em andamento, ele ainda aparece no seu Histórico.',
       result: 'Resultado', save: 'Salvar imagem', saved: 'Salvo em', reveal: 'Mostrar na pasta', openBrowser: 'Abrir no navegador',
       refreshLink: 'Atualizar link', linkExpired: 'O link da imagem expirou. Atualize para ver de novo.', charged: 'Cobrado', recovered: 'Recuperado do histórico após uma queda de conexão.',
-      fidelityWarn: 'A fidelidade ao modelo ficou abaixo do esperado. Compare com a vista do Archicad antes de usar.',
       buyNodes: 'Ver planos e Nodes', needNodes: 'Saldo insuficiente para este render',
       loading: 'Carregando catálogo…',
       e_not_connected: 'Conecte sua conta SpaceNode primeiro.', e_catalog_missing: 'O catálogo ainda não carregou. Tente de novo em instantes.',
-      e_invalid_options: 'Revise as opções do projeto.', e_insufficient_nodes: 'Saldo de Nodes insuficiente para este render.',
+      e_invalid_options: 'Revise as opções do render.', e_insufficient_nodes: 'Saldo de Nodes insuficiente para este render.',
       e_busy: 'Já existe uma geração em andamento.', e_no_3d_view: 'Abra a janela 3D (F3) e enquadre a vista que quer renderizar.',
       e_capture_failed: 'Não foi possível capturar a vista 3D.', e_capture_demo: 'O modo Demo do Archicad não permite salvar a vista 3D. Ative uma licença para testar a captura.', e_capture_restricted: 'O Archicad recusou a captura. Feche diálogos ativos e tente de novo.', e_image_too_large: 'A imagem da vista passou de 15 MB. Reduza a janela 3D e tente de novo.',
       e_pair_expired: 'O código expirou. Conecte de novo.', e_pair_failed: 'Não foi possível concluir a conexão.',
       e_network: 'Sem conexão com a SpaceNode. Verifique a internet.', e_unauthorized: 'Sua sessão terminou. Conecte a conta de novo.',
       e_rate_limited: 'Muitas tentativas. Aguarde um instante.', e_server: 'A SpaceNode não respondeu como esperado. Tente de novo.',
+      e_render3_unavailable: 'O Renderizar 3.0 ainda não está liberado nesta conta.',
+      e_read_failed: 'Não foi possível preparar a vista. Nada foi cobrado; tente de novo.',
+      e_render3_refunded: 'Nenhuma opção saiu desta vez. Devolvemos os {n} Nodes ao seu saldo.',
       e_generate_failed: 'A geração falhou. Nenhum Node é cobrado se não houver render no Histórico.',
       e_generate_lost: 'A conexão caiu durante a geração. Veja o Histórico antes de gerar de novo — os Nodes podem ter sido usados.',
       e_save_failed: 'Não foi possível salvar a imagem.', e_bad_request: 'Pedido recusado pelo servidor.', e_not_found: 'Pareamento não encontrado no servidor.'
     },
     en: {
       connectTitle: 'Render your Archicad 3D view',
-      connectBody: 'Connect your SpaceNode account to generate photorealistic renders from the 3D window you are looking at — with the same fidelity as the web app.',
+      connectBody: 'Connect your SpaceNode account to generate photorealistic renders with Render 3.0 from the 3D window you are looking at.',
       connect: 'Connect account', connecting: 'Connecting…', cancel: 'Cancel', disconnect: 'Disconnect',
       pairTitle: 'Approve in your browser', pairBody: 'We opened SpaceNode in your browser. Check that the code below matches, then confirm.',
       pairReopen: 'Open browser again', pairExpires: 'Expires in', pairWaiting: 'Waiting for approval…',
       balance: 'Balance', nodes: 'Nodes', refresh: 'Refresh',
       view: 'View', viewBody: 'We use the current Archicad 3D window exactly as it appears on screen. Frame the view before generating.',
       open3d: 'Open 3D window', testCapture: 'Test 3D capture', captureOk: '3D capture completed. No image was uploaded.', lastCapture: 'Last capture', lowRes: 'Small image. Enlarge the 3D window for a sharper result.',
-      project: 'Project', interior: 'Interior', exterior: 'Exterior', segment: 'Segment', environment: 'Space', lighting: 'Lighting',
-      sceneElements: 'Scene elements', engine: 'Engine', resolution: 'Resolution', tweak: 'Refinement (optional)',
-      tweakPh: 'E.g. light wood floor, late-afternoon light…',
+      r3Title: 'Render 3.0',
+      r3Unavailable: 'Render 3.0 is not open on this account yet. When it opens, tap Refresh and it shows up here, no plugin update needed.',
+      r3Light: 'Light', r3Fixtures: 'Light fixtures', r3Engine: 'Engine',
+      r3LightHint: 'Original keeps the light of the capture. The others change only the light.',
+      r3EngineHint: 'Renders in 2K. The price covers the whole click.',
+      r3PromptLabel: 'Add to the scene (optional)', r3PromptPlaceholder: 'E.g. a vase of flowers on the table, linen curtain at the window',
+      r3PromptHint: 'It is added on top; everything else follows the capture.',
+      r3Reading: 'View reading', r3ReadFailed: 'Could not read the surfaces of this view. The render keeps the materials all the same.',
+      r3Option: 'Option', r3OptionFailed: 'One of the options failed; we refunded {n} Nodes.',
+      interior: 'Interior', exterior: 'Exterior',
       generate: 'Generate render', generating: 'Generating…', stageCapture: 'Capturing the 3D view…', stageUpload: 'Uploading the image…',
+      stageRead: 'Reading the view — no Nodes charged…',
       stageGenerate: 'Generating the render — this can take a few minutes', stageRecover: 'Looking for the render in your history…', stageSave: 'Saving…',
       cancelWait: 'Stop waiting', cancelNote: 'If the render is already running it will still show up in your History.',
       result: 'Result', save: 'Save image', saved: 'Saved to', reveal: 'Show in folder', openBrowser: 'Open in browser',
       refreshLink: 'Refresh link', linkExpired: 'The image link expired. Refresh to view it again.', charged: 'Charged', recovered: 'Recovered from your history after a connection drop.',
-      fidelityWarn: 'Fidelity to the model came out lower than expected. Compare it with the Archicad view before using it.',
       buyNodes: 'See plans and Nodes', needNodes: 'Not enough Nodes for this render',
       loading: 'Loading catalog…',
       e_not_connected: 'Connect your SpaceNode account first.', e_catalog_missing: 'The catalog has not loaded yet. Try again in a moment.',
-      e_invalid_options: 'Review the project options.', e_insufficient_nodes: 'Not enough Nodes for this render.',
+      e_invalid_options: 'Review the render options.', e_insufficient_nodes: 'Not enough Nodes for this render.',
       e_busy: 'A generation is already running.', e_no_3d_view: 'Open the 3D window (F3) and frame the view you want to render.',
       e_capture_failed: 'Could not capture the 3D view.', e_capture_demo: 'Archicad Demo cannot save the 3D view. Activate a license to test capture.', e_capture_restricted: 'Archicad refused the capture. Close active dialogs and try again.', e_image_too_large: 'The view image is over 15 MB. Shrink the 3D window and try again.',
       e_pair_expired: 'The code expired. Connect again.', e_pair_failed: 'Could not complete the connection.',
       e_network: 'No connection to SpaceNode. Check your internet.', e_unauthorized: 'Your session ended. Connect your account again.',
       e_rate_limited: 'Too many attempts. Wait a moment.', e_server: 'SpaceNode did not respond as expected. Try again.',
+      e_render3_unavailable: 'Render 3.0 is not open on this account yet.',
+      e_read_failed: 'Could not prepare the view. Nothing was charged; try again.',
+      e_render3_refunded: 'No option came out this time. We returned the {n} Nodes to your balance.',
       e_generate_failed: 'Generation failed. No Nodes are charged if there is no render in your History.',
       e_generate_lost: 'The connection dropped during generation. Check your History before generating again — Nodes may have been used.',
       e_save_failed: 'Could not save the image.', e_bad_request: 'The server rejected the request.', e_not_found: 'Pairing was not found on the server.'
@@ -199,6 +233,7 @@
   };
   var lang = /^en/i.test(navigator.language || '') ? 'en' : 'pt';
   function t(key) { return (STR[lang] && STR[lang][key]) || STR.pt[key] || key; }
+  function tn(key, n) { return t(key).replace('{n}', String(n)); }
   document.documentElement.lang = lang === 'en' ? 'en' : 'pt-BR';
 
   // ── State ──────────────────────────────────────────────────────────────────
@@ -206,8 +241,8 @@
     conn: 'unknown',            // unknown | disconnected | pairing | connected
     email: '', apiBase: '', pairing: null,
     balance: null, catalog: null,
-    form: { projectType: 'interior', segment: '', environment: '', lighting: '', background: '', sceneElements: [], engine: '', resolution: '', prompt: '' },
-    busy: false, stage: '', capture: null, result: null, savedPath: '', saving: false, error: null, now: Date.now(), themePref: null
+    form: { engine: '', light: '', fixtures: '', sceneText: '' },
+    busy: false, stage: '', capture: null, reading: null, result: null, savedPath: '', saving: false, error: null, now: Date.now(), themePref: null
   };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -226,39 +261,25 @@
     receive: function (m) { try { onEvent(m.type, m.payload || {}); } catch (e) { if (window.console) console.error(e); } }
   };
 
-  // ── Catalog helpers ────────────────────────────────────────────────────────
-  function typeDef() { var c = S.catalog; if (!c) return null; var l = c.projectTypes || []; for (var i = 0; i < l.length; i++) if (l[i].id === S.form.projectType) return l[i]; return null; }
-  function segmentDef() { var td = typeDef(); if (!td) return null; var l = td.segments || []; for (var i = 0; i < l.length; i++) if (l[i].name === S.form.segment) return l[i]; return null; }
-  function engineDef() { var c = S.catalog; if (!c) return null; var l = c.engines || []; for (var i = 0; i < l.length; i++) if (l[i].id === S.form.engine) return l[i]; return null; }
-  function presetLabel(v) { if (lang === 'en' && S.catalog && S.catalog.i18n && S.catalog.i18n.presets && S.catalog.i18n.presets[v]) return S.catalog.i18n.presets[v]; return v; }
-  function uiLabel(group, id, fallback) { var u = S.catalog && S.catalog.i18n && S.catalog.i18n.ui; if (lang === 'en' && u && u[group] && u[group][id]) return u[group][id]; return fallback; }
-  function cost() { var e = engineDef(); if (!e) return null; var r = e.resolutions || []; for (var i = 0; i < r.length; i++) if (r[i].id === S.form.resolution) return typeof r[i].nodes === 'number' ? r[i].nodes : null; return null; }
+  // ── Catalog helpers (bloco render3 do catálogo v11) ────────────────────────
+  function r3() { var c = S.catalog; return c && c.render3 && Array.isArray(c.render3.engines) && c.render3.engines.length ? c.render3 : null; }
+  function find(list, id) { list = list || []; for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i]; return null; }
+  function engineDef() { var c = r3(); return c ? find(c.engines, S.form.engine) : null; }
+  function i18n3(group, id) { var r = S.catalog && S.catalog.i18n && S.catalog.i18n.render3; return lang === 'en' && r && r[group] && typeof r[group][id] === 'string' ? r[group][id] : null; }
+  function lightLabel(id) { var l = find((r3() || {}).lights, id); return i18n3('lights', id) || (l && l.label) || id || ''; }
+  function fixturesLabel(id) { var f = find((r3() || {}).fixtures, id); return i18n3('fixtures', id) || (f && f.label) || id || ''; }
+  function sceneTextMax() { var c = r3(), m = c && c.limits && c.limits.sceneTextMax; return typeof m === 'number' && m > 0 ? m : 500; }
+  function cost() { var e = engineDef(); return e && typeof e.nodes === 'number' ? e.nodes : null; }
   function totalBalance() { var b = S.balance; if (b == null) return null; if (typeof b === 'number') return b; var v = b.totalBalance != null ? b.totalBalance : (b.total_balance != null ? b.total_balance : b.total); return typeof v === 'number' ? v : null; }
 
   function normalizeForm() {
-    var f = S.form, c = S.catalog; if (!c) return;
-    var types = c.projectTypes || [];
-    if (types.length && !typeDef()) f.projectType = types[0].id;
-    var td = typeDef();
-    if (td) {
-      var segs = td.segments || [];
-      if (segs.length && !segmentDef()) f.segment = segs[0].name;
-      var sd = segmentDef();
-      if (sd) {
-        if ((sd.environments || []).indexOf(f.environment) < 0) f.environment = (sd.environments || [])[0] || '';
-        if ((sd.lighting || []).indexOf(f.lighting) < 0) f.lighting = (sd.lighting || [])[0] || '';
-        f.sceneElements = f.sceneElements.filter(function (e) { return (sd.sceneElements || []).indexOf(e) >= 0; });
-      }
-      var bgs = td.backgrounds || [];
-      if (bgs.length && bgs.indexOf(f.background) < 0) f.background = bgs.indexOf('Preservar Original') >= 0 ? 'Preservar Original' : bgs[0];
-    }
-    var engines = c.engines || [];
-    if (engines.length && !engineDef()) f.engine = (c.defaults && c.defaults.engine) || engines[0].id;
-    var ed = engineDef();
-    if (ed) {
-      var ids = (ed.resolutions || []).map(function (r) { return r.id; });
-      if (ids.indexOf(f.resolution) < 0) f.resolution = ids.indexOf(c.defaults && c.defaults.resolution) >= 0 ? c.defaults.resolution : (ids[0] || '');
-    }
+    var f = S.form, c = r3(); if (!c) return;
+    var d = c.defaults || {};
+    if (!find(c.engines, f.engine)) f.engine = find(c.engines, d.engine) ? d.engine : c.engines[0].id;
+    var lights = c.lights || [], fixtures = c.fixtures || [];
+    if (!find(lights, f.light)) f.light = find(lights, d.light) ? d.light : (lights[0] ? lights[0].id : 'original');
+    if (!find(fixtures, f.fixtures)) f.fixtures = find(fixtures, d.fixtures) ? d.fixtures : (fixtures[0] ? fixtures[0].id : 'preserve');
+    if (f.sceneText.length > sceneTextMax()) f.sceneText = f.sceneText.slice(0, sceneTextMax());
   }
 
   // ── Events from C++ ────────────────────────────────────────────────────────
@@ -266,7 +287,7 @@
     if (type === 'connection') {
       S.conn = p.status; S.apiBase = p.apiBase || S.apiBase; S.pairing = p.pairing || null;
       if (p.email) S.email = p.email;
-      if (p.status === 'disconnected') { S.catalog = null; S.balance = null; S.busy = false; S.stage = ''; S.result = null; S.email = ''; }
+      if (p.status === 'disconnected') { S.catalog = null; S.balance = null; S.busy = false; S.stage = ''; S.result = null; S.reading = null; S.email = ''; }
     } else if (type === 'session') {
       if (p.email) S.email = p.email;
       S.balance = p.balance; S.themePref = p.theme || null; applyTheme(S.themePref);
@@ -274,6 +295,8 @@
       S.catalog = p.catalog; normalizeForm();
     } else if (type === 'capture') {
       S.capture = p;
+    } else if (type === 'reading') {
+      S.reading = p;
     } else if (type === 'status') {
       S.stage = p.stage === 'cancelled' ? '' : p.stage;
     } else if (type === 'busy') {
@@ -284,8 +307,10 @@
     } else if (type === 'saved') {
       S.savedPath = p.path || ''; S.saving = false; S.stage = '';
     } else if (type === 'error') {
-      S.error = { scope: p.scope, code: p.code, message: p.message, field: p.field, httpStatus: p.httpStatus }; S.saving = false;
+      S.error = { scope: p.scope, code: p.code, message: p.message, field: p.field, httpStatus: p.httpStatus, refunded: p.refunded };
+      S.saving = false;
       if (p.scope === 'save') S.stage = '';
+      if (typeof p.totalBalance === 'number') S.balance = { totalBalance: p.totalBalance };
     }
     render();
   }
@@ -294,6 +319,7 @@
     if (!e) return '';
     var key = 'e_' + e.code;
     if (STR.pt[key]) {
+      if (e.code === 'render3_refunded') return typeof e.refunded === 'number' && e.refunded > 0 ? tn(key, e.refunded) : t('e_generate_failed');
       var base = t(key);
       if (e.scope === 'connect' && Number.isInteger(e.httpStatus) && e.httpStatus >= 100 && e.httpStatus <= 599)
         return base + ' (HTTP ' + e.httpStatus + ')';
@@ -304,10 +330,6 @@
 
   // ── Rendering ──────────────────────────────────────────────────────────────
   var main = document.getElementById('main');
-
-  function optionList(values, selected) {
-    return (values || []).map(function (v) { return '<option value="' + esc(v) + '"' + (v === selected ? ' selected' : '') + '>' + esc(presetLabel(v)) + '</option>'; }).join('');
-  }
 
   function viewSection() {
     var c = S.capture, parts = [];
@@ -321,55 +343,58 @@
     return parts.join('');
   }
 
-  function projectSection() {
-    var td = typeDef(), sd = segmentDef(), f = S.form, h = [];
-    var types = (S.catalog.projectTypes || []);
-    h.push('<div class="card stack"><h2>' + t('project') + '</h2>');
-    h.push('<div class="seg" role="group" aria-label="' + t('project') + '">' + types.map(function (ty) {
-      return '<button data-act="projectType" data-v="' + esc(ty.id) + '" aria-pressed="' + (ty.id === f.projectType) + '">' + esc(uiLabel('projectTypes', ty.id, ty.label)) + '</button>'; }).join('') + '</div>');
-    if (td) {
-      h.push('<div><label class="label" for="f-segment">' + t('segment') + '</label><select id="f-segment" data-field="segment">' + optionList((td.segments || []).map(function (s) { return s.name; }), f.segment) + '</select></div>');
-    }
-    if (sd) {
-      h.push('<div><label class="label" for="f-environment">' + t('environment') + '</label><select id="f-environment" data-field="environment">' + optionList(sd.environments, f.environment) + '</select></div>');
-      h.push('<div><label class="label" for="f-lighting">' + t('lighting') + '</label><select id="f-lighting" data-field="lighting">' + optionList(sd.lighting, f.lighting) + '</select></div>');
-    }
-    if (td && (td.backgrounds || []).length) {
-      var bl = uiLabel('backgroundLabels', f.projectType, td.backgroundLabel || 'Contexto');
-      h.push('<div><label class="label" for="f-background">' + esc(bl) + '</label><select id="f-background" data-field="background">' + optionList(td.backgrounds, f.background) + '</select></div>');
-    }
-    if (sd && (sd.sceneElements || []).length) {
-      h.push('<div><span class="label">' + t('sceneElements') + '</span><div class="chips">' + sd.sceneElements.map(function (el) {
-        return '<button class="chip" data-act="element" data-v="' + esc(el) + '" aria-pressed="' + (f.sceneElements.indexOf(el) >= 0) + '">' + esc(presetLabel(el)) + '</button>'; }).join('') + '</div></div>');
-    }
+  function unavailableSection() {
+    return '<div class="card stack"><h2>' + t('r3Title') + '</h2><p class="muted small" style="margin:0">' + t('r3Unavailable') + '</p>' +
+      '<button class="btn sm" data-act="refresh">' + t('refresh') + '</button></div>';
+  }
+
+  function chipRow(act, list, selected, labelOf) {
+    return '<div class="chips">' + (list || []).map(function (it) {
+      return '<button class="chip" data-act="' + act + '" data-v="' + esc(it.id) + '" aria-pressed="' + (it.id === selected) + '"' + (S.busy ? ' disabled' : '') + '>' + esc(labelOf(it.id)) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function lightSection() {
+    var c = r3(), f = S.form;
+    return '<div class="card stack">' +
+      '<div><span class="label">' + t('r3Light') + '</span>' + chipRow('light', c.lights, f.light, lightLabel) + '<p class="hint">' + t('r3LightHint') + '</p></div>' +
+      '<div><span class="label">' + t('r3Fixtures') + '</span>' + chipRow('fixtures', c.fixtures, f.fixtures, fixturesLabel) + '</div>' +
+      '</div>';
+  }
+
+  function engineSection() {
+    var c = r3(), f = S.form, h = [];
+    // Só nome e preço do clique (decisão do dono, 02/12): o Rigel cobra o
+    // preço pelas duas opções — "por imagem" seria mentira.
+    h.push('<div class="card stack"><div><span class="label">' + t('r3Engine') + '</span><div class="engines">' + c.engines.map(function (e) {
+      return '<button class="engine" data-act="engine" data-v="' + esc(e.id) + '" aria-pressed="' + (e.id === f.engine) + '"' + (S.busy ? ' disabled' : '') + '>' +
+        '<span>' + esc(e.name) + '</span><span class="price">' + (typeof e.nodes === 'number' ? esc(e.nodes) + ' ' + t('nodes') : '') + '</span></button>'; }).join('') + '</div>' +
+      '<p class="hint">' + t('r3EngineHint') + '</p></div>');
+    h.push('<div><label class="label" for="f-scene">' + t('r3PromptLabel') + '</label><textarea id="f-scene" maxlength="' + sceneTextMax() + '" placeholder="' + esc(t('r3PromptPlaceholder')) + '"' + (S.busy ? ' disabled' : '') + '>' + esc(f.sceneText) + '</textarea>' +
+      '<p class="hint">' + t('r3PromptHint') + '</p></div>');
     h.push('</div>');
     return h.join('');
   }
 
-  function engineSection() {
-    var f = S.form, ed = engineDef(), h = [];
-    h.push('<div class="card stack"><h2>' + t('engine') + '</h2><div class="engines">' + (S.catalog.engines || []).map(function (e) {
-      return '<button class="engine" data-act="engine" data-v="' + esc(e.id) + '" aria-pressed="' + (e.id === f.engine) + '">' + esc(e.name) + '</button>'; }).join('') + '</div>');
-    if (ed) {
-      var desc = uiLabel('engineDescriptions', ed.id, ed.description || '');
-      if (desc) h.push('<p class="muted small" style="margin:0">' + esc(desc) + '</p>');
-      h.push('<div><span class="label">' + t('resolution') + '</span><div class="chips">' + (ed.resolutions || []).map(function (r) {
-        return '<button class="chip" data-act="resolution" data-v="' + esc(r.id) + '" aria-pressed="' + (r.id === f.resolution) + '">' + esc(r.label || r.id) + (typeof r.nodes === 'number' ? ' · ' + r.nodes : '') + '</button>'; }).join('') + '</div></div>');
-    }
-    h.push('<div><label class="label" for="f-prompt">' + t('tweak') + '</label><textarea id="f-prompt" maxlength="1200" placeholder="' + esc(t('tweakPh')) + '">' + esc(f.prompt) + '</textarea></div>');
+  function readingBlock() {
+    var r = S.reading; if (!r) return '';
+    var h = ['<div class="reading"><div class="kv"><span>' + t('r3Reading') + '</span><b>' + esc(t(r.projectType === 'exterior' ? 'exterior' : 'interior')) + '</b></div>'];
+    var list = Array.isArray(r.surfaces) ? r.surfaces : [];
+    if (!r.readingOk || !list.length) h.push('<div class="muted small">' + t('r3ReadFailed') + '</div>');
+    else h.push('<ul>' + list.map(function (s) { return '<li>' + esc(s.nome) + (s.material ? ' <span>· ' + esc(s.material) + '</span>' : '') + '</li>'; }).join('') + '</ul>');
     h.push('</div>');
     return h.join('');
   }
 
   function stageText() {
-    var k = { capture: 'stageCapture', upload: 'stageUpload', generate: 'stageGenerate', recover: 'stageRecover', save: 'stageSave' }[S.stage];
+    var k = { capture: 'stageCapture', upload: 'stageUpload', read: 'stageRead', generate: 'stageGenerate', recover: 'stageRecover', save: 'stageSave' }[S.stage];
     return k ? t(k) : t('generating');
   }
 
   function generateSection() {
     var c = cost(), bal = totalBalance(), short = c != null && bal != null && bal < c, h = [];
     if (S.busy && S.stage !== 'save') {
-      h.push('<div class="card stack" role="status" aria-live="polite"><div class="progress"></div><div>' + stageText() + '</div>');
+      h.push('<div class="card stack" role="status" aria-live="polite"><div class="progress"></div><div>' + stageText() + '</div>' + readingBlock());
       h.push('<div class="row between wrap"><span class="muted small">' + t('cancelNote') + '</span><button class="btn sm" data-act="cancelGenerate">' + t('cancelWait') + '</button></div></div>');
       return h.join('');
     }
@@ -378,16 +403,30 @@
     return h.join('');
   }
 
+  function optionsStrip(r) {
+    var opts = r.render3 && Array.isArray(r.options) ? r.options : [];
+    if (opts.length < 2) return '';
+    var current = typeof r.optionIndex === 'number' ? r.optionIndex : 0;
+    return '<div class="options3" role="radiogroup" aria-label="' + t('r3Option') + '">' + opts.map(function (o, i) {
+      var ok = !!(o && safeImg(o.outputUrl));
+      return '<button type="button" role="radio" data-act="chooseOption" data-v="' + i + '" aria-checked="' + (i === current) + '"' + (S.busy || !ok ? ' disabled' : '') + '>' +
+        (ok ? '<img alt="" src="' + esc(o.outputUrl) + '">' : '<img alt="">') + '<span>' + t('r3Option') + ' ' + (i + 1) + '</span></button>';
+    }).join('') + '</div>';
+  }
+
   function resultSection() {
     var r = S.result; if (!r) return '';
     var expired = r.signedAt && (S.now / 1000 - r.signedAt) > 55 * 60;
     var img = r.previewUrl || r.outputUrl, h = [];
     h.push('<div class="card stack result"><h2>' + t('result') + '</h2>');
     if (expired) h.push('<div class="banner warn" role="status"><span class="dot"></span><span>' + t('linkExpired') + '</span></div>');
-    else if (safeImg(img)) h.push('<img id="result-img" data-act="openResult" alt="Render" src="' + esc(img) + '">');
+    else if (safeImg(img)) h.push('<img class="main" id="result-img" data-act="openResult" alt="Render" src="' + esc(img) + '">');
+    if (!expired) h.push(optionsStrip(r));
     if (r.recovered) h.push('<div class="banner warn" role="status"><span class="dot"></span><span>' + t('recovered') + '</span></div>');
-    if (r.fidelityWarning) h.push('<div class="banner warn" role="status"><span class="dot"></span><span>' + t('fidelityWarn') + '</span></div>');
+    if (r.failedOptions > 0 && r.refunded > 0) h.push('<div class="banner warn" role="status"><span class="dot"></span><span>' + tn('r3OptionFailed', r.refunded) + '</span></div>');
     var meta = [];
+    if (r.engineName) meta.push('<div class="kv"><span>' + t('r3Engine') + '</span><b>' + esc(r.engineName) + '</b></div>');
+    if (r.light) meta.push('<div class="kv"><span>' + t('r3Light') + '</span><b>' + esc(lightLabel(r.light)) + (r.fixtures && r.fixtures !== 'preserve' ? ' · ' + esc(t('r3Fixtures')) + ': ' + esc(fixturesLabel(r.fixtures).toLowerCase()) : '') + '</b></div>');
     if (r.nodesCharged != null) meta.push('<div class="kv"><span>' + t('charged') + '</span><b>' + esc(r.nodesCharged) + ' ' + t('nodes') + '</b></div>');
     if (r.sourceWidth) meta.push('<div class="kv"><span>' + t('lastCapture') + '</span><b>' + esc(r.sourceWidth) + ' × ' + esc(r.sourceHeight) + '</b></div>');
     h.push(meta.join(''));
@@ -398,6 +437,7 @@
     if (S.savedPath) h.push('<button class="btn sm" data-act="reveal">' + t('reveal') + '</button>');
     h.push('</div>');
     if (S.savedPath) h.push('<div class="muted small" style="word-break:break-all">' + t('saved') + ' ' + esc(S.savedPath) + '</div>');
+    if (!S.busy) h.push(readingBlock());
     h.push('</div>');
     return h.join('');
   }
@@ -431,13 +471,14 @@
       '<button class="btn ghost icon-btn" data-act="refresh" aria-label="' + t('refresh') + '" title="' + t('refresh') + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button></span></div>');
     h.push(errorBanner());
     if (!S.catalog) { h.push('<div class="card stack"><div class="progress"></div><div class="muted">' + t('loading') + '</div></div>'); return h.join(''); }
-    h.push(viewSection(), projectSection(), engineSection(), generateSection(), resultSection());
+    if (!r3()) { h.push(unavailableSection(), viewSection(), resultSection()); return h.join(''); }
+    h.push(viewSection(), lightSection(), engineSection(), generateSection(), resultSection());
     return h.join('');
   }
 
   function render() {
     var active = document.activeElement, activeId = active && active.id, selStart = null, selEnd = null;
-    if (activeId === 'f-prompt') { selStart = active.selectionStart; selEnd = active.selectionEnd; }
+    if (activeId === 'f-scene') { selStart = active.selectionStart; selEnd = active.selectionEnd; }
     var scroll = window.scrollY;
     var html;
     if (S.conn === 'pairing') html = errorBanner() + renderPairing();
@@ -460,7 +501,7 @@
   }
 
   // ── Interaction ────────────────────────────────────────────────────────────
-  function formPayload() { var f = S.form; return { engine: f.engine, resolution: f.resolution, projectType: f.projectType, segment: f.segment, environment: f.environment, lighting: f.lighting, background: f.background, sceneElements: f.sceneElements, prompt: f.prompt }; }
+  function formPayload() { var f = S.form; return { engine: f.engine, light: f.light, fixtures: f.fixtures, sceneText: f.sceneText }; }
 
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest ? ev.target.closest('[data-act]') : null; if (!el || el.disabled) return;
@@ -473,12 +514,12 @@
       case 'refresh': S.error = null; send('refresh'); break;
       case 'activate3D': send('activate3D'); break;
       case 'testCapture': S.error = null; send('testCapture'); break;
-      case 'projectType': S.form.projectType = v; S.form.segment = ''; S.form.environment = ''; S.form.lighting = ''; S.form.background = ''; S.form.sceneElements = []; normalizeForm(); render(); break;
-      case 'element': { var i = S.form.sceneElements.indexOf(v); if (i >= 0) S.form.sceneElements.splice(i, 1); else S.form.sceneElements.push(v); render(); break; }
-      case 'engine': S.form.engine = v; S.form.resolution = ''; normalizeForm(); render(); break;
-      case 'resolution': S.form.resolution = v; render(); break;
-      case 'generate': S.error = null; send('generate', formPayload()); break;
+      case 'light': S.form.light = v; render(); break;
+      case 'fixtures': S.form.fixtures = v; render(); break;
+      case 'engine': S.form.engine = v; render(); break;
+      case 'generate': S.error = null; S.reading = null; send('generate', formPayload()); break;
       case 'cancelGenerate': send('cancelGenerate'); break;
+      case 'chooseOption': { var i = parseInt(v, 10); if (i >= 0 && S.result && i !== (S.result.optionIndex || 0)) send('chooseOption', { index: i }); break; }
       case 'save': S.saving = true; S.error = null; send('save'); render(); break;
       case 'reveal': send('reveal'); break;
       case 'openResult': send('openResult'); break;
@@ -487,13 +528,7 @@
       case 'dismissError': S.error = null; render(); break;
     }
   });
-  document.addEventListener('change', function (ev) {
-    var f = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-field'); if (!f) return;
-    S.form[f] = ev.target.value;
-    if (f === 'segment') { S.form.environment = ''; S.form.lighting = ''; S.form.sceneElements = []; }
-    normalizeForm(); render();
-  });
-  document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'f-prompt') S.form.prompt = ev.target.value; });
+  document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'f-scene') S.form.sceneText = String(ev.target.value || '').slice(0, sceneTextMax()); });
 
   // Ticking clock: pairing countdown + signed-link expiry, without re-rendering the whole panel.
   var expiredShown = false;
