@@ -129,11 +129,83 @@ const HERO = {
 }
 
 // Abre com o render pronto, em tela cheia: o primeiro impacto é o resultado.
+// Lente do hero: onde o mouse (ou o dedo pressionado) passa, o render vira o print
+// do SketchUp que o gerou. Posição e raio seguem o alvo com suavização, direto no
+// estilo (sem re-render do React).
+function useHeroLens(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const cur = { x: 0, y: 0, r: 0 }
+    const tgt = { x: 0, y: 0, r: 0 }
+    let raf = 0
+    let placed = false
+
+    const radius = () => Math.max(110, Math.min(220, el.clientWidth * 0.14))
+    const paint = () => {
+      el.style.setProperty('--lx', `${cur.x}px`)
+      el.style.setProperty('--ly', `${cur.y}px`)
+      el.style.setProperty('--lr', `${cur.r}px`)
+    }
+    // Suavização por tempo (não por quadro): o mesmo ritmo a 30, 60 ou 120 Hz.
+    let last = 0
+    const tick = (now: number) => {
+      const dt = last ? Math.min(now - last, 100) : 16
+      last = now
+      const k = reduce ? 1 : 1 - Math.exp(-dt / 70)
+      const kr = reduce ? 1 : 1 - Math.exp(-dt / 110)
+      cur.x += (tgt.x - cur.x) * k
+      cur.y += (tgt.y - cur.y) * k
+      cur.r += (tgt.r - cur.r) * kr
+      paint()
+      const done = Math.abs(tgt.x - cur.x) < 0.3 && Math.abs(tgt.y - cur.y) < 0.3 && Math.abs(tgt.r - cur.r) < 0.3
+      if (done) { raf = 0; last = 0 } else raf = requestAnimationFrame(tick)
+    }
+    const run = () => { if (!raf) raf = requestAnimationFrame(tick) }
+    const at = (e: PointerEvent) => {
+      const b = el.getBoundingClientRect()
+      tgt.x = e.clientX - b.left
+      tgt.y = e.clientY - b.top
+      // A lente nasce onde o ponteiro entrou, em vez de deslizar desde o canto.
+      if (!placed) { cur.x = tgt.x; cur.y = tgt.y; placed = true }
+    }
+    const show = (e: PointerEvent) => { at(e); tgt.r = radius(); el.dataset.lens = 'on'; run() }
+    const hide = () => { tgt.r = 0; placed = cur.r > 1; delete el.dataset.lens; run() }
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && !el.dataset.lens) return
+      if (e.pointerType === 'mouse' && !el.dataset.lens) { show(e); return }
+      at(e); run()
+    }
+    const down = (e: PointerEvent) => { if (e.pointerType !== 'mouse') show(e) }
+    const up = (e: PointerEvent) => { if (e.pointerType !== 'mouse') hide() }
+
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', hide)
+    el.addEventListener('pointerleave', hide)
+    return () => {
+      cancelAnimationFrame(raf)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', hide)
+      el.removeEventListener('pointerleave', hide)
+    }
+  }, [ref])
+}
+
 function Hero() {
+  const ref = useRef<HTMLElement>(null)
+  useHeroLens(ref)
   return (
-    <section className={styles.hero} aria-label="SpaceNode 3.0">
+    <section ref={ref} className={styles.hero} aria-label="SpaceNode 3.0">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode, projeto da ${HERO.credit}`} fetchPriority="high" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className={`${styles.heroImg} ${styles.heroLensImg}`} src={HERO.base} alt="" aria-hidden="true" fetchPriority="low" decoding="async" />
+      <div className={styles.heroLensRing} aria-hidden="true"><span>Print do SketchUp</span></div>
       <div className={styles.heroShade} />
       <div className={styles.heroTitle}>
         <p className={styles.heroBrand}>
@@ -144,7 +216,10 @@ function Hero() {
         <p className={styles.heroScroll}>Role para ver <span aria-hidden="true">↓</span></p>
       </div>
       <div className={styles.heroMeta}>
-        <span>Render SpaceNode</span>
+        <span>
+          <span className={styles.heroHintHover}>Passe o mouse para ver o print do SketchUp</span>
+          <span className={styles.heroHintTouch}>Toque e segure para ver o print do SketchUp</span>
+        </span>
         <span>{HERO.scene} · {HERO.credit}</span>
       </div>
     </section>

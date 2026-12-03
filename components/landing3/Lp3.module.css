@@ -69,6 +69,54 @@
 .hero .heroImg { object-position: 50% 78%; animation: heroIn 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @keyframes heroIn { from { transform: scale(1.06); opacity: 0.4; } }
 
+/* Lente: o print do SketchUp aparece num círculo em volta do ponteiro.
+   --lx/--ly/--lr vêm do useHeroLens; com --lr 0 nada aparece. */
+.hero {
+  --lx: 50%;
+  --ly: 50%;
+  --lr: 0px;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.hero img { pointer-events: none; }
+.hero .heroLensImg {
+  will-change: mask-image;
+  -webkit-mask-image: radial-gradient(circle var(--lr) at var(--lx) var(--ly), #000 82%, transparent 100%);
+  mask-image: radial-gradient(circle var(--lr) at var(--lx) var(--ly), #000 82%, transparent 100%);
+}
+.heroLensRing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--lr) * 2);
+  height: calc(var(--lr) * 2);
+  transform: translate(calc(var(--lx) - var(--lr)), calc(var(--ly) - var(--lr)));
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.hero[data-lens] .heroLensRing { opacity: 1; }
+.heroLensRing span {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+.heroHintTouch { display: none; }
+@media (hover: none) {
+  .heroHintHover { display: none; }
+  .heroHintTouch { display: inline; }
+}
+
 /* Reveal: a mesma cena volta ao print com a cortina guiada pelo scroll. */
 .reveal { position: relative; height: 320vh; margin-bottom: clamp(80px, 14vh, 140px); }
 .reveal .heroImg { object-position: 50% 78%; }
@@ -712,7 +760,7 @@
   /* A cena é bem larga (2,17:1): no celular o recorte vai para a ilha e a mesa. */
   .hero .heroImg, .reveal .heroImg { object-position: 58% 80%; }
   .reveal { height: 280vh; }
-  .heroMeta span:last-child { display: none; }
+  .heroMeta > span:last-child { display: none; }
   .navLinks a:first-child { display: none; }
   .stepsGrid { grid-template-columns: 1fr; }
   .step, .step + .step { padding: 28px 0; border-left: 0; border-bottom: 1px solid var(--line); }
