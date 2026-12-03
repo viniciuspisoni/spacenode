@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 }
 
-const UPDATED_AT = '3 de dezembro de 2026'
+const UPDATED_AT = '7 de dezembro de 2026'
 
 export default function PrivacidadePage() {
   return (
