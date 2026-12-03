@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sn-archicad-e2e-'))
 
-// ── real PNGs (capture 1280x720, Rigel options 2048x1152 and 1536x1024) ──────
+// ── real PNGs (capture 1280x720, Rigel image 2048x1152) ──────────────────────
 function png(w, h) {
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
   const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
@@ -106,9 +106,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/api/render3') {
       if (!authed(req, res)) return
       const b = JSON.parse(body.toString()); seen.renders.push(b)
+      // Rigel since 03/12: one image, 10 Nodes.
       return json(res, 200, { outputs: [
-        { url: `${origin}/files/out.png?sig=1`, renderId: RENDER_ID, variant: 'base' },
-        { url: `${origin}/files/out2.png?sig=2`, renderId: RENDER2_ID, variant: 'v2' }], failed: 0, nodesCharged: 20, refunded: 0, totalBalance: 100 })
+        { url: `${origin}/files/out.png?sig=1`, renderId: RENDER_ID, variant: 'v2' }], failed: 0, nodesCharged: 10, refunded: 0, totalBalance: 100 })
     }
     if (req.method === 'GET' && (p === '/files/out.png' || p === '/files/out2.png')) {
       assert.ok(!req.headers.authorization, 'download must not carry the bearer')
@@ -168,7 +168,7 @@ assert.ok(seen.refreshes >= 1, 'token refresh path was exercised over real HTTP'
 assert.equal(seen.staleUse, 0, 'no request used a rotated-out token')
 assert.ok(!out.includes(DEVICE_SECRET) && !out.includes('access-1'), 'secrets never reach client output')
 const savedPath = /SAVED_PATH=(.*)/.exec(out)?.[1]
-assert.ok(savedPath && fs.readFileSync(savedPath.trim()).equals(render2Png), 'saved file is the CHOSEN option (2), byte for byte')
+assert.ok(savedPath && fs.readFileSync(savedPath.trim()).equals(renderPng), 'saved file is the render, byte for byte')
 const order = seen.requests.filter((r) => /uploads\/sign|storage\/upload|api\/render3/.test(r)).join(' > ')
 assert.equal(order, 'POST /api/uploads/sign > PUT /storage/upload/sign/space-mestres/render/source/u1/e2e.png > POST /api/render3/read > POST /api/render3')
 console.log('\nE2E OK —', seen.requests.length, 'requests;', 'refreshes:', seen.refreshes, '; work dir:', work)

@@ -78,7 +78,7 @@ assert.match(ui.markup(), /Testar captura 3D/)
 const catalog = slim(fixture)
 catalog.render3.engines[0].name = '<img src=x onerror=alert(1)>'
 ui.receive('catalog', { catalog })
-assert.match(ui.markup(), /Gerar render · 20 Nodes/)          // Rigel is the default; price is per click
+assert.match(ui.markup(), /Gerar render · 10 Nodes/)          // Rigel is the default; price is per click
 assert.ok(ui.markup().includes('&lt;img src=x onerror=alert(1)&gt;'))
 assert.ok(!ui.markup().includes('<img src=x onerror=alert(1)>'))
 assert.ok(!/resolu/i.test(ui.markup()), '3.0 has no resolution picker')
@@ -122,11 +122,18 @@ assert.match(ui.markup(), /data-act="generate" disabled/)
 
 ui.receive('capture', { width: 1920, height: 1080, diagnostic: true })
 assert.match(ui.markup(), /Captura 3D concluída/)
-ui.receive('result', { renderId: 'render-1', outputUrl: 'javascript:alert(1)', nodesCharged: 20 })
+ui.receive('result', { renderId: 'render-1', outputUrl: 'javascript:alert(1)', nodesCharged: 10 })
 assert.ok(!ui.markup().includes('src="javascript:'))
 
-// Rigel: two options side by side; picking one goes to C++ (it owns the current image).
+// Rigel (one image since 03/12): no strip.
 const now = Math.floor(Date.now() / 1000)
+ui.receive('result', { render3: true, optionIndex: 0, outputUrl: 'https://spacenode.app/a.png', renderId: 'render-a', nodesCharged: 10, engineName: 'Rigel 3.0', light: 'noite', fixtures: 'on', signedAt: now,
+  options: [{ outputUrl: 'https://spacenode.app/a.png', renderId: 'render-a' }] })
+assert.match(ui.markup(), /src="https:\/\/spacenode.app\/a.png"/)
+assert.ok(!ui.markup().includes('data-act="chooseOption"'), 'one image = no strip')
+assert.match(ui.markup(), /Rigel 3.0/)
+
+// Two options side by side (generic: no engine returns two today); picking one goes to C++ (it owns the current image).
 const two = { render3: true, optionIndex: 0, outputUrl: 'https://spacenode.app/a.png', renderId: 'render-a', nodesCharged: 20, engineName: 'Rigel 3.0', light: 'noite', fixtures: 'on', signedAt: now,
   options: [{ outputUrl: 'https://spacenode.app/a.png', renderId: 'render-a' }, { outputUrl: 'https://spacenode.app/b.png', renderId: 'render-b' }] }
 ui.receive('result', two)
@@ -161,8 +168,8 @@ ui.click('restore')
 assert.equal(ui.sent.at(-1).type, 'restoreRender')
 assert.equal(ui.sent.at(-1).payload.id, 'render-2')
 
-ui.receive('error', { scope: 'generate', code: 'render3_refunded', refunded: 20, totalBalance: 120 })
-assert.match(ui.markup(), /Devolvemos os 20 Nodes/)
+ui.receive('error', { scope: 'generate', code: 'render3_refunded', refunded: 10, totalBalance: 120 })
+assert.match(ui.markup(), /Devolvemos os 10 Nodes/)
 assert.match(ui.markup(), /120 Nodes/)
 ui.receive('error', { scope: 'generate', code: 'render3_unavailable' })
 assert.match(ui.markup(), /ainda não está liberado/)
@@ -178,7 +185,7 @@ en.receive('connection', { status: 'connected', email: 'user@example.test' })
 en.receive('catalog', { catalog: slim(fixture) })
 assert.match(en.markup(), /Late afternoon/)
 assert.match(en.markup(), /Keep original/)
-assert.match(en.markup(), /Generate render · 20 Nodes/)
+assert.match(en.markup(), /Generate render · 10 Nodes/)
 en.receive('error', { scope: 'generate', code: 'render3_refunded', refunded: 15 })
 assert.match(en.markup(), /We returned the 15 Nodes/)
 

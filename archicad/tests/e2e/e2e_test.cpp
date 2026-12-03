@@ -66,7 +66,7 @@ std::string Env (const char* name)
 
 } // namespace
 
-TEST (e2e_pair_catalog_capture_upload_read_render3_choose_save_over_real_http)
+TEST (e2e_pair_catalog_capture_upload_read_render3_save_over_real_http)
 {
 	const std::string base = Env ("SN_E2E_BASE_URL");
 	CHECK (!base.empty ());
@@ -107,15 +107,11 @@ TEST (e2e_pair_catalog_capture_upload_read_render3_choose_save_over_real_http)
 	CHECK (reading["readingOk"].AsBool ());
 	CHECK_EQ (reading["surfaces"].Size (), static_cast<std::size_t> (2));
 	const Json result = log.WaitFor ("result", 1, 60000);
-	CHECK_EQ (result["nodesCharged"].AsNumber (), 20.0);
-	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (2));
+	// Rigel since 03/12: one image, 10 Nodes.
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 10.0);
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (1));
 	CHECK (IsSafeUrl (result["outputUrl"].AsString ()));
-
-	// Rigel's second option becomes the current image; that is the one saved.
-	controller->Handle ("chooseOption", Json::Parse (R"({"index":1})"));
-	const Json chosen = log.WaitFor ("result", 2, 5000);
-	CHECK_EQ (chosen["optionIndex"].AsNumber (), 1.0);
-	CHECK (chosen["outputUrl"].AsString ().find ("/files/out2.png") != std::string::npos);
+	CHECK (result["outputUrl"].AsString ().find ("/files/out.png") != std::string::npos);
 
 	controller->Handle ("save", Json ());
 	const Json saved = log.WaitFor ("saved", 1, 30000);

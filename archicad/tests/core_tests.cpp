@@ -29,7 +29,7 @@ static const char* kCatalog = R"({
  "version":11,
  "engines":[{"id":"vega","name":"Vega","resolutions":[{"id":"hd","label":"HD","nodes":10}]}],
  "render3":{
-  "engines":[{"id":"rigel","name":"Rigel 3.0","nodes":20,"options":2},{"id":"sirius","name":"Sirius 3.0","nodes":30,"options":1}],
+  "engines":[{"id":"rigel","name":"Rigel 3.0","nodes":10,"options":1},{"id":"sirius","name":"Sirius 3.0","nodes":30,"options":1}],
   "defaults":{"engine":"rigel","light":"original","fixtures":"preserve"},
   "lights":[{"id":"original","label":"Original"},{"id":"dia","label":"Dia"},{"id":"entardecer","label":"Entardecer"},{"id":"noite","label":"Noite"}],
   "fixtures":[{"id":"preserve","label":"Manter"},{"id":"on","label":"Acesas"},{"id":"off","label":"Apagadas"}],
@@ -160,10 +160,10 @@ TEST (generation_validate_and_payload)
 	CHECK (HasRender3 (cat));
 	CHECK (!HasRender3 (Json::Parse (kCatalogNo3)));
 	CHECK (!HasRender3 (Json::Parse (R"({"render3":{"engines":[]}})")));
-	CHECK_EQ (Render3Cost (cat, "rigel"), 20);
+	CHECK_EQ (Render3Cost (cat, "rigel"), 10);
 	CHECK_EQ (Render3Cost (cat, "sirius"), 30);
 	CHECK_EQ (Render3Cost (cat, "vega"), -1);   // classic engines are not 3.0
-	CHECK_EQ (Render3OptionCount (cat, "rigel"), 2);
+	CHECK_EQ (Render3OptionCount (cat, "rigel"), 1);
 	CHECK_EQ (Render3OptionCount (cat, "nope"), 1);
 	CHECK_EQ (Render3SceneTextMax (cat), static_cast<std::size_t> (40));
 	CHECK_EQ (Render3SceneTextMax (Json::Parse (R"({"render3":{"engines":[{"id":"a"}]}})")), kDefaultSceneTextMax);
@@ -312,8 +312,9 @@ struct Rig {
 			CHECK_EQ (b["projectType"].AsString (), std::string ("exterior"));   // from the reading, not the panel
 			CHECK_EQ (b["client"]["kind"].AsString (), std::string ("archicad"));
 			CHECK_EQ (b["modelFacts"]["camera"]["fovDeg"].AsNumber (), 50.0);
+			// Rigel since 03/12: one image, 10 Nodes.
 			return FakeHttp::Json200 (std::string (R"({"outputs":[{"url":"https://cdn.test/out.png","renderId":")") + kUuid +
-				R"(","variant":"base"},{"url":"https://cdn.test/out2.png","renderId":")" + kUuid2 + R"(","variant":"v2"}],"failed":0,"nodesCharged":20,"refunded":0,"totalBalance":80})");
+				R"(","variant":"v2"}],"failed":0,"nodesCharged":10,"refunded":0,"totalBalance":90})");
 		});
 		http->On ("GET /out.png", [] (const HttpRequest&) { return FakeHttp::Json200 (MakePng (2048, 1152)); });
 		http->On ("GET /out2.png", [] (const HttpRequest&) { return FakeHttp::Json200 (MakePng (1536, 1024)); });
@@ -506,14 +507,14 @@ TEST (flow_render3_success_choose_option_and_save)
 	CHECK (!reading["reused"].AsBool (true));
 	const Json result = rig.log.WaitFor ("result");
 	CHECK (result["render3"].AsBool ());
-	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (2));
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (1));
 	CHECK_EQ (result["optionIndex"].AsNumber (-1), 0.0);
 	CHECK_EQ (result["outputUrl"].AsString (), std::string ("https://cdn.test/out.png"));
 	CHECK_EQ (result["originalUrl"].AsString (), std::string ("https://cdn.test/render3-source/u/in.png"));
 	CHECK_EQ (result["engineName"].AsString (), std::string ("Rigel 3.0"));
 	CHECK_EQ (result["light"].AsString (), std::string ("dia"));
-	CHECK_EQ (result["nodesCharged"].AsNumber (), 20.0);
-	CHECK_EQ (result["totalBalance"].AsNumber (), 80.0);
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 10.0);
+	CHECK_EQ (result["totalBalance"].AsNumber (), 90.0);
 	CHECK_EQ (rig.generateCalls.load (), 1);
 	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
 	{
@@ -531,7 +532,47 @@ TEST (flow_render3_success_choose_option_and_save)
 		CHECK_EQ (order[3], std::string ("POST /api/render3"));
 	}
 
-	// The 2nd option becomes the current one: Save / Open follow it.
+	// One image: there is no 2nd option to choose.
+	Json outOfRange = Json::MakeObject ();
+	outOfRange.Set ("index", 1);
+	rig.controller->Handle ("chooseOption", outOfRange);
+	CHECK_EQ (rig.log.Count ("result"), 1);
+
+	rig.controller->Handle ("save", Json ());
+	const Json saved = rig.log.WaitFor ("saved");
+	const std::string path = saved["path"].AsString ();
+	std::string slashed = path;   // JoinPath uses '\' on Windows
+	std::replace (slashed.begin (), slashed.end (), '\\', '/');
+	CHECK (slashed.rfind ("/pictures/SpaceNode/spacenode-archicad-20260921", 0) == 0);
+	CHECK (path.size () > 4 && path.substr (path.size () - 4) == ".png");
+	{
+		std::lock_guard<std::mutex> l (rig.shell->m_);
+		CHECK (rig.shell->files.count (path) == 1);
+		if (rig.shell->files.count (path) == 1) CHECK_EQ (rig.shell->files[path], MakePng (2048, 1152));
+	}
+	rig.controller->Handle ("reveal", Json ());
+	CHECK_EQ (rig.shell->revealed.size (), static_cast<std::size_t> (1));
+	rig.controller->Handle ("openResult", Json ());
+	CHECK_EQ (rig.shell->Opened ().back (), std::string ("https://cdn.test/out.png"));
+}
+
+// No engine returns two options since 03/12 (Rigel went to one image), but the
+// add-on stays generic: as many options as the route returns, and the chosen
+// one is what Save / Open follow.
+TEST (flow_render3_choose_option_when_the_route_returns_two)
+{
+	Rig rig;
+	rig.ConnectAndLoad ();
+	rig.http->On ("POST /api/render3", [] (const HttpRequest&) {
+		return FakeHttp::Json200 (std::string (R"({"outputs":[{"url":"https://cdn.test/out.png","renderId":")") + kUuid +
+			R"(","variant":"base"},{"url":"https://cdn.test/out2.png","renderId":")" + kUuid2 + R"(","variant":"v2"}],"failed":0,"nodesCharged":20,"refunded":0,"totalBalance":80})");
+	});
+	rig.controller->Handle ("generate", rig.Options ());
+	const Json result = rig.log.WaitFor ("result");
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (2));
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 20.0);
+	rig.log.WaitMatch ("busy", [] (const Json& p) { return !p["busy"].AsBool (true); });
+
 	Json pick = Json::MakeObject ();
 	pick.Set ("index", 1);
 	rig.controller->Handle ("chooseOption", pick);
@@ -546,18 +587,12 @@ TEST (flow_render3_success_choose_option_and_save)
 
 	rig.controller->Handle ("save", Json ());
 	const Json saved = rig.log.WaitFor ("saved");
-	const std::string path = saved["path"].AsString ();
-	std::string slashed = path;   // JoinPath uses '\' on Windows
-	std::replace (slashed.begin (), slashed.end (), '\\', '/');
-	CHECK (slashed.rfind ("/pictures/SpaceNode/spacenode-archicad-20260921", 0) == 0);
-	CHECK (path.size () > 4 && path.substr (path.size () - 4) == ".png");
 	{
 		std::lock_guard<std::mutex> l (rig.shell->m_);
+		const std::string path = saved["path"].AsString ();
 		CHECK (rig.shell->files.count (path) == 1);
 		if (rig.shell->files.count (path) == 1) CHECK_EQ (rig.shell->files[path], MakePng (1536, 1024));   // the chosen option
 	}
-	rig.controller->Handle ("reveal", Json ());
-	CHECK_EQ (rig.shell->revealed.size (), static_cast<std::size_t> (1));
 	rig.controller->Handle ("openResult", Json ());
 	CHECK_EQ (rig.shell->Opened ().back (), std::string ("https://cdn.test/out2.png"));
 }
@@ -686,12 +721,12 @@ TEST (flow_all_options_failed_is_refunded)
 	Rig rig;
 	rig.ConnectAndLoad ();
 	rig.http->On ("POST /api/render3", [] (const HttpRequest&) {
-		return FakeHttp::Json200 (R"({"error":"Não conseguimos gerar agora. Seus nodes foram devolvidos. Tente de novo.","refunded":20,"totalBalance":100})", 502);
+		return FakeHttp::Json200 (R"({"error":"Não conseguimos gerar agora. Seus nodes foram devolvidos. Tente de novo.","refunded":10,"totalBalance":100})", 502);
 	});
 	rig.controller->Handle ("generate", rig.Options ());
 	const Json e = rig.log.WaitMatch ("error", [] (const Json& p) { return ScopeIs (p, "generate"); });
 	CHECK_EQ (e["code"].AsString (), std::string ("render3_refunded"));
-	CHECK_EQ (e["refunded"].AsNumber (), 20.0);
+	CHECK_EQ (e["refunded"].AsNumber (), 10.0);
 	CHECK_EQ (rig.log.Count ("result"), 0);
 }
 
@@ -706,7 +741,7 @@ TEST (flow_upload_failure_is_not_charged)
 	CHECK_EQ (rig.generateCalls.load (), 0);
 }
 
-TEST (flow_network_loss_recovers_both_paid_options)
+TEST (flow_network_loss_recovers_the_paid_image)
 {
 	Rig rig;
 	rig.ConnectAndLoad ();
@@ -722,9 +757,9 @@ TEST (flow_network_loss_recovers_both_paid_options)
 	rig.controller->Handle ("generate", rig.Options ());
 	const Json result = rig.log.WaitFor ("result");
 	CHECK (result["recovered"].AsBool ());
-	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (2));
-	CHECK_EQ (result["outputUrl"].AsString (), std::string ("https://cdn.test/base.png"));   // oldest = 1st option
-	CHECK_EQ (result["nodesCharged"].AsNumber (), 20.0);
+	CHECK_EQ (result["options"].Size (), static_cast<std::size_t> (1));   // Rigel makes one image: no more than that is adopted
+	CHECK_EQ (result["outputUrl"].AsString (), std::string ("https://cdn.test/base.png"));   // oldest row of this click
+	CHECK_EQ (result["nodesCharged"].AsNumber (), 10.0);
 }
 
 TEST (flow_network_loss_without_match_reports_lost)

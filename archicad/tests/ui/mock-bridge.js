@@ -3,14 +3,14 @@
 //   #lowres  small capture warning    #no3d  capture fails    #short  low balance
 //   #lost    generation connection loss   #expire  signed link already old
 //   #no3     account without the 3.0 block    #noread  reading failed (render still runs)
-//   #refund  every option failed and was refunded    #half  one of Rigel's two options failed
+//   #refund  every option failed and was refunded    #half  one of two options failed (needs an engine with 2)
 (function () {
   var hash = location.hash || '';
   var base = location.origin;
   var balance = hash.indexOf('short') >= 0 ? 6 : 90;
   var render3 = {
     engines: [
-      { id: 'rigel', name: 'Rigel 3.0', nodes: 20, options: 2 },
+      { id: 'rigel', name: 'Rigel 3.0', nodes: 10, options: 1 },
       { id: 'antares', name: 'Antares 3.0', nodes: 15, options: 1 },
       { id: 'altair', name: 'Altair 3.0', nodes: 15, options: 1 },
       { id: 'sirius', name: 'Sirius 3.0', nodes: 30, options: 1 }

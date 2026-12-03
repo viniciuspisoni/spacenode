@@ -21,8 +21,9 @@ struct ApiConfig {
 	int generateTimeoutSeconds = 320;                       // /api/render3 maxDuration = 300
 	int readTimeoutSeconds = 75;                            // /api/render3/read maxDuration = 60
 	// Lost connection after POST /api/render3: the server keeps generating
-	// (and charging). Wait for the whole click (2 options x 150 s run in
-	// parallel) before looking for its rows in the history.
+	// (and charging). Wait for the whole click (one image per engine since
+	// 03/12; options run in parallel, ~150 s each) before looking for its
+	// rows in the history.
 	int recoverWaitSeconds = 170;
 	int recoverMinWaitSeconds = 8;
 	int pollIntervalOverrideMs = 0;                         // tests only: replaces the server's pollInterval
