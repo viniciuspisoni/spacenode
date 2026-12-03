@@ -30,14 +30,32 @@ const FACTS = [
   { value: String(FREE_SIGNUP_NODES), label: 'nodes grátis para testar, sem cartão' },
 ] as const
 
+// Nodes dos outros motores 3.0 (lib/render3/config.ts, RENDER3_ENGINES). Repetidos aqui pelo
+// mesmo motivo do RIGEL_NODES: importar de lá quando a #370 entrar.
+const ENGINE_NODES = { antares: 15, quasar: 15, sirius: 30 } as const
+
+// Perguntas do lançamento (03/12/2026). O seletor de motores do app não tem descrição para
+// não direcionar a escolha (dono, 02/12): aqui também só nome e preço, sem "melhor para X".
 const FAQS = [
+  {
+    q: 'O que muda no 3.0?',
+    a: 'Antes de gerar, a SpaceNode lê o print: cada superfície, cada material e de onde vem a luz. O render sai dessa leitura, preso à sua câmera, com a exposição ajustada ao original. Na mesma tela você escolhe a luz (original, dia, entardecer ou noite) e pode trocar o material de qualquer superfície lida, inclusive mandando a foto de uma amostra.',
+  },
+  {
+    q: 'Qual motor escolher?',
+    a: `São quatro motores 3.0, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e Quasar 3.0 (${ENGINE_NODES.antares} nodes cada) e Sirius 3.0 (${ENGINE_NODES.sirius} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
+  },
+  {
+    q: 'Os motores anteriores continuam?',
+    a: 'Sim. Os motores clássicos seguem no app, a um clique da tela do 3.0, com os mesmos nomes de sempre.',
+  },
   {
     q: 'O render vai mudar o meu projeto?',
     a: 'A 3.0 lê o print antes de gerar e confere câmera e exposição contra o original. Ainda assim, a IA pode alterar detalhes: compare com o print antes de levar ao cliente, como nos exemplos desta página.',
   },
   {
-    q: 'Preciso escolher qual IA usar?',
-    a: 'Não. Você escolhe o que quer fazer; a SpaceNode escolhe, em cada recurso, a tecnologia que entregou melhor nos nossos testes com projetos reais.',
+    q: 'Preciso entender de IA?',
+    a: 'Não. Você escolhe o motor pelo resultado, sem escrever comando. Quais modelos rodam por trás de cada motor e de cada recurso é a SpaceNode que testa e decide, com projetos reais.',
   },
   {
     q: 'Funciona com o que eu já uso?',
@@ -45,11 +63,11 @@ const FAQS = [
   },
   {
     q: 'Posso testar sem cartão?',
-    a: `Sim. O cadastro dá ${FREE_SIGNUP_NODES} nodes grátis, sem cartão, e o teste não vira assinatura sozinho. Para continuar, você escolhe um plano e confirma a compra.`,
+    a: `Sim. O cadastro dá ${FREE_SIGNUP_NODES} nodes grátis, sem cartão, o bastante para ≈ ${rendersFor(FREE_SIGNUP_NODES)} renders no Rigel 3.0. O teste não vira assinatura sozinho: para continuar, você escolhe um plano e confirma a compra.`,
   },
   {
     q: 'As imagens são minhas?',
-    a: 'São. Use em apresentações, portfólio, redes sociais e impressão, em até 4K.',
+    a: 'São. Use em apresentações, portfólio, redes sociais e impressão. Os renders do 3.0 saem em 2K; para imprimir grande, o Ampliar aumenta a resolução.',
   },
 ] as const
 
