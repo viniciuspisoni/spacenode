@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { recordRevisionUsage } from '@/lib/nodi/revisions/usage'
 import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { amount } from './aggregate'
@@ -23,8 +24,10 @@ export function observeApiCall<T>(metadata: { provider: string; endpoint: string
     try { measured = measure?.(value) ?? {} } catch { /* telemetry must not fail delivery */ }
     return { id, created_at: new Date(start).toISOString(), module: costModule(metadata.context), provider: normalizeProvider(metadata.provider), endpoint: metadata.endpoint, request_id: measured.requestId ?? null, status: 'completed', estimated_usd: amount(measured.usd), real_usd: null, duration_ms: Date.now() - start }
   }, () => ({ id, created_at: new Date(start).toISOString(), module: costModule(metadata.context), provider: normalizeProvider(metadata.provider), endpoint: metadata.endpoint, request_id: null, status: 'failed', estimated_usd: null, real_usd: null, duration_ms: Date.now() - start }))
+  const usage = observation.then(e => recordRevisionUsage({provider:e.provider,endpoint:e.endpoint,status:e.status,cost_event_id:e.id,request_id:e.request_id,estimated_usd:e.estimated_usd}))
   try {
     after(async () => {
+      await usage
       const event = await observation
       if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) return
       try { const { error } = await createAdminClient().from('api_cost_events').insert(event); if (error) console.warn(`[costs] event not persisted: ${error.code}`) }
