@@ -1,0 +1,351 @@
+/* Página do plugin (/sketchup) na identidade da LP do 3.0
+   (components/landing3/Lp3.module.css): preto, Geist 600 com tracking
+   negativo, eyebrow em caixa alta cinza, listas com hairline, revelação ao
+   entrar e CTA em pílula branca. Tokens e escalas são os mesmos da LP: se
+   mudarem lá, mudam aqui. */
+.page {
+  --ink: #f5f5f3;
+  --mute: #7a7a76;
+  --line: rgba(255, 255, 255, 0.12);
+  /* Azul dos destaques (docs/BRAND.md): só em detalhe, nunca em texto
+     pequeno sobre o preto. */
+  --blue: var(--color-azul-destaques, #4d6685);
+  --out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  position: relative;
+  min-height: 100vh;
+  background: #000;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.page a { color: inherit; }
+.page ::selection { background: var(--blue); color: #fff; }
+
+.eyebrow {
+  margin: 0 0 20px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+/* ── Nav ─────────────────────────────────────────── */
+.nav {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px clamp(20px, 4vw, 48px);
+}
+.nav::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -40px;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+.navLogo { display: inline-flex; color: #fff; }
+.navLogo svg, .heroBrand svg { shape-rendering: geometricPrecision; }
+.navLinks { display: flex; align-items: center; gap: 22px; font-size: 14px; }
+.navLinks a { text-decoration: none; color: #fff; }
+.navCta {
+  padding: 9px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  transition: border-color 0.2s;
+}
+.navCta:hover { border-color: #fff; }
+
+/* ── Hero: só tipografia ─────────────────────────── */
+.hero {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.heroTitle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 120px 20px 96px;
+  text-align: center;
+}
+.heroBrand {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 14px;
+  margin: 0 0 28px;
+  color: #fff;
+}
+.heroTag {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.heroTitle h1 {
+  margin: 0;
+  font-size: clamp(52px, 11vw, 176px);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+}
+.heroActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  margin-top: 56px;
+}
+.heroBrand, .heroTitle h1, .heroActions { animation: rise 1.2s var(--out) both; }
+.heroTitle h1 { animation-delay: 0.08s; }
+.heroActions { animation-delay: 0.2s; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+
+.heroMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 clamp(20px, 4vw, 48px) 24px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+
+/* ── CTAs ────────────────────────────────────────── */
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 30px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000 !important;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 0.25s var(--out);
+}
+.cta:hover { transform: scale(1.04); }
+.cta small { font-size: 12px; font-weight: 500; opacity: 0.5; }
+.linkCta {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 16px;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+  padding-bottom: 4px;
+}
+.linkCta:hover { border-color: #fff; }
+.cta:focus-visible, .linkCta:focus-visible, .navLinks a:focus-visible, .footer a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+/* ── Manifesto: palavras acendem com o scroll ─────── */
+.manifesto {
+  padding: clamp(120px, 22vh, 220px) clamp(20px, 6vw, 96px);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.manifesto p {
+  margin: 0;
+  font-size: clamp(30px, 4.4vw, 64px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.manifesto span { transition: opacity 0.2s linear; }
+
+/* ── Revelação ao entrar ─────────────────────────── */
+.step, .feature, .fact {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.9s var(--out), transform 0.9s var(--out), color 0.3s, border-color 0.3s;
+}
+.seen .step, .seen .feature, .seen .fact { opacity: 1; transform: none; }
+
+/* ── Como funciona ───────────────────────────────── */
+.steps {
+  padding: 0 clamp(20px, 6vw, 96px) clamp(120px, 20vh, 200px);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.stepsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+}
+.step { padding: 32px 32px 0 0; }
+.stepsGrid .step + .step { padding-left: 32px; border-left: 1px solid var(--line); }
+.stepN { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.step h3 {
+  margin: 48px 0 16px;
+  font-size: clamp(48px, 6vw, 88px);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+.step p { margin: 0; max-width: 32ch; font-size: 16px; line-height: 1.55; color: var(--mute); }
+
+/* ── Dentro do modelo ────────────────────────────── */
+.features {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(80px, 12vh, 120px) clamp(20px, 6vw, 96px) clamp(100px, 16vh, 160px);
+}
+.title,
+.install h2 {
+  margin: 0 0 64px;
+  font-size: clamp(36px, 5.6vw, 80px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.title span, .install h2 span { display: block; color: var(--mute); }
+.featureList { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+/* Mesmo gesto da lista de empresas da LP: a linha no centro da tela acende.
+   Aqui a linha apagada continua legível (título a 3:1, texto a 4,5:1), porque
+   o texto é o argumento da página, não um nome decorativo. */
+.feature {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 400px);
+  align-items: center;
+  gap: 12px 48px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+  color: rgba(255, 255, 255, 0.4);
+}
+.feature h3 {
+  margin: 0;
+  font-size: clamp(30px, 4.4vw, 64px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.feature p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--mute); transition: color 0.3s; }
+.feature:hover, .featureActive { color: var(--ink); }
+.feature:hover p, .featureActive p { color: #b4b4af; }
+.featureActive { border-bottom-color: var(--blue); }
+
+.panel { margin-top: 96px; }
+.panelGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+}
+.panelItem { padding: 24px 24px 0 0; }
+.panelItem + .panelItem { padding-left: 24px; border-left: 1px solid var(--line); }
+.panelItem strong { display: block; font-size: clamp(20px, 2vw, 26px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
+.panelItem span { display: block; margin-top: 10px; max-width: 30ch; font-size: 14px; line-height: 1.45; color: var(--mute); }
+
+/* ── Números ─────────────────────────────────────── */
+/* Um pouco menores que os da LP: "2021+" e "1 min" são mais largos que um número de dois dígitos. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 6vw, 96px) clamp(80px, 14vh, 140px);
+}
+.fact { padding: 28px 24px 0 0; border-top: 1px solid var(--line); }
+.fact strong {
+  display: block;
+  font-size: clamp(44px, 5vw, 80px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fact span { display: block; margin-top: 12px; max-width: 20ch; font-size: 14px; line-height: 1.45; color: var(--mute); }
+
+/* ── Instalar ────────────────────────────────────── */
+.install {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(100px, 16vh, 160px) clamp(20px, 6vw, 96px);
+  scroll-margin-top: 24px;
+}
+.install h2 { font-size: clamp(48px, 8vw, 128px); line-height: 0.92; letter-spacing: -0.055em; margin-bottom: 56px; }
+.installSteps {
+  list-style: none;
+  margin: 0 0 48px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+}
+.installSteps .step { padding: 24px 24px 0 0; }
+.installSteps p { margin: 14px 0 0; max-width: 26ch; font-size: 18px; line-height: 1.4; color: var(--ink); }
+.note { margin: 32px 0 0; max-width: 56ch; font-size: 14px; line-height: 1.55; color: var(--mute); }
+
+/* ── Fecho ───────────────────────────────────────── */
+.close {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(140px, 26vh, 260px) 20px;
+}
+.close h2 {
+  margin: 0 0 48px;
+  font-size: clamp(60px, 12vw, 200px);
+  font-weight: 600;
+  line-height: 0.88;
+  letter-spacing: -0.06em;
+}
+.close small { margin-top: 16px; font-size: 13px; color: var(--mute); }
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px clamp(20px, 4vw, 48px) 32px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--mute);
+}
+.footer a { text-decoration: none; }
+.footer a:hover { color: var(--ink); }
+
+/* ── Mobile ──────────────────────────────────────── */
+@media (max-width: 800px) {
+  .navLinks a:first-child { display: none; }
+  .heroActions { flex-direction: column; gap: 24px; margin-top: 44px; }
+  .heroMeta { flex-direction: column; gap: 4px; }
+  .stepsGrid, .installSteps, .panelGrid { grid-template-columns: 1fr; }
+  .step, .stepsGrid .step + .step { padding: 28px 0; border-left: 0; border-bottom: 1px solid var(--line); }
+  .step h3 { margin-top: 20px; }
+  .installSteps .step { padding: 20px 0; }
+  .feature { grid-template-columns: 1fr; padding: 22px 0; }
+  .panelItem, .panelItem + .panelItem { padding: 20px 0; border-left: 0; border-bottom: 1px solid var(--line); }
+  .facts { grid-template-columns: 1fr 1fr; row-gap: 40px; }
+  .footer { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step, .feature, .fact { opacity: 1; transform: none; transition: none; }
+  .heroBrand, .heroTitle h1, .heroActions { animation: none; }
+  .cta, .manifesto span { transition: none; }
+  .cta:hover { transform: none; }
+}

@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { SketchUpLanding } from '@/components/sketchup/SketchUpLanding'
 
 // Casca server-side da página do plugin: só a metadata mora aqui. O
-// conteúdo é Client Component porque usa styled-jsx e o papel de parede
-// (Ambient) — ver components/sketchup/SketchUpLanding.tsx.
+// conteúdo é Client Component (revelação e texto que acende com o scroll,
+// na identidade da LP do 3.0) — ver components/sketchup/SketchUpLanding.tsx.
 
 export const metadata: Metadata = {
   title: 'SpaceNode para SketchUp',
