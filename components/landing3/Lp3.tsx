@@ -391,6 +391,23 @@ function Companies() {
   )
 }
 
+// O lazy nativo do next/image começa a baixar com até ~2.500 px de antecedência em rede lenta:
+// no celular os pares (~400 KB) chegavam junto com a capa. Cada par só monta o comparador
+// quando está a 800 px da tela; até lá fica a moldura vazia na mesma proporção.
+function LazyPair({ aspect, children }: { aspect: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect() } }, { rootMargin: '800px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  if (near) return <>{children}</>
+  return <div ref={ref} className="spn-ba" style={{ aspectRatio: aspect }} aria-hidden="true" />
+}
+
 function Gallery() {
   return (
     <section className={styles.gallery} aria-labelledby="lp3-gallery">
@@ -401,16 +418,18 @@ function Gallery() {
       <div className={styles.galleryGrid}>
         {PAIR_SHOTS.map((item, i) => (
           <figure key={item.key} className={`${styles.galleryItem} ${i === 0 ? styles.galleryWide : ''}`}>
-            <BeforeAfter
-              base={shotBase(item.key)}
-              render={shotSrc(item.key)}
-              caption={item.scene}
-              aspect={i === 0 ? '21 / 9' : '16 / 9'}
-              // Abre mostrando quase todo o render; o print fica numa faixa à esquerda.
-              start={16}
-              labels={['Print original', 'Render SpaceNode']}
-              sizes={i === 0 ? '100vw' : '(max-width: 800px) 100vw, 50vw'}
-            />
+            <LazyPair aspect={i === 0 ? '21 / 9' : '16 / 9'}>
+              <BeforeAfter
+                base={shotBase(item.key)}
+                render={shotSrc(item.key)}
+                caption={item.scene}
+                aspect={i === 0 ? '21 / 9' : '16 / 9'}
+                // Abre mostrando quase todo o render; o print fica numa faixa à esquerda.
+                start={16}
+                labels={['Print original', 'Render SpaceNode']}
+                sizes={i === 0 ? '100vw' : '(max-width: 800px) 100vw, 50vw'}
+              />
+            </LazyPair>
             <figcaption>
               <span>{item.scene}</span>
               <small>{OFFICES[item.office]}</small>
