@@ -24,9 +24,12 @@ interface Props {
   vistas:       Vista[]
   initialPack:  Pack | null
   identity:     ArchitectIdentity | null
+  /** Pro em diante: senha e validade do link do cliente. */
+  clientLinkControls:  boolean
+  initialHasPassword:  boolean
 }
 
-export function PackEditor({ space, vistas, initialPack, identity }: Props) {
+export function PackEditor({ space, vistas, initialPack, identity, clientLinkControls, initialHasPassword }: Props) {
   const [pack, setPack]               = useState<Pack | null>(initialPack)
   const [creating, setCreating]       = useState(false)
   const [saving, setSaving]           = useState(false)
@@ -34,6 +37,10 @@ export function PackEditor({ space, vistas, initialPack, identity }: Props) {
   const [error, setError]             = useState<string | null>(null)
   const [shareUrl, setShareUrl]       = useState<string | null>(null)
   const [copied, setCopied]           = useState(false)
+  const [days, setDays]               = useState<7 | 30 | 90>(90)
+  const [password, setPassword]       = useState('')
+  const [hasPassword, setHasPassword] = useState(initialHasPassword)
+  const [removePassword, setRemovePassword] = useState(false)
 
   // Auto-cria pack draft se não houver
   useEffect(() => {
@@ -98,9 +105,22 @@ export function PackEditor({ space, vistas, initialPack, identity }: Props) {
     setGenSh(true)
     setError(null)
     try {
-      const res = await fetch(`/api/packs/${pack.id}/share`, { method: 'POST' })
+      const body: { days?: number; password?: string | null } = {}
+      if (clientLinkControls) {
+        body.days = days
+        if (password) body.password = password
+        else if (removePassword) body.password = null
+      }
+      const res = await fetch(`/api/packs/${pack.id}/share`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(body),
+      })
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error ?? 'Erro')
+      setHasPassword(Boolean(data.has_password))
+      setPassword('')
+      setRemovePassword(false)
       const url = `${window.location.origin}/p/${data.token}`
       setShareUrl(url)
       setPack(p => p ? { ...p, share_token: data.token, expires_at: data.expires_at } : p)
@@ -210,6 +230,46 @@ export function PackEditor({ space, vistas, initialPack, identity }: Props) {
           </button>
         </div>
       </div>
+
+      {/* Controles do link do cliente: Pro em diante; abaixo disso, o convite ao upgrade. */}
+      {clientLinkControls ? (
+        <div className="spn-glass" style={{
+          marginBottom: 16, padding: '14px 16px', borderRadius: 'var(--r-inner)',
+          display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+        }}>
+          <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)', fontWeight: 500, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+            Link do cliente
+          </span>
+          <select
+            value={days} onChange={e => setDays(Number(e.target.value) as 7 | 30 | 90)}
+            className="spn-input" style={{ flex: '0 0 150px', width: 'auto' }} aria-label="Validade do link"
+          >
+            <option value={7}>Válido por 7 dias</option>
+            <option value={30}>Válido por 30 dias</option>
+            <option value={90}>Válido por 90 dias</option>
+          </select>
+          <input
+            type="password" value={password} autoComplete="new-password"
+            onChange={e => { setPassword(e.target.value); setRemovePassword(false) }}
+            placeholder={hasPassword && !removePassword ? 'Senha definida — digite para trocar' : 'Senha (opcional)'}
+            className="spn-input" style={{ flex: 1, minWidth: 180, width: 'auto' }} aria-label="Senha do link"
+          />
+          {hasPassword && !removePassword && (
+            <button type="button" onClick={() => { setRemovePassword(true); setPassword('') }} className="spn-ghost"
+              style={{ width: 'auto', padding: '6px 12px', fontSize: 11 }}>
+              Remover senha
+            </button>
+          )}
+          {removePassword && (
+            <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>A senha sai quando você gerar o link.</span>
+          )}
+        </div>
+      ) : (
+        <p style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginBottom: 16 }}>
+          Senha e validade escolhida para o link do cliente estão disponíveis a partir do plano Pro.{' '}
+          <Link href="/app/billing" style={{ color: 'var(--color-text-primary)', textDecoration: 'underline' }}>Ver planos</Link>
+        </p>
+      )}
 
       {/* Share URL */}
       {shareUrl && (

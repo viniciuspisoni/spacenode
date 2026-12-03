@@ -7,6 +7,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { notFound, redirect } from 'next/navigation'
 import { PackEditor } from '@/components/spaces/PackEditor'
 import { signStorageUrl, signRows } from '@/lib/storage/signed'
+import { getPayerId } from '@/lib/workspaces/context'
+import { hasClientLinkControls } from '@/lib/plans'
 import type { Space, Vista, Pack, ArchitectIdentity } from '@/lib/spaces/types'
 
 export default async function PackPage({
@@ -45,7 +47,15 @@ export default async function PackPage({
   const spaceRaw = spaceRes.data as Space
   const space: Space = { ...spaceRaw, vista_mestre_url: await signStorageUrl(admin, spaceRaw.vista_mestre_url) }
   const vistas   = (await signRows(admin, vistasRes.data ?? [], ['image_url'])) as Vista[]
-  const pack     = (packRes.data ?? null) as Pack | null
+  const packRaw  = (packRes.data ?? null) as Pack | null
+  // O hash da senha não vai pro navegador: o editor só precisa saber se existe.
+  const pack     = packRaw ? { ...packRaw, password_hash: null } : null
+  const hasPassword = Boolean(packRaw?.password_hash)
+
+  const payerId = (await getPayerId(supabase, user.id)) ?? user.id
+  const { data: payer } = await admin.from('profiles').select('plan').eq('id', payerId).maybeSingle()
+  const clientLinkControls = hasClientLinkControls(payer?.plan)
+
   const identityRaw = (identityRes.data ?? null) as ArchitectIdentity | null
   const identity: ArchitectIdentity | null = identityRaw
     ? { ...identityRaw, logo_url: await signStorageUrl(admin, identityRaw.logo_url) }
@@ -58,6 +68,8 @@ export default async function PackPage({
         vistas={vistas}
         initialPack={pack}
         identity={identity}
+        clientLinkControls={clientLinkControls}
+        initialHasPassword={hasPassword}
       />
     </main>
   )

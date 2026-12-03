@@ -3,7 +3,10 @@
 // desktop + mobile.
 
 import { notFound } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { hasPackAccess, packCookieName } from '@/lib/packs/access'
+import { unlockPack } from './actions'
 import { getAccentColor } from '@/lib/spaces/identity'
 import { getVisualDna } from '@/lib/spaces/dna'
 import { signStorageUrl } from '@/lib/storage/signed'
@@ -20,10 +23,13 @@ const PACK_SIGN_TTL = 60 * 60 * 24 // 24h
 
 export default async function PublicPackPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>
+  searchParams: Promise<{ erro?: string }>
 }) {
   const { slug } = await params
+  const { erro } = await searchParams
   const admin = createAdminClient()
 
   const { data: packRow } = await admin
@@ -37,6 +43,15 @@ export default async function PublicPackPage({
   // eslint-disable-next-line react-hooks/purity -- Server Component runs once per request; Date.now() is OK here
   if (pack.expires_at && new Date(pack.expires_at).getTime() < Date.now()) {
     notFound()
+  }
+
+  // Link com senha (Pro+): sem o cookie de acesso, nada do projeto é lido nem
+  // renderizado — só o formulário.
+  if (pack.password_hash) {
+    const cookieStore = await cookies()
+    if (!hasPackAccess(pack.id, pack.password_hash, cookieStore.get(packCookieName(slug))?.value)) {
+      return <PasswordGate slug={slug} wrong={erro === '1'} />
+    }
   }
 
   // `space_id` e `vistas_ordered` são gravados pelo dono do pack (policy
@@ -280,6 +295,43 @@ export default async function PublicPackPage({
           .ppk-grid-2 { grid-template-columns: repeat(2, 1fr) !important; }
         }
       `}</style>
+    </div>
+  )
+}
+
+function PasswordGate({ slug, wrong }: { slug: string; wrong: boolean }) {
+  return (
+    <div style={{
+      minHeight: '100vh', background: '#fafafa', color: '#1a1a1a',
+      fontFamily: 'var(--font-sans, system-ui, sans-serif)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24,
+    }}>
+      <form action={unlockPack} style={{
+        width: '100%', maxWidth: 360, background: '#fff', border: '1px solid #e5e5ea',
+        borderRadius: 14, padding: '28px 24px', display: 'grid', gap: 14,
+      }}>
+        <input type="hidden" name="slug" value={slug} />
+        <div>
+          <h1 style={{ fontSize: 20, fontWeight: 500, letterSpacing: '-0.02em' }}>Apresentação protegida</h1>
+          <p style={{ fontSize: 13, color: '#6e6e73', marginTop: 6, lineHeight: 1.5 }}>
+            Digite a senha que você recebeu para ver este projeto.
+          </p>
+        </div>
+        <input
+          type="password" name="password" required autoFocus autoComplete="off" placeholder="Senha"
+          style={{
+            height: 42, padding: '0 12px', fontSize: 14, borderRadius: 10,
+            border: `1px solid ${wrong ? '#c0392b' : '#d2d2d7'}`, outline: 'none',
+          }}
+        />
+        {wrong && <div style={{ fontSize: 12, color: '#c0392b' }}>Senha incorreta. Tente de novo.</div>}
+        <button type="submit" style={{
+          height: 42, borderRadius: 10, border: 'none', background: '#1a1a1a', color: '#fff',
+          fontSize: 14, fontWeight: 500, cursor: 'pointer',
+        }}>
+          Ver projeto
+        </button>
+      </form>
     </div>
   )
 }
