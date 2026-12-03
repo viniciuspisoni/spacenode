@@ -16,8 +16,9 @@
 //    encerra é o cron;
 //  • trocar o cartão ou o plano é um checkout novo. A assinatura nova herda o
 //    período pago e a 1ª cobrança dela cai no fim desse período. A antiga é
-//    apagada quando a nova nasce. Sem a tokenização liberada pelo Asaas, não
-//    dá para mudar valor nem vencimento de uma assinatura no cartão.
+//    apagada quando a nova nasce. Mudar valor ou vencimento de uma assinatura
+//    no cartão pediria a tokenização do Asaas, que o dono decidiu não pedir
+//    (03/12/2026): a troca é sempre uma assinatura nova.
 
 import type { AsaasPayment } from './client'
 

@@ -20,9 +20,10 @@ export const dynamic = 'force-dynamic'
 //    período já pago (ou hoje, se uma cobrança está em atraso); quando a nova
 //    nasce, o webhook apaga a antiga no Asaas.
 //
-// Sem a tokenização do cartão liberada pelo Asaas, trocar o valor de uma
-// assinatura existente não é possível pela API; por isso a troca é sempre um
-// checkout novo. O cartão é digitado na página do Asaas, nunca aqui.
+// A troca é sempre um checkout novo, por decisão do dono (03/12/2026): a
+// tokenização do Asaas, que deixaria mudar o valor de uma assinatura
+// existente, não será pedida. O cartão é digitado na página do Asaas, nunca
+// aqui.
 //
 // As ações não dependem da flag do mensal: quem já assina precisa poder
 // cancelar e trocar o cartão mesmo com a venda desligada.

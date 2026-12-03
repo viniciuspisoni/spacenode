@@ -54,7 +54,7 @@ Antes de escrever código, o dono precisa ter a conta de produção aprovada e j
 |---|---|---|---|
 | **Portal do cliente** | Billing Portal pronto: cancela, troca cartão, mostra faturas | Não existe | Página própria em `/app/billing`. Ela lista as cobranças com o link da fatura e o PDF da nota. Cancelar = parar a renovação, mantendo o plano até o fim do período pago |
 | **Trocar o cartão** | No portal | `PUT /v3/subscriptions/{id}/creditCard` funciona, mas recebe o número do cartão no nosso servidor | **Não usar:** passar número de cartão pelo nosso servidor põe a SpaceNode no escopo do PCI. Usar a página da fatura do Asaas, onde o cliente paga a cobrança em aberto com outro cartão, ou um checkout novo |
-| **Mudar valor ou vencimento** de assinatura no cartão | Pelo portal ou pela API | Exige a tokenização liberada. A liberação é pedida ao atendimento e passa por análise | Sem tokenização, troca de plano vira assinatura nova pelo checkout. Hoje a troca já é manual |
+| **Mudar valor ou vencimento** de assinatura no cartão | Pelo portal ou pela API | Exige a tokenização liberada. A liberação é pedida ao atendimento e passa por análise | Sem tokenização, troca de plano vira assinatura nova pelo checkout. O dono decidiu não pedir a tokenização (03/12): é sempre assim |
 | **Cartão recusado na renovação** | Smart Retries ligado; cancela no fim e o webhook rebaixa | Tenta capturar até **2 dias depois do vencimento**. Depois tira o cartão da assinatura, a cobrança fica vencida e **não tenta mais**: o cliente tem que abrir a fatura e digitar outro cartão. Os Termos (7.2.2) ainda deixam o Asaas cancelar assinatura que passa meses sem pagamento | Régua nossa: no `PAYMENT_OVERDUE`, e-mail e WhatsApp com o link da fatura no 1º, 3º e 7º dia. Sem pagamento até o fim do período, cancelar e abrir a cortesia de 90 dias. Pesa mais que no Stripe, onde as Smart Retries recuperam parte sozinhas |
 | **Checkout** | Pede e-mail e cartão; tem Link e carteiras digitais | A página hospedada pede e-mail, nome, CPF/CNPJ, celular, endereço e cartão, com reCAPTCHA. **Recorrente só no cartão**; Pix só à vista | Mandar o cliente pré-criado com os dados que já temos, para encurtar a página. Medir a conversão antes e depois |
 | **Desconto no 1º mês** | Cupom (`STRIPE_LAUNCH_COUPON_ID`) | O `discount` da assinatura é desconto por pagar antes do vencimento, não cupom. O checkout não tem desconto | 1ª cobrança avulsa com desconto e assinatura começando no mês seguinte. Hoje não há oferta ativa |
@@ -180,7 +180,7 @@ Qual das duas usar é decisão do contador.
   - o certificado e-CNPJ A1 (o do contador ou um novo) ou a senha do CNPJ no Portal Nacional;
   - com o contador: código de serviço, NBS, regime tributário e a nota do anual parcelado (uma pelo total ou uma por parcela).
 - **Só se precisar**, pedido ao atendimento:
-  - a tokenização, para mudar valor ou vencimento de assinatura no cartão;
+  - a tokenização, para mudar valor ou vencimento de assinatura no cartão. **O dono decidiu não pedir (03/12):** a troca de plano é sempre uma assinatura nova pelo checkout;
   - o recebimento internacional, para cliente com cartão de fora.
 - **Gerente de contas:** só para negociar a taxa do cartão, quando o volume justificar.
 
@@ -200,7 +200,7 @@ Qual das duas usar é decisão do contador.
 
 - **Cobrança:**
   - checkout recorrente no cartão;
-  - Pix Automático pela API, que liga sozinho com a conta elegível.
+  - Pix Automático pela API, que liga sozinho com a conta elegível. **Fica para janeiro** (decisão do dono, 03/12): o CNPJ abriu em 15/07/2026 e só fica elegível a partir de 15/01/2027. Nada dele foi construído, nem atrás de flag.
 - **Telas e avisos:**
   - página própria de assinatura;
   - régua do cartão recusado: o Asaas desiste 2 dias depois do vencimento.
@@ -209,7 +209,7 @@ Qual das duas usar é decisão do contador.
   - cancelamento no fim do período, por cron.
 - **Novas assinaturas** passam a sair só pelo Asaas.
 - O Stripe fica só renovando quem já assina.
-- **Estado em 03/12/2026:** o cartão, a página, a régua e o cron estão em código, desligados. Faltam o Pix Automático e a NFS-e. Ver [Fase 2 no código](#fase-2-no-código-03122026).
+- **Estado em 03/12/2026:** o cartão, a página, a régua e o cron estão em código, desligados. Falta a NFS-e; o Pix Automático entra a partir de 15/01/2027. Ver [Fase 2 no código](#fase-2-no-código-03122026).
 
 ### Fase 3: sair do Stripe (1 a 2 dias)
 
@@ -343,7 +343,7 @@ O plano **mensal** de quem assina agora, no cartão, pelo checkout recorrente do
 - status, valor, data da renovação e o cartão (bandeira e 4 últimos dígitos);
 - as cobranças, com o recibo da paga e o link da que está em aberto;
 - **cancelar:** apaga a assinatura no Asaas na hora, porque a cobrança do mês seguinte já existe (o Asaas gera cada uma 40 dias antes). O plano vale até o fim do período e quem encerra é o cron. Uma assinatura que ainda não foi cobrada acaba na hora;
-- **trocar o cartão, trocar o plano ou reativar:** um checkout novo que substitui a assinatura. A 1ª cobrança da nova cai no fim do período já pago, ou hoje se há cobrança em atraso. A nova herda o início e o período, e a antiga é apagada no Asaas quando a nova nasce. O plano novo vale a partir da 1ª cobrança da nova.
+- **trocar o cartão, trocar o plano ou reativar:** um checkout novo que substitui a assinatura. A 1ª cobrança da nova cai no fim do período já pago, ou hoje se há cobrança em atraso. A nova herda o início e o período, e a antiga é apagada no Asaas quando a nova nasce. O plano novo vale a partir da 1ª cobrança da nova. Para quem assina, a antiga acaba no fim do período: o plano dela vale até lá, sem cobrança dupla. Ela é apagada no Asaas antes porque a cobrança do mês seguinte já existe.
 
 **Cron.** O `annual-nodes`, de hora em hora, sem mudar o `vercel.json`, agora também:
 - encerra as canceladas no fim do período;
