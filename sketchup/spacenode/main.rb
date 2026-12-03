@@ -24,12 +24,13 @@ require 'fileutils'
 require 'uri'
 # Barra flutuante nativa (Windows): janela própria com alfa por pixel.
 require_relative 'glass_bar'
+require_relative 'render3'
 
 module SpaceNode
   module SketchUp
     extend self
 
-    VERSION = '1.9.0'
+    VERSION = '2.0.0'
     PREFERENCES_KEY = 'com.spacenode.sketchup'
     DEFAULT_API_BASE_URL = 'https://spacenode.app'
     MIN_SKETCHUP_MAJOR = 21          # Ruby 2.7+; recomendado 2024+
@@ -38,7 +39,7 @@ module SpaceNode
     UPLOAD_TIMEOUT_SECONDS = 120     # sign/PUT/confirm (Sketchup::Http não tem timeout)
     DOWNLOAD_TIMEOUT_SECONDS = 180   # download_to_file (render/vídeo) — não tinha watchdog
     VIDEO_STAGE_TIMEOUT_SECONDS = 60 # GET do preview antes de animar (mesmo valor do quote do Ampliar)
-    CATALOG_MIN_VERSION = 10         # cache em disco mais velho que isso é descartado (v10 = supports.seed por motor)
+    CATALOG_MIN_VERSION = 11         # cache em disco mais velho que isso é descartado (v11 = bloco render3)
 
     # Strings do Ruby visíveis no painel (etapas/erros centrais). O grosso da
     # UI é traduzido no dialog; mensagens vindas do SERVIDOR seguem em pt-BR.
@@ -484,6 +485,8 @@ module SpaceNode
     end
 
     def attach_callbacks(dialog)
+      # 2.0.0: Ler a vista e escolher a opção do Renderizar 3.0 (render3.rb).
+      attach_render3_callbacks(dialog)
       dialog.add_action_callback('ready') do |_ctx|
         begin
           on_panel_ready
@@ -3960,6 +3963,9 @@ module SpaceNode
     # captura (+sol +edge) → upload da vista → upload do edge → upload dos
     # materiais → POST /api/generate.
     def execute_generation(payload, opts = {})
+      # 2.0.0: painel no modo 3.0 → captura, leitura e /api/render3 (render3.rb).
+      return execute_render3(payload, opts) if render3_payload?(payload)
+
       epoch = @generation_epoch
       @generation_started_at = Time.now
 
@@ -4455,6 +4461,12 @@ module SpaceNode
       result[:engine] = extras[:engine] if extras[:engine]
       result[:resolution] = extras[:resolution] if extras[:resolution]
       result[:modelFingerprint] = extras[:fingerprint] if extras[:fingerprint]
+      deliver_result(result, data)
+    end
+
+    # Fim comum do render clássico e do 3.0 (finish_render3): diário, último
+    # resultado e entrega ao lote ou ao painel.
+    def deliver_result(result, data)
       result[:kind] = 'render'
       result[:id] = result[:renderId].to_s.empty? ? "r-#{SecureRandom.hex(6)}" : result[:renderId].to_s
       result[:createdAt] = Time.now.iso8601
@@ -4498,6 +4510,9 @@ module SpaceNode
     # geração — se existir, o resultado (já pago) é recuperado.
     def reconcile_lost_generation
       return unless @generating
+      # 2.0.0: o POST do 3.0 devolve 1 ou 2 renders de motores próprios.
+      ctx3 = @generation_context
+      return reconcile_lost_render3 if ctx3 && ctx3[:render3_extras]
 
       started_at = @generation_started_at || Time.now
       emit('status', { :stage => 'reconcile', :message => t(:reconciling) })
@@ -5748,6 +5763,8 @@ module SpaceNode
     def render_file_name(item, index)
       scene = video_slug(item['sceneName'].to_s)
       scene = format('vista-%02d', index + 1) if scene.empty?
+      # 2.0.0: as duas opções do Rigel 3.0 saem lado a lado (-opcao-1, -opcao-2).
+      scene = "#{scene}-opcao-#{item['option'].to_i}" if item['option'].to_i > 0
       ext = item['url'].to_s.split('?').first.to_s[/\.(png|jpe?g|webp)\z/i]
       ext = ext ? ext.downcase : '.png'
       "#{scene}-#{Time.now.strftime('%Y%m%d')}#{ext}"
@@ -6653,7 +6670,9 @@ module SpaceNode
       return nil unless raw.is_a?(String) && !raw.empty?
 
       style = JSON.parse(raw)
-      return nil unless style.is_a?(Hash) && style['seed'].to_s =~ /\A\d+\z/
+      # 2.0.0: no 3.0 o estilo trava só os ajustes (motor, luz, luminárias,
+      # texto e amostras) — não há semente (decisão do dono, 03/12/2026).
+      return nil unless style.is_a?(Hash) && (style['seed'].to_s =~ /\A\d+\z/ || style['mode'].to_s == '3')
 
       style
     rescue StandardError
@@ -6663,13 +6682,14 @@ module SpaceNode
     def handle_save_project_style(raw)
       payload = parse_json(raw)
       seed = payload['seed']
-      unless seed.is_a?(Numeric) || seed.to_s =~ /\A\d+\z/
+      mode3 = payload['mode'].to_s == '3'
+      unless mode3 || seed.is_a?(Numeric) || seed.to_s =~ /\A\d+\z/
         raise t(:style_no_seed)
       end
 
       preset = payload['preset'].is_a?(Hash) ? payload['preset'] : {}
       style = {
-        'seed' => seed.to_i,
+        'seed' => mode3 ? nil : seed.to_i,
         'preset' => preset,
         # Corta o que não cabe num atributo de modelo por engano (URL longa,
         # texto colado gigante): o arquivo do usuário não é depósito.
@@ -6678,6 +6698,7 @@ module SpaceNode
         'createdAt' => Time.now.to_i,
         'version' => VERSION
       }
+      style['mode'] = '3' if mode3
       write_project_style(JSON.generate(style))
       emit('projectStyle', { :style => style, :saved => true })
     end

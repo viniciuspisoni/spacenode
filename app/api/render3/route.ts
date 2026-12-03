@@ -3,14 +3,15 @@
 // Fluxo, na ordem:
 //   1. portão (flag + equipe interna) e validação — tudo antes de cobrar
 //   2. débito do clique inteiro (consume_workspace_nodes, igual ao Renderizar)
-//   3. uma opção por variante do motor, em paralelo no fal (Rigel: base + v2;
-//      Antares, Altair e Sirius: 1 opção)
+//   3. uma opção por variante do motor, em paralelo no fal (hoje os quatro
+//      motores têm 1 opção; o Rigel deixou de gerar base + v2 em 03/12)
 //   4. por opção: correção de exposição (grátis) → bucket → linha em renders
 //   5. estorno da parte de cada opção que falhou (todas falharam = estorno total)
 //
 // Sem juiz e sem retry por nota: no bench o juiz LLM não concordou com o
-// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. A
-// "segunda chance" do 3.0 é a 2ª opção do Rigel.
+// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. Não há
+// "segunda chance" automática: o Rigel entrega uma imagem só (decisão do dono,
+// 03/12, pelo custo) e quem não gostou clica em "Renderizar de novo".
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getRequestUser } from '@/lib/auth/request-user'
@@ -20,9 +21,11 @@ import { refundNodes } from '@/lib/billing/refund-nodes'
 import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
+import { sanitizeModelFacts } from '@/lib/ai/model-facts'
+import { detectClient } from '@/lib/sketchup/client-info'
 import { canUseRender3 } from '@/lib/render3/access'
 import {
-  RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
+  RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SCENE_TEXT_MAX, RENDER3_SOURCE_AREA,
   isRender3EngineId, render3Nodes, render3Shares,
 } from '@/lib/render3/config'
 import {
@@ -80,7 +83,11 @@ export async function POST(req: NextRequest) {
   if (!isRender3Light(light)) return NextResponse.json({ error: 'Luz inválida' }, { status: 400 })
   const fixtures = resolveFixtureLights(body.fixtures)
   const projectType = body.projectType === 'exterior' ? 'exterior' : 'interior'
-  const sceneText = text(body.sceneText, 500)
+  const sceneText = text(body.sceneText, RENDER3_SCENE_TEXT_MAX)
+  // Plugin SketchUp 2.0.0+: lente, olho, sol etc. medidos no modelo. A régua
+  // é a mesma do /api/generate; o web app não manda nada e segue igual.
+  const modelFacts = sanitizeModelFacts(body.modelFacts)
+  const client = detectClient(req.headers.get('user-agent'), body.client)
 
   const inputUrl = body.inputUrl
   if (!ownedUrl(inputUrl, user.id, RENDER3_SOURCE_AREA)) {
@@ -132,7 +139,7 @@ export async function POST(req: NextRequest) {
 
   const runOption = async (variant: Render3Variant, share: number): Promise<OptionResult> => {
     const started = Date.now()
-    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
+    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile, modelFacts })
     try {
       // Antares vai direto na ModelArk e Altair direto no Google (Vertex), com
       // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
@@ -177,6 +184,8 @@ export async function POST(req: NextRequest) {
           render3: true, engine3: engineId, variant, light, fixtures, projectType,
           sceneText: sceneText || null,
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
+          ...(modelFacts ? { modelFacts } : {}),
+          ...(client.kind === 'unknown' ? {} : { client }),
         },
         generation_log: {
           render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },

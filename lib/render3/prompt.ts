@@ -4,8 +4,8 @@
 //  • Base = prompt de fidelidade máxima com o perfil 'orion' (o mesmo que o
 //    bench usou nos MAI), luz e cena saindo do painel enxuto do 3.0.
 //  • Variante 'v2' = sem arestas do SketchUp + luz natural contida + nada de
-//    objeto novo. Empatou com a base no geral, mas com as duas juntas TODO
-//    print teve ao menos um render entregável → é a 2ª opção do Padrão.
+//    objeto novo. No A/B cego passou em 8/10 contra 6/10 da base → é a
+//    única opção do Rigel (desde 03/12).
 //  • Amostra de material = troca no TOPO do prompt (exceção explícita à regra
 //    de preservar materiais, senão o MAI Flash ignora o piso) + checagem no
 //    fim + trava de cor com a paleta medida nos pixels da amostra (sem ela o
@@ -14,7 +14,7 @@
 // Ficou de fora de propósito: trava de câmera no prompt (não estabilizou) e
 // juiz LLM (kappa ≤ 0 contra o rótulo humano).
 
-import { buildFidelityPrompt, PRESERVE, type GenerateOptions } from '@/lib/prompts'
+import { buildFidelityPrompt, PRESERVE, type GenerateOptions, type ModelFacts } from '@/lib/prompts'
 import type { FixtureLights } from '@/lib/ai/fixture-lights'
 
 export type Render3Light = 'original' | 'dia' | 'entardecer' | 'noite'
@@ -141,6 +141,10 @@ export interface Render3PromptInput {
   sceneText?: string
   /** Perfil de prompt do motor (o mesmo do bench). Padrão: orion (MAI). */
   profile?: 'orion' | 'quasar' | 'pulsar'
+  /** Fatos medidos no modelo 3D (plugin SketchUp 2.0.0+), já sanitizados pela
+   *  rota. Entram pelo mesmo bloco MODEL FACTS dos clássicos: lente, altura do
+   *  olho, pé-direito, espelhos e — só com a luz Original — o sol do modelo. */
+  modelFacts?: ModelFacts
 }
 
 export function buildRender3Prompt(p: Render3PromptInput): string {
@@ -156,6 +160,7 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
     fidelityMode: 'strict',
     fidelityLevel: 'maximum',
     refinementText: p.sceneText?.trim() || undefined,
+    modelFacts: p.modelFacts,
   }
   let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: p.profile ?? 'orion' })
   if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType)}`
