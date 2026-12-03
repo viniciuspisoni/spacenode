@@ -1,0 +1,364 @@
+'use client'
+
+// Renderizar 3.0 — painel enxuto (protótipo aprovado em 30/11):
+//   • sem Interior/Exterior e sem Cena: a leitura do print decide
+//   • Luz: Original / Dia / Entardecer / Noite + luminárias
+//   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
+//   • Motor: Rigel, Antares, Altair ou Sirius 3.0 (lib/render3/config)
+//   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
+//   • "Acrescentar à cena": texto opcional
+
+import { useRef, useState } from 'react'
+import Link from 'next/link'
+import { uploadDirect } from '@/lib/storage/direct-upload-client'
+import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-lights'
+import type { Render3Light } from '@/lib/render3/prompt'
+import type { Render3EngineId } from '@/lib/render3/config'
+import type { Render3Surface } from '@/lib/render3/read'
+import {
+  ChoiceGroup, ContextPanel, PillGroup, RowIcon, SettingGroup, SettingRow, summarize,
+} from '@/components/app/glass'
+
+export interface Render3EngineView {
+  id: Render3EngineId
+  name: string
+  nodes: number
+  options: number
+}
+
+type SheetId = 'luz' | 'materiais' | 'motor'
+
+const LIGHT_LABELS: Record<Render3Light, string> = {
+  original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
+}
+const MAX_SAMPLES = 4
+const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp']
+
+interface Output { url: string; renderId: string | null; variant: 'base' | 'v2' }
+
+function downloadImage(url: string) {
+  const name = `spacenode-render.${(url.split('?')[0].match(/\.(png|jpe?g|webp)$/i)?.[1] ?? 'png').toLowerCase().replace('jpeg', 'jpg')}`
+  const a = document.createElement('a')
+  a.href = `/api/download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(name)}`
+  a.download = name
+  document.body.appendChild(a); a.click(); document.body.removeChild(a)
+}
+
+export default function Render3Client({ initialCredits, engines, defaultEngine }: {
+  initialCredits: number
+  engines: Render3EngineView[]
+  defaultEngine: Render3EngineId
+}) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [credits, setCredits] = useState(initialCredits)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const [inputUrl, setInputUrl] = useState<string | null>(null)
+  const [projectType, setProjectType] = useState<'interior' | 'exterior'>('interior')
+  const [surfaces, setSurfaces] = useState<Render3Surface[]>([])
+  const [readingOk, setReadingOk] = useState(true)
+
+  const [sheet, setSheet] = useState<SheetId | null>(null)
+  const [light, setLight] = useState<Render3Light>('original')
+  const [fixtures, setFixtures] = useState<FixtureLights>('preserve')
+  const [engine, setEngine] = useState<Render3EngineId>(defaultEngine)
+  const [sceneText, setSceneText] = useState('')
+  /** Amostra por superfície (chave = nome da superfície no painel). */
+  const [samples, setSamples] = useState<Record<string, string>>({})
+  const [uploadingSample, setUploadingSample] = useState<string | null>(null)
+
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [outputs, setOutputs] = useState<Output[]>([])
+  const [selected, setSelected] = useState(0)
+  const [showOriginal, setShowOriginal] = useState(false)
+
+  const q = engines.find(x => x.id === engine) ?? engines[0]
+  const sampleCount = Object.keys(samples).length
+
+  // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
+  const handleFile = async (file: File) => {
+    if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
+    setError(null); setOutputs([]); setSamples({}); setSurfaces([]); setInputUrl(null)
+    setPreview(URL.createObjectURL(file)); setPreparing(true)
+    try {
+      const { key } = await uploadDirect(file, 'render-source', {}, { confirm: false })
+      const res = await fetch('/api/render3/read', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceKey: key }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.inputUrl) throw new Error(data?.error ?? 'Não foi possível preparar a imagem.')
+      setInputUrl(data.inputUrl)
+      setProjectType(data.reading?.projectType === 'exterior' ? 'exterior' : 'interior')
+      setSurfaces(Array.isArray(data.reading?.surfaces) ? data.reading.surfaces : [])
+      setReadingOk(Boolean(data.readingOk))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível preparar a imagem.')
+      setPreview(null)
+    } finally {
+      setPreparing(false)
+    }
+  }
+
+  const handleSample = async (surface: string, file: File) => {
+    if (!IMAGE_MIME.includes(file.type)) { setError('A amostra deve ser JPG, PNG ou WebP.'); return }
+    if (file.size > 8 * 1024 * 1024) { setError('Amostra muito grande. Máximo 8 MB.'); return }
+    setUploadingSample(surface); setError(null)
+    try {
+      const { url } = await uploadDirect(file, 'render-material', {}, { confirm: true })
+      if (url) setSamples(prev => ({ ...prev, [surface]: url }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha ao enviar a amostra.')
+    } finally {
+      setUploadingSample(null)
+    }
+  }
+
+  const handleLight = (label: string) => {
+    const next = (Object.keys(LIGHT_LABELS) as Render3Light[]).find(k => LIGHT_LABELS[k] === label) ?? 'original'
+    setLight(next)
+    // À noite o ambiente só se lê com as luminárias acesas; o usuário pode desfazer.
+    if (next === 'noite' && fixtures === 'preserve') setFixtures('on')
+  }
+
+  // ── Geração ───────────────────────────────────────────────────────────────
+  const handleGenerate = async () => {
+    if (!inputUrl || loading) return
+    if (credits < q.nodes) { setError('Nodes insuficientes.'); return }
+    setError(null); setLoading(true); setSheet(null)
+    try {
+      const sampleList = surfaces
+        .filter(s => samples[s.nome])
+        .map(s => ({ url: samples[s.nome], surface: s.surface, where: s.where }))
+      const res = await fetch('/api/render3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputUrl, engine, light, fixtures, projectType, samples: sampleList, sceneText }),
+      })
+      const data = await res.json().catch(() => null)
+      if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
+      if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos gerar agora.')
+      setOutputs(data.outputs); setSelected(0); setShowOriginal(false)
+      if (data.failed > 0) setError(`Uma das opções falhou; devolvemos ${data.refunded} nodes.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não conseguimos gerar agora.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const luzSummary = summarize([
+    LIGHT_LABELS[light],
+    fixtures === 'preserve' ? '' : `luminárias ${FIXTURE_LIGHT_LABELS[fixtures].toLowerCase()}`,
+  ])
+  const materiaisSummary = sampleCount
+    ? `${sampleCount} amostra${sampleCount > 1 ? 's' : ''}`
+    : 'Como no projeto'
+  const motorSummary = `${q.name} · ${q.nodes} nodes`
+  const current = outputs[selected]
+  const stageImage = current && !showOriginal ? current.url : preview
+
+  return (
+    <div className="spn-tool spn-render-workspace">
+      <div className="spn-tool-panel spn-glass">
+        <div className="spn-render-controls">
+          <div className="spn-tool-panel-body" style={S.panelBody}>
+            <div style={S.topbar}>
+              <span style={S.pageTitle}>RENDERIZAR 3.0</span>
+              <Link href="/app/billing" className="spn-balance spn-glass spn-glass--raised" style={{ textDecoration: 'none' }}>
+                <span className="spn-balance-dot" aria-hidden />
+                <b>{credits}</b> nodes
+              </Link>
+            </div>
+            <Link href="/app/generate?classico=1" className="spn-pill" style={S.switchPill}>
+              Motores clássicos →
+            </Link>
+
+            <SettingGroup>
+              <SettingRow icon={<RowIcon name="light" />} title="Luz" value={luzSummary} active={sheet === 'luz'} controls="r3-luz" onOpen={() => setSheet(s => s === 'luz' ? null : 'luz')} />
+              <SettingRow icon={<RowIcon name="materials" />} title="Materiais" value={materiaisSummary} active={sheet === 'materiais'} controls="r3-materiais" disabled={!inputUrl} onOpen={() => setSheet(s => s === 'materiais' ? null : 'materiais')} />
+              <SettingRow icon={<RowIcon name="output" />} title="Motor" value={motorSummary} active={sheet === 'motor'} controls="r3-motor" onOpen={() => setSheet(s => s === 'motor' ? null : 'motor')} />
+            </SettingGroup>
+
+            {!sheet && (
+              <p className="spn-hint">
+                A imagem define o ambiente. O que você não pedir aqui fica como está no seu modelo.
+              </p>
+            )}
+
+            <details className="spn-field">
+              <summary className="spn-field-label" style={{ cursor: 'pointer' }}>
+                Acrescentar à cena (opcional){sceneText.trim() ? ' · preenchido' : ''}
+              </summary>
+              <textarea
+                className="spn-textarea"
+                value={sceneText}
+                onChange={e => setSceneText(e.target.value)}
+                placeholder="Ex.: um vaso com flores brancas sobre a mesa de jantar."
+                rows={3}
+                maxLength={500}
+                disabled={loading}
+              />
+            </details>
+          </div>
+
+          <ContextPanel open={sheet === 'luz'} title="Luz" onClose={() => setSheet(null)} id="r3-luz">
+            <div className="spn-field">
+              <span className="spn-field-label">Horário</span>
+              <PillGroup label="Horário" options={Object.values(LIGHT_LABELS)} value={LIGHT_LABELS[light]} onChange={handleLight} />
+            </div>
+            <div className="spn-field">
+              <span className="spn-field-label">Luminárias</span>
+              <PillGroup
+                label="Luminárias"
+                options={Object.values(FIXTURE_LIGHT_LABELS)}
+                value={FIXTURE_LIGHT_LABELS[fixtures]}
+                onChange={label => setFixtures((Object.keys(FIXTURE_LIGHT_LABELS) as FixtureLights[]).find(k => FIXTURE_LIGHT_LABELS[k] === label) ?? 'preserve')}
+              />
+            </div>
+          </ContextPanel>
+
+          <ContextPanel open={sheet === 'materiais'} title="Materiais" onClose={() => setSheet(null)} id="r3-materiais">
+            <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
+              Estas são as superfícies que lemos no seu projeto. Para trocar uma delas, anexe a
+              <strong> foto do produto</strong>: cor e padrão são reproduzidos só naquela superfície.
+            </p>
+            {!readingOk && (
+              <p className="spn-hint">Não conseguimos ler as superfícies desta imagem. Você ainda pode renderizar normalmente.</p>
+            )}
+            {surfaces.map(s => (
+              <div key={s.nome} className="spn-field" style={S.surfaceRow}>
+                <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                  <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
+                  <span style={S.surfaceSub}>{s.material}</span>
+                </span>
+                {samples[s.nome] ? (
+                  <span style={S.chip}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb} />
+                    <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
+                      onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
+                  </span>
+                ) : (
+                  <label className="spn-pill" style={{ ...S.add, ...((uploadingSample !== null || sampleCount >= MAX_SAMPLES) ? { opacity: 0.5, cursor: 'not-allowed' } : null) }}>
+                    {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+                      disabled={uploadingSample !== null || sampleCount >= MAX_SAMPLES}
+                      onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
+                  </label>
+                )}
+              </div>
+            ))}
+            {sampleCount >= MAX_SAMPLES && <p className="spn-hint">Máximo de {MAX_SAMPLES} amostras por imagem.</p>}
+          </ContextPanel>
+
+          <ContextPanel open={sheet === 'motor'} title="Motor" onClose={() => setSheet(null)} id="r3-motor">
+            <ChoiceGroup
+              label="Motor"
+              cols={2}
+              value={engine}
+              onChange={setEngine}
+              options={engines.map(x => ({ value: x.id, title: `${x.name} · ${x.nodes} nodes` }))}
+            />
+          </ContextPanel>
+        </div>
+
+        <div className="spn-dock spn-glass spn-glass--chrome">
+          {error && <div className="spn-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
+          <div className="spn-cost">
+            <div className="spn-cost-figures">
+              <div className="spn-cost-main">{q.nodes} nodes</div>
+              {/* Sem "2 opções / 1 opção": não direcionar a escolha do motor (dono, 02/12). */}
+              {(!preview || preparing) && (
+                <div className="spn-cost-sub">
+                  {!preview ? 'envie uma imagem para começar' : 'lendo o projeto…'}
+                </div>
+              )}
+            </div>
+            <button type="button" className="spn-cta" onClick={handleGenerate}
+              disabled={loading || preparing || !inputUrl || uploadingSample !== null}>
+              {loading ? 'Renderizando…' : outputs.length ? 'Renderizar de novo' : 'Renderizar'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="spn-glass spn-render-stage" style={S.stage}>
+        <div style={S.stageBody}>
+          <div style={S.topbar}>
+            <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : `OPÇÃO ${selected + 1}`) : 'REFERÊNCIA'}</span>
+            <span style={{ display: 'flex', gap: 14 }}>
+              {preview && !loading && (
+                <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>trocar imagem</button>
+              )}
+              {current && (
+                <button type="button" style={S.linkBtn} onClick={() => setShowOriginal(v => !v)}>
+                  {showOriginal ? 'ver render' : 'ver original'}
+                </button>
+              )}
+              {current && (
+                <button type="button" style={S.linkBtn} onClick={() => downloadImage(current.url)}>baixar ↓</button>
+              )}
+            </span>
+          </div>
+
+          {stageImage ? (
+            <div style={S.frame}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={stageImage} alt={current && !showOriginal ? `Render, opção ${selected + 1}` : 'Imagem de referência'} style={S.img} />
+              {(loading || preparing) && (
+                <div style={S.overlay} role="status">{loading ? `Gerando ${q.options === 2 ? 'duas opções' : 'a imagem'}…` : 'Lendo o projeto…'}</div>
+              )}
+            </div>
+          ) : (
+            <button type="button" style={S.drop} onClick={() => fileRef.current?.click()}>
+              <b>Envie o print do seu modelo</b>
+              <span>SketchUp, Revit, Lumion… JPG, PNG ou WebP</span>
+            </button>
+          )}
+
+          {outputs.length > 1 && (
+            <div style={S.thumbs} role="radiogroup" aria-label="Opções geradas">
+              {outputs.map((o, i) => (
+                <button key={o.url} type="button" role="radio" aria-checked={i === selected && !showOriginal}
+                  style={{ ...S.optionBtn, ...(i === selected && !showOriginal ? S.optionOn : null) }}
+                  onClick={() => { setSelected(i); setShowOriginal(false) }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={o.url} alt={`Opção ${i + 1}`} style={S.optionImg} />
+                  <span>Opção {i + 1}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+            onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = '' }} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const S: Record<string, React.CSSProperties> = {
+  panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
+  topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
+  pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
+  switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
+  linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' },
+  stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
+  stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
+  frame: { position: 'relative', flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  img: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 10 },
+  overlay: { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 13, borderRadius: 10 },
+  drop: { flex: 1, minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px dashed var(--glass-line-strong)', borderRadius: 12, background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 },
+  thumbs: { display: 'flex', gap: 10, flexShrink: 0 },
+  optionBtn: { display: 'grid', gap: 4, padding: 4, borderRadius: 10, border: '1px solid var(--glass-line)', background: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' },
+  optionOn: { borderColor: 'var(--color-text-primary)', color: 'var(--color-text-primary)' },
+  optionImg: { width: 120, height: 90, objectFit: 'cover', borderRadius: 7 },
+  surfaceRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  surfaceSub: { fontSize: 11, color: 'var(--color-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer' },
+  chip: { display: 'inline-flex', alignItems: 'center', gap: 4 },
+  thumb: { width: 26, height: 26, borderRadius: 4, objectFit: 'cover', border: '0.5px solid var(--glass-line-strong)' },
+  remove: { fontSize: 13, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1 },
+}

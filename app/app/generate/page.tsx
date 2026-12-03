@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { redirect } from 'next/navigation'
 import { canUseOrion } from '@/lib/orion/access'
+import { canUseRender3 } from '@/lib/render3/access'
 import { orionProvider, orionProviderReady } from '@/lib/orion/provider'
 import { ensureProfileRow } from '@/lib/profiles/ensure-profile'
 import GenerateClient from './GenerateClient'
@@ -12,7 +13,7 @@ import { getFirstImageAccess } from '@/lib/nodi/first-image/access'
 export default async function GeneratePage({
   searchParams,
 }: {
-  searchParams: Promise<{ source?: string; return?: string; reuse?: string }>
+  searchParams: Promise<{ source?: string; return?: string; reuse?: string; classico?: string }>
 }) {
   const sp = await searchParams
   // ?return=spaces/new — veio do fluxo "Novo projeto" sem renders; ao concluir
@@ -28,6 +29,15 @@ export default async function GeneratePage({
   }
 
   const admin = createAdminClient()
+
+  // Renderizar 3.0 é a porta de entrada para quem tem acesso a ele: o menu
+  // cai aqui sem parâmetros e segue para a tela nova. Com qualquer parâmetro
+  // (?classico=1 do link da tela 3.0, ?reuse, ?source, ?return) fica no
+  // Renderizar clássico, para não quebrar os fluxos que já apontam para cá.
+  const render3Allowed = await canUseRender3(admin, { id: user.id, email: user.email })
+  if (Object.keys(sp).length === 0 && render3Allowed) {
+    redirect('/app/renderizar-3')
+  }
 
   // Tentativas com erro não removem o guia da primeira imagem concluída.
   // O .then() já dispara a requisição, correndo em paralelo com o bloco abaixo.
@@ -75,6 +85,7 @@ export default async function GeneratePage({
       firstImageInternalTools={firstImageAccess.internalTools}
       key={`${user.id}:${review?.id ?? sp.source ?? 'new'}`}
       orionEnabled={orionAllowed}
+      render3Enabled={render3Allowed}
       orionProvider={orionAllowed ? orionProvider() : undefined}
       // Saldo TOTAL da bolsa (mensais + extras) — é o que consume_workspace_nodes
       // debita, então é o que gateia o CTA e alimenta o contador de renders.

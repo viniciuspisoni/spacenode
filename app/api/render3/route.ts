@@ -1,0 +1,218 @@
+// Renderizar 3.0 — geração. Interno (lib/render3/access) até o lançamento.
+//
+// Fluxo, na ordem:
+//   1. portão (flag + equipe interna) e validação — tudo antes de cobrar
+//   2. débito do clique inteiro (consume_workspace_nodes, igual ao Renderizar)
+//   3. uma opção por variante do motor, em paralelo no fal (Rigel: base + v2;
+//      Antares, Altair e Sirius: 1 opção)
+//   4. por opção: correção de exposição (grátis) → bucket → linha em renders
+//   5. estorno da parte de cada opção que falhou (todas falharam = estorno total)
+//
+// Sem juiz e sem retry por nota: no bench o juiz LLM não concordou com o
+// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. A
+// "segunda chance" do 3.0 é a 2ª opção do Rigel.
+
+import { NextRequest, NextResponse } from 'next/server'
+import { getRequestUser } from '@/lib/auth/request-user'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getPayerId } from '@/lib/workspaces/context'
+import { refundNodes } from '@/lib/billing/refund-nodes'
+import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
+import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
+import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
+import { canUseRender3 } from '@/lib/render3/access'
+import {
+  RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
+  isRender3EngineId, render3Nodes, render3Shares,
+} from '@/lib/render3/config'
+import {
+  buildRender3Prompt, isRender3Light, samplePalette,
+  type PaletteColor, type Render3Variant,
+} from '@/lib/render3/prompt'
+import { matchExposure } from '@/lib/render3/exposure'
+
+export const maxDuration = 300
+
+const OPTION_TIMEOUT_MS = 150_000
+const BUCKET_PATH = '/space-mestres/'
+
+const text = (v: unknown, max: number): string =>
+  typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+
+/** URL pública do bucket do SpaceNode, deste usuário, dentro de `dir`. */
+function ownedUrl(url: unknown, userId: string, dir: string): url is string {
+  if (typeof url !== 'string') return false
+  try { assertSafeFetchUrl(url) } catch { return false }
+  return url.includes(`${BUCKET_PATH}${userId}/${dir}/`)
+}
+
+interface OptionResult {
+  variant: Render3Variant
+  ok: boolean
+  url: string | null
+  renderId: string | null
+  error: string | null
+  ms: number
+  gamma: number | null
+}
+
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([p, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(`timeout ${ms} ms`)), ms) })])
+  } finally { if (t) clearTimeout(t) }
+}
+
+export async function POST(req: NextRequest) {
+  const { user } = await getRequestUser(req)
+  if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  const admin = createAdminClient()
+  if (!(await canUseRender3(admin, user))) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
+  if (!process.env.FAL_KEY) return NextResponse.json({ error: 'Gerador indisponível.' }, { status: 503 })
+
+  // ── Validação (antes de qualquer débito) ──────────────────────────────────
+  let body: Record<string, unknown>
+  try { body = await req.json() } catch { return NextResponse.json({ error: 'Corpo inválido' }, { status: 400 }) }
+
+  const engineId = body.engine
+  if (!isRender3EngineId(engineId)) return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
+  const light = body.light ?? 'original'
+  if (!isRender3Light(light)) return NextResponse.json({ error: 'Luz inválida' }, { status: 400 })
+  const fixtures = resolveFixtureLights(body.fixtures)
+  const projectType = body.projectType === 'exterior' ? 'exterior' : 'interior'
+  const sceneText = text(body.sceneText, 500)
+
+  const inputUrl = body.inputUrl
+  if (!ownedUrl(inputUrl, user.id, RENDER3_SOURCE_AREA)) {
+    return NextResponse.json({ error: 'Envie a imagem de novo.' }, { status: 400 })
+  }
+
+  const rawSamples = Array.isArray(body.samples) ? body.samples : []
+  if (rawSamples.length > RENDER3_MAX_SAMPLES) {
+    return NextResponse.json({ error: `No máximo ${RENDER3_MAX_SAMPLES} amostras.` }, { status: 400 })
+  }
+  const sampleSpecs: Array<{ url: string; surface: string; where: string }> = []
+  for (const raw of rawSamples) {
+    const s = (raw ?? {}) as Record<string, unknown>
+    const surface = text(s.surface, 60)
+    if (!surface || !ownedUrl(s.url, user.id, 'render/material')) {
+      return NextResponse.json({ error: 'Amostra inválida. Envie a amostra de novo.' }, { status: 400 })
+    }
+    sampleSpecs.push({ url: s.url as string, surface, where: text(s.where, 160) })
+  }
+
+  // Print + paletas das amostras: baixados antes do débito (falha = 400 barato).
+  let original: Buffer
+  let palettes: PaletteColor[][]
+  try {
+    original = await fetchStorageBuffer(inputUrl)
+    palettes = await Promise.all(sampleSpecs.map(async s => samplePalette(await fetchStorageBuffer(s.url))))
+  } catch (err) {
+    console.warn('[render3] download do print/amostra falhou:', String((err as Error)?.message ?? err).slice(0, 200))
+    return NextResponse.json({ error: 'Não foi possível ler a imagem ou a amostra. Envie de novo.' }, { status: 400 })
+  }
+
+  const spec = RENDER3_ENGINES[engineId]
+  const nodes = render3Nodes(engineId)
+  const shares = render3Shares(engineId)
+  const variants = spec.variants
+
+  // ── Débito ────────────────────────────────────────────────────────────────
+  const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
+  if (debitError) {
+    if (debitError.code === 'P0001') {
+      return NextResponse.json({ error: `Nodes insuficientes. Necessários: ${nodes}.` }, { status: 402 })
+    }
+    console.error('[render3] débito falhou:', debitError)
+    return NextResponse.json({ error: 'Erro ao processar saldo.' }, { status: 500 })
+  }
+
+  const samplesForPrompt = sampleSpecs.map((s, i) => ({ surface: s.surface, where: s.where || undefined, palette: palettes[i] }))
+  const imageUrls = [inputUrl, ...sampleSpecs.map(s => s.url)]
+
+  const runOption = async (variant: Render3Variant, share: number): Promise<OptionResult> => {
+    const started = Date.now()
+    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
+    try {
+      // Antares vai direto na ModelArk e Altair direto no Google (Vertex), com
+      // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
+      // o image-provider pelo endpoint, com as mesmas envs dos clássicos
+      // (SEEDREAM_ROUTE=ark, IMAGE_PROVIDER_PRIMARY=gcp).
+      const result = await withTimeout(
+        generateImage({
+          falEndpoint: spec.falEndpoint,
+          falInput: { prompt, image_urls: imageUrls, ...spec.params },
+          timeoutMs: OPTION_TIMEOUT_MS,
+          context: `render3/${engineId}`,
+          deliver: { kind: 'dataUrl' },
+        }),
+        OPTION_TIMEOUT_MS + 5_000,
+      )
+      const img = result.images[0]
+      if (!img?.url) throw new Error('resposta sem imagem')
+      const res = await fetch(img.url)
+      if (!res.ok) throw new Error(`download do resultado falhou: ${res.status}`)
+      const fixed = await matchExposure(Buffer.from(await res.arrayBuffer()), original)
+      const url = await uploadToStorage(fixed.png, 'image/png', user.id, 'renders')
+      const ms = Date.now() - started
+
+      // Histórico. Sem a migration 20261130120000 o CHECK de engine recusa a
+      // linha: a imagem já é do usuário e é entregue mesmo assim.
+      const { data: row, error: insertError } = await admin.from('renders').insert({
+        user_id: user.id,
+        input_url: inputUrl,
+        output_url: url,
+        prompt,
+        ambient: projectType,
+        style: projectType,
+        lighting: light,
+        engine: spec.dbEngine,
+        resolution: '2k',
+        nodes_charged: share,
+        fal_request_id: result.requestId ?? null,
+        status: 'completed',
+        completed_at: new Date().toISOString(),
+        duration_ms: ms,
+        config_snapshot: {
+          render3: true, engine3: engineId, variant, light, fixtures, projectType,
+          sceneText: sceneText || null,
+          samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
+        },
+        generation_log: {
+          render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
+        },
+      }).select('id').single()
+      if (insertError) console.error('[render3] insert em renders falhou (imagem entregue sem Histórico):', insertError.code, insertError.message)
+
+      return { variant, ok: true, url, renderId: row?.id ?? null, error: null, ms, gamma: fixed.gamma }
+    } catch (err) {
+      const message = String((err as Error)?.message ?? err).slice(0, 300)
+      console.error(`[render3] opção ${variant} falhou:`, message)
+      return { variant, ok: false, url: null, renderId: null, error: message, ms: Date.now() - started, gamma: null }
+    }
+  }
+
+  const results = await Promise.all(variants.map((v, i) => runOption(v, shares[i])))
+
+  // ── Estorno da parte de quem falhou ────────────────────────────────────────
+  const refund = results.reduce((sum, r, i) => sum + (r.ok ? 0 : shares[i]), 0)
+  if (refund > 0) await refundNodes(admin, user.id, refund, { module: 'render3', jobTable: 'renders' })
+
+  const payerId = (await getPayerId(admin, user.id)) ?? user.id
+  const { data: balance } = await admin.from('user_node_balance').select('total_balance').eq('user_id', payerId).single()
+
+  const outputs = results.filter(r => r.ok).map(r => ({ url: r.url!, renderId: r.renderId, variant: r.variant }))
+  if (!outputs.length) {
+    return NextResponse.json({
+      error: 'Não conseguimos gerar agora. Seus nodes foram devolvidos. Tente de novo.',
+      refunded: refund, totalBalance: balance?.total_balance ?? null,
+    }, { status: 502 })
+  }
+  return NextResponse.json({
+    outputs,
+    failed: results.length - outputs.length,
+    nodesCharged: nodes - refund,
+    refunded: refund,
+    totalBalance: balance?.total_balance ?? null,
+  })
+}

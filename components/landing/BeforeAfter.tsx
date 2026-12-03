@@ -23,6 +23,8 @@ export function BeforeAfter({
   priority = false,
   sizes,
   caption,
+  start = 50,
+  labels = ["base", "resultado"],
 }: {
   base: Src
   render: Src
@@ -32,8 +34,12 @@ export function BeforeAfter({
   priority?: boolean
   sizes: string
   caption?: string
+  /** Posição inicial da divisória, em % da largura (o render aparece à direita dela). */
+  start?: number
+  /** Etiquetas do lado do modelo e do lado do render. */
+  labels?: readonly [string, string]
 }) {
-  const [pos, setPos] = useState(50)
+  const [pos, setPos] = useState(start)
   const frameRef = useRef<HTMLDivElement>(null)
   const lg = size === 'lg'
 
@@ -101,8 +107,8 @@ export function BeforeAfter({
         </span>
       </div>
 
-      <span className="spn-ba-tag spn-ba-tag--left">base</span>
-      <span className="spn-ba-tag spn-ba-tag--right">resultado</span>
+      <span className="spn-ba-tag spn-ba-tag--left">{labels[0]}</span>
+      <span className="spn-ba-tag spn-ba-tag--right">{labels[1]}</span>
       {caption && <span className="spn-ba-caption">{caption}</span>}
 
       <style jsx>{`

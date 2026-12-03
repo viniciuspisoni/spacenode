@@ -7,6 +7,7 @@ import FinalCTA from '@/components/FinalCTA'
 import Footer from '@/components/Footer'
 import { Ambient } from '@/components/landing/Ambient'
 import { Projects } from '@/components/landing/Projects'
+import { ProjectsFilm } from '@/components/landing/ProjectsFilm'
 import { Differentiators } from '@/components/landing/Differentiators'
 import { HowItWorks } from '@/components/landing/HowItWorks'
 import LpViewPing from '@/components/marketing/LpViewPing'
@@ -40,6 +41,7 @@ export default function Home() {
       <Hero />
       <AiTechnologyCarousel />
       <HowItWorks />
+      <ProjectsFilm />
       <Projects />
       <Differentiators />
       <PricingToggle />

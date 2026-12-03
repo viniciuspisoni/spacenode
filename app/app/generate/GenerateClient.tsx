@@ -60,6 +60,8 @@ interface GenerateClientProps {
    *  exibição. A rota /api/generate re-valida em toda geração — este booleano
    *  não autoriza nada. */
   orionEnabled?:     boolean
+  /** Tem acesso ao Renderizar 3.0: mostra a pílula "Motores 3.0". */
+  render3Enabled?:   boolean
   /** Fornecedor ativo do Orion (env privada do servidor) — exibição apenas. */
   orionProvider?:    OrionProvider
   initialMaterials?: ProjectMaterials
@@ -293,7 +295,7 @@ function resolveInitialConfig(cfg: ProjectConfig | null | undefined) {
   }
 }
 
-export function GenerateClient({ userId, initialCredits, initialMaterials, initialConfig, initialSourceUrl, initialReview, returnTo, firstRender = false, showPlanOffer = false, orionEnabled = false, orionProvider, firstImagePilotEnabled = false, firstImageInternalTools = false }: GenerateClientProps) {
+export function GenerateClient({ userId, initialCredits, initialMaterials, initialConfig, initialSourceUrl, initialReview, returnTo, firstRender = false, showPlanOffer = false, orionEnabled = false, render3Enabled = false, orionProvider, firstImagePilotEnabled = false, firstImageInternalTools = false }: GenerateClientProps) {
   const init = resolveInitialConfig(initialConfig)
   const fromSpacesNew = returnTo === 'spaces/new'
   const supabase = createClient()
@@ -1176,6 +1178,11 @@ export function GenerateClient({ userId, initialCredits, initialMaterials, initi
               <b>{credits}</b> nodes
             </Link>
           </div>
+          {render3Enabled && (
+            <Link href="/app/renderizar-3" className="spn-pill" style={S.switchPill}>
+              Motores 3.0 →
+            </Link>
+          )}
 
           {/* Único controle que fica na superfície: é o eixo que reconfigura
               segmento, espaço, luz, entorno, elementos e campos de material. */}
@@ -1883,6 +1890,7 @@ const S: Record<string, React.CSSProperties> = {
   guideSlot:         { flex:'0 0 auto' },
   topbar:            { display:'flex', justifyContent:'space-between', alignItems:'center', gap:10, flexShrink:0 },
   pageTitle:         { fontSize:10, letterSpacing:'0.24em', textTransform:'uppercase', color:'var(--color-text-tertiary)', fontWeight:600 },
+  switchPill:        { alignSelf:'flex-start', fontSize:11, padding:'5px 12px', textDecoration:'none', whiteSpace:'nowrap', marginTop:-6 },
   linkBtn:           { fontSize:11, color:'var(--color-text-tertiary)', background:'none', border:'none', padding:0, cursor:'pointer', fontFamily:'inherit' },
 
   uploadZone:        { flex:1, minHeight:300, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:14, cursor:'pointer' },
