@@ -4,13 +4,16 @@ import { trackServerEvent } from '@/lib/analytics/server'
 import { attributionFromStripeMetadata } from '@/lib/analytics/stripe-metadata'
 import { getInstallment, getPayment } from '@/lib/asaas/client'
 import { isValidWebhookToken, parseAsaasEvent, processAsaasEvent } from '@/lib/asaas/webhook'
+import { monthlyRuntime } from '@/lib/asaas/monthly-runtime'
 
 export const dynamic = 'force-dynamic'
 
 // Webhook do Asaas. Cadastrado no painel (ou pela API) com:
 //  • URL: https://spacenode.app/api/asaas/webhook
 //  • token: ASAAS_WEBHOOK_TOKEN (volta no header `asaas-access-token`)
-//  • envio sequencial e os eventos PAYMENT_* e CHECKOUT_*
+//  • envio sequencial e os eventos PAYMENT_* e CHECKOUT_*; na Fase 2 (mensal),
+//    também SUBSCRIPTION_CREATED, SUBSCRIPTION_DELETED e
+//    SUBSCRIPTION_INACTIVATED
 //
 // O Asaas entrega "pelo menos uma vez" e pausa a fila depois de 15 falhas
 // seguidas (os eventos ficam guardados por 14 dias). Por isso: 200 para tudo
@@ -46,7 +49,8 @@ export async function POST(req: NextRequest) {
       value:              typeof payment.value === 'number' ? payment.value : null,
       billing_type:       typeof payment.billingType === 'string' ? payment.billingType : null,
       installment_number: typeof payment.installmentNumber === 'number' ? payment.installmentNumber : null,
-    } : {},
+      subscription_id:    evt.subscriptionId ?? null,
+    } : (evt.subscriptionId ? { subscription_id: evt.subscriptionId } : {}),
   }, { onConflict: 'id', ignoreDuplicates: true })
   if (insertErr) {
     console.error('[asaas webhook] registro do evento falhou:', insertErr)
@@ -67,6 +71,7 @@ export async function POST(req: NextRequest) {
     db,
     getPayment,
     getInstallment,
+    monthly: monthlyRuntime(db),
     onSubscriptionStarted: async (info) => {
       const attr = attributionFromStripeMetadata(info.attribution)
       await trackServerEvent(db, {

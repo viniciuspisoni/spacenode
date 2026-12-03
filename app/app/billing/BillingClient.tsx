@@ -9,7 +9,7 @@ import { POST_RESULT_VERSION } from '@/lib/onboarding/post-result'
 import { getPlanDisplayName } from '@/lib/plan-display'
 import { supportWhatsAppUrl } from '@/lib/support'
 import { EXTRA_NODE_PACKS, type ExtraPackSize } from '@/lib/extra-nodes'
-import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
+import { ASAAS_CHECKOUT_ENABLED, ASAAS_MONTHLY_ENABLED } from '@/lib/asaas/flags'
 import { RowIcon, Segmented, SettingGroup, SettingRow, Sheet, summarize } from '@/components/app/glass'
 import {
   NODES_POLICY_COPY,
@@ -93,10 +93,15 @@ type CheckoutPayload =
 const ANNUAL_ON_SALE = ANNUAL_BILLING_ENABLED || ASAAS_CHECKOUT_ENABLED
 
 /** Com o Asaas ligado, anual e nodes extras saem por ele (Pix ou cartão,
- *  anual em até 12x). O mensal continua no Stripe. */
+ *  anual em até 12x). O mensal continua no Stripe até a Fase 2 ligar
+ *  (NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED); aí sai pelo Asaas, no cartão. Quem
+ *  ainda renova pelo Stripe recebe da rota do Asaas o mesmo 409 de "já
+ *  assina"; quem desligou a renovação passa para o Asaas, com a 1ª cobrança
+ *  no fim do mês já pago. */
 function checkoutEndpoint(payload: CheckoutPayload): string {
   if (!ASAAS_CHECKOUT_ENABLED) return '/api/stripe/checkout'
   if (payload.type === 'extra') return '/api/asaas/checkout'
+  if (payload.billing === 'monthly' && ASAAS_MONTHLY_ENABLED) return '/api/asaas/checkout'
   return payload.billing === 'annual' ? '/api/asaas/checkout' : '/api/stripe/checkout'
 }
 
@@ -382,6 +387,21 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                 {asaasContract.installments && asaasContract.installments > 1 ? ` · ${asaasContract.installments}x no cartão` : ''}
               </span>
             )}
+            {/* Mensal do Asaas (Fase 2): no lugar do portal do Stripe, a
+                página da assinatura (cancelar, trocar cartão ou plano). */}
+            {asaasContract?.billing === 'monthly' && !pooled && (
+              <button
+                onClick={() => router.push('/app/billing/assinatura')}
+                style={{
+                  background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                  fontSize: 11, color: 'var(--color-text-secondary)',
+                  textDecoration: 'underline', textUnderlineOffset: 2,
+                  letterSpacing: '-0.005em', fontFamily: 'inherit',
+                }}
+              >
+                Gerenciar assinatura →
+              </button>
+            )}
           </div>
           {showOffer && (
             <div style={{
@@ -568,7 +588,9 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
         {error && <div className="spn-error" style={{ marginTop: 16 }}>{error}</div>}
 
         <p style={{ marginTop: 32, textAlign: 'center', fontSize: 11, color: 'var(--color-text-quaternary)', lineHeight: 1.7 }}>
-          {ASAAS_CHECKOUT_ENABLED
+          {ASAAS_MONTHLY_ENABLED
+            ? 'Cobranças seguras pelo Asaas. Mensal no cartão: cancele quando quiser. Anual e nodes extras no Pix ou no cartão.'
+            : ASAAS_CHECKOUT_ENABLED
             ? 'Mensal no cartão, pelo Stripe: cancele quando quiser. Anual e nodes extras no Pix ou no cartão, pelo Asaas.'
             : 'Cobranças seguras pelo Stripe. Cancele quando quiser.'}
         </p>

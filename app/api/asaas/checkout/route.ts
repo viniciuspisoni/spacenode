@@ -2,43 +2,47 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { identityFromRequest, trackServerEvent } from '@/lib/analytics/server'
-import { attributionToStripeMetadata, marketingConsentSnapshot } from '@/lib/analytics/stripe-metadata'
-import { signupAttributionFromMetadata } from '@/lib/analytics/signup-attribution'
-import { CONSENT_COOKIE } from '@/lib/analytics/consent'
-import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
-import { AsaasApiError, asaasRequest, isAsaasConfigured, type AsaasCheckoutCreated } from '@/lib/asaas/client'
-import {
-  buildCheckoutBody,
-  productMaxInstallments,
-  productValueCents,
-  resolveAsaasProduct,
-  type AsaasProductError,
-} from '@/lib/asaas/checkout'
-import { ASAAS_ITEM_IMAGE_BASE64 } from '@/lib/asaas/item-image'
+import { ASAAS_CHECKOUT_ENABLED, ASAAS_MONTHLY_ENABLED } from '@/lib/asaas/flags'
+import { isAsaasConfigured } from '@/lib/asaas/client'
+import { resolveAsaasProduct, type AsaasProductError } from '@/lib/asaas/checkout'
+import { findLiveSubscription } from '@/lib/asaas/monthly'
+import { firstDueDate } from '@/lib/asaas/subscriptions'
+import { openAsaasCheckout } from '@/lib/asaas/open-checkout'
 
 export const dynamic = 'force-dynamic'
 
-// Checkout hospedado do Asaas (Fase 1 de docs/ASAAS-MIGRACAO.md): plano
-// ANUAL e packs de nodes extras, no Pix ou no cartão (anual em até 12x). O
-// mensal continua em /api/stripe/checkout.
+// Checkout hospedado do Asaas (docs/ASAAS-MIGRACAO.md):
+//  • Fase 1: plano ANUAL e packs de nodes extras, no Pix ou no cartão (anual
+//    em até 12x);
+//  • Fase 2: o plano MENSAL no cartão, pelo checkout recorrente, atrás de
+//    NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED. Desligada, o mensal continua em
+//    /api/stripe/checkout.
 //
 // Devolve `{ url }` como a rota do Stripe, então a tela só troca o endpoint.
 // Quem credita é o webhook (/api/asaas/webhook), pela tabela asaas_checkouts
 // gravada aqui: a cobrança paga traz o id do checkout em `checkoutSession`.
 
+/** Página da assinatura mensal do Asaas: trocar cartão ou plano, cancelar. */
+const SUBSCRIPTION_PAGE = '/app/billing/assinatura'
+
 /**
- * A assinatura do Stripe ainda vai renovar? true = ativa e renovando;
- * false = já cancelada ou marcada para acabar no fim do período; null = o
+ * A assinatura do Stripe ainda vai renovar, e até quando está paga?
+ * renews: ativa e renovando; false = já cancelada ou marcada para acabar no
+ * fim do período. paidUntil: o fim do período pago, quando há. null = o
  * Stripe não respondeu (na dúvida, não abre o checkout).
  */
-async function stripeStillRenews(subscriptionId: string): Promise<boolean | null> {
+async function stripeRenewal(subscriptionId: string): Promise<{ renews: boolean; paidUntil: Date | null } | null> {
   try {
     const sub = await new Stripe(process.env.STRIPE_SECRET_KEY!).subscriptions.retrieve(subscriptionId)
     const live = ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(sub.status)
-    return live && !sub.cancel_at_period_end && !sub.cancel_at
+    const periodEnd = sub.items.data[0]?.current_period_end ?? 0
+    const end = live ? Math.min(periodEnd, sub.cancel_at ?? Infinity) : 0
+    return {
+      renews:    live && !sub.cancel_at_period_end && !sub.cancel_at,
+      paidUntil: end > 0 ? new Date(end * 1000) : null,
+    }
   } catch (err) {
-    if (err instanceof Stripe.errors.StripeError && err.code === 'resource_missing') return false
+    if (err instanceof Stripe.errors.StripeError && err.code === 'resource_missing') return { renews: false, paidUntil: null }
     console.error('[asaas checkout] falha ao consultar a assinatura do Stripe:', err)
     return null
   }
@@ -50,6 +54,8 @@ const PRODUCT_ERRORS: Record<AsaasProductError, string> = {
   cycle: 'Pelo Asaas, só o plano anual. O mensal é assinado pelo cartão na opção mensal.',
   pack:  'pack de Nodes extras inválido',
 }
+
+const retry = () => NextResponse.json({ error: 'Tente novamente em instantes.' }, { status: 503 })
 
 export async function POST(req: NextRequest) {
   if (!ASAAS_CHECKOUT_ENABLED || !isAsaasConfigured()) {
@@ -67,11 +73,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Payload inválido' }, { status: 400 })
   }
 
-  const resolved = resolveAsaasProduct(body)
+  const resolved = resolveAsaasProduct(body, { monthly: ASAAS_MONTHLY_ENABLED })
   if ('error' in resolved) {
     return NextResponse.json({ error: PRODUCT_ERRORS[resolved.error] }, { status: 400 })
   }
   const { product } = resolved
+  const monthly = product.type === 'plan' && product.billing === 'monthly'
 
   const admin = createAdminClient()
   const { data: profile, error: profileErr } = await admin
@@ -84,6 +91,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Conta não encontrada' }, { status: 500 })
   }
 
+  let nextDueDate: string | undefined
   if (product.type === 'plan') {
     // Um anual por conta; e nada de pagar o mensal e o anual juntos.
     const { data: active, error: activeErr } = await admin
@@ -102,26 +110,58 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       )
     }
-    // Assinante do mensal no Stripe passando para o anual: liberado só quando
-    // a renovação do mensal já está desligada. O mês pago vale até o fim e o
-    // Stripe não cobra de novo; o webhook do Stripe sabe que o anual do Asaas
-    // manda no plano (hasActiveAsaasContract).
-    if (profile.stripe_subscription_id) {
-      const renewing = await stripeStillRenews(profile.stripe_subscription_id)
-      if (renewing === null) {
-        return NextResponse.json({ error: 'Tente novamente em instantes.' }, { status: 503 })
+
+    // O mensal do Asaas (Fase 2). Sem a tabela, antes da migration, não há.
+    const live = await findLiveSubscription(admin, user.id)
+    if (live.error) return retry()
+    if (live.row) {
+      if (monthly) {
+        return NextResponse.json(
+          {
+            error:  'Você já assina o plano mensal. Para trocar de plano ou de cartão, use a página da sua assinatura.',
+            manage: SUBSCRIPTION_PAGE,
+          },
+          { status: 409 }
+        )
       }
-      if (renewing) {
+      // Do mensal do Asaas para o anual: como no Stripe, só com a renovação
+      // já cancelada. O mês pago vale até o fim e não há cobrança nova.
+      if (live.row.status !== 'canceling') {
         return NextResponse.json(
           {
             error:
-              'Você assina o plano mensal. Para passar para o anual, desligue a renovação ' +
-              'em "Gerenciar assinatura" e volte aqui: o mês já pago continua valendo até o fim.',
+              'Você assina o plano mensal. Para passar para o anual, cancele a renovação na ' +
+              'página da sua assinatura e volte aqui: o mês já pago continua valendo até o fim.',
+            manage: SUBSCRIPTION_PAGE,
           },
           { status: 409 }
         )
       }
     }
+
+    // Assinante do mensal no Stripe: liberado só quando a renovação já está
+    // desligada. O mês pago vale até o fim e o Stripe não cobra de novo.
+    //  • anual: o webhook do Stripe sabe que o Asaas manda no plano
+    //    (hasActiveAsaasContract);
+    //  • mensal: a 1ª cobrança do Asaas vence no fim do período do Stripe.
+    let paidUntil: Date | null = null
+    if (profile.stripe_subscription_id) {
+      const renewal = await stripeRenewal(profile.stripe_subscription_id)
+      if (renewal === null) return retry()
+      if (renewal.renews) {
+        return NextResponse.json(
+          {
+            error: monthly
+              ? 'Você já tem uma assinatura ativa. Para trocar de plano, use "Gerenciar assinatura".'
+              : 'Você assina o plano mensal. Para passar para o anual, desligue a renovação ' +
+                'em "Gerenciar assinatura" e volte aqui: o mês já pago continua valendo até o fim.',
+          },
+          { status: 409 }
+        )
+      }
+      paidUntil = renewal.paidUntil
+    }
+    if (monthly) nextDueDate = firstDueDate(new Date(), paidUntil)
   } else if (!profile.plan || profile.plan === 'free') {
     // Mesma regra do Stripe: extras são para quem tem plano pago.
     return NextResponse.json(
@@ -130,81 +170,15 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  // Atribuição: mesmo formato do metadata do Stripe, guardado na linha do
-  // checkout, porque o webhook não tem o request do visitante.
-  const requestIdentity = identityFromRequest(req)
-  const fromAccount = signupAttributionFromMetadata(user.user_metadata)
-  const identity = {
-    anonymousId: requestIdentity.anonymousId ?? fromAccount.anonymousId,
-    attribution: requestIdentity.attribution ?? fromAccount.attribution,
-  }
-  const attribution = attributionToStripeMetadata({
-    anonymousId: identity.anonymousId,
-    fbc: req.cookies.get('_fbc')?.value,
-    fbp: req.cookies.get('_fbp')?.value,
-    attribution: identity.attribution,
-    consent: marketingConsentSnapshot(req.cookies.get(CONSENT_COOKIE)?.value),
-  })
-
-  const create = (customerId: string | null) =>
-    asaasRequest<AsaasCheckoutCreated>('POST', '/checkouts', buildCheckoutBody(product, {
-      userId:      user.id,
-      appUrl:      process.env.NEXT_PUBLIC_APP_URL,
-      imageBase64: ASAAS_ITEM_IMAGE_BASE64,
-      customerId,
-    }))
-
-  let checkout: AsaasCheckoutCreated
-  try {
-    try {
-      checkout = await create(profile.asaas_customer_id ?? null)
-    } catch (err) {
-      // Cliente gravado que o Asaas não aceita mais (apagado, ou sem o
-      // endereço que o checkout exige): abre sem ele, e a página pede os dados.
-      if (!(err instanceof AsaasApiError) || err.status !== 400 || !profile.asaas_customer_id) throw err
-      console.warn('[asaas checkout] cliente recusado, abrindo sem ele:', err.message)
-      checkout = await create(null)
-    }
-  } catch (err) {
-    console.error('[asaas checkout] criação do checkout falhou:', err instanceof Error ? err.message : err)
-    return NextResponse.json({ error: 'Não foi possível abrir o pagamento. Tente novamente.' }, { status: 502 })
-  }
-
-  const { error: insertErr } = await admin.from('asaas_checkouts').insert({
-    id:               checkout.id,
-    user_id:          user.id,
-    product_type:     product.type,
-    plan_id:          product.type === 'plan' ? product.plan.id : null,
-    billing_cycle:    product.type === 'plan' ? product.billing : null,
-    pack_size:        product.type === 'extra' ? product.pack.id : null,
-    value_cents:      productValueCents(product),
-    max_installments: productMaxInstallments(product),
-    link:             checkout.link,
-    attribution,
-  })
-  if (insertErr) {
-    // Sem a linha, um pagamento feito nesse checkout não teria dono. Melhor
-    // não mandar o cliente pagar: ele tenta de novo e abre outro checkout.
-    console.error('[asaas checkout] gravação do checkout falhou:', insertErr)
-    return NextResponse.json({ error: 'Não foi possível abrir o pagamento. Tente novamente.' }, { status: 500 })
-  }
-
-  await trackServerEvent(admin, {
-    event:       'checkout_started',
-    userId:      user.id,
+  const opened = await openAsaasCheckout({
     req,
-    anonymousId: identity.anonymousId,
-    attribution: identity.attribution,
-    planId:      product.type === 'plan' ? product.plan.id : null,
-    page:        '/app/billing',
-    dedupeKey:   `checkout:${checkout.id}`,
-    props: {
-      provider:      'asaas',
-      product_type:  product.type,
-      billing_cycle: product.type === 'plan' ? product.billing : null,
-      pack_size:     product.type === 'extra' ? product.pack.id : null,
-    },
+    admin,
+    userId:       user.id,
+    userMetadata: user.user_metadata,
+    customerId:   profile.asaas_customer_id ?? null,
+    product,
+    nextDueDate,
   })
-
-  return NextResponse.json({ url: checkout.link })
+  if (!opened.ok) return NextResponse.json({ error: opened.error }, { status: opened.status })
+  return NextResponse.json({ url: opened.url })
 }

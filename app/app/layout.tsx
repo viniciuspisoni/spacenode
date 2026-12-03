@@ -15,6 +15,9 @@ import { getPayerBalance } from '@/lib/workspaces/balance'
 import CompleteContact from '@/components/app/CompleteContact'
 import { contactCaptureEnabled, readOwnContact } from '@/lib/customer-contact/server'
 import { needsContactCapture } from '@/lib/customer-contact/validation'
+import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
+import { readAsaasMonthly } from '@/lib/asaas/subscription-view'
+import BillingPastDueBanner from '@/components/app/BillingPastDueBanner'
 
 export default async function AppLayout({
   children,
@@ -60,6 +63,12 @@ export default async function AppLayout({
       .maybeSingle(),
   ])
 
+  // Régua do mensal do Asaas (Fase 2): cobrança em atraso vira um aviso no
+  // topo. Só para quem paga a própria conta, e só com o Asaas ligado.
+  const asaasMonthly = ASAAS_CHECKOUT_ENABLED && !balance.pooled
+    ? await readAsaasMonthly(createAdminClient(), user.id)
+    : null
+
   const [signedLastRender] = await signRows(
     createAdminClient(),
     lastRenderRow.data ? [lastRenderRow.data] : [],
@@ -84,6 +93,7 @@ export default async function AppLayout({
     // app"). O fundo chapado sai daqui e do <main>: é o <Ambient/> que pinta.
     <div className="spn-app" style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <Ambient fallbackUrl={signedLastRender?.output_url ?? null} />
+      {asaasMonthly?.status === 'past_due' && <BillingPastDueBanner deadline={asaasMonthly.pastDueDeadline} />}
       <Sidebar
         userName={userName}
         userAvatar={userAvatar}

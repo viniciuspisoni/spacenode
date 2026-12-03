@@ -26,6 +26,14 @@ import {
   packKey,
   referralKey,
 } from './contracts'
+import {
+  handleSubscriptionEvent,
+  handleSubscriptionFailed,
+  handleSubscriptionPaid,
+  handleSubscriptionReversal,
+  hasOtherActiveBilling as hasOtherBilling,
+  type MonthlyDeps,
+} from './monthly'
 
 /** Compara o header `asaas-access-token` com o token cadastrado no webhook. */
 export function isValidWebhookToken(received: string | null | undefined, expected: string | null | undefined): boolean {
@@ -40,16 +48,22 @@ export interface AsaasEvent {
   event:     string
   paymentId: string | null
   checkoutId: string | null
+  /** Só nos SUBSCRIPTION_* (Fase 2). */
+  subscriptionId?: string | null
 }
 
-/** Formato: { id: "evt_…", event: "PAYMENT_…", payment: {…} | checkout: {…} } */
+/** Formato: { id: "evt_…", event: "PAYMENT_…", payment: {…} | checkout: {…} | subscription: {…} } */
 export function parseAsaasEvent(body: unknown): AsaasEvent | null {
   if (!body || typeof body !== 'object') return null
-  const b = body as { id?: unknown; event?: unknown; payment?: { id?: unknown } | null; checkout?: { id?: unknown } | null }
+  const b = body as {
+    id?: unknown; event?: unknown
+    payment?: { id?: unknown } | null; checkout?: { id?: unknown } | null; subscription?: { id?: unknown } | null
+  }
   if (typeof b.id !== 'string' || !b.id || typeof b.event !== 'string' || !b.event) return null
   const paymentId  = typeof b.payment?.id === 'string' ? b.payment.id : null
   const checkoutId = typeof b.checkout?.id === 'string' ? b.checkout.id : null
-  return { id: b.id, event: b.event, paymentId, checkoutId }
+  const subscriptionId = typeof b.subscription?.id === 'string' ? b.subscription.id : null
+  return { id: b.id, event: b.event, paymentId, checkoutId, ...(subscriptionId ? { subscriptionId } : {}) }
 }
 
 interface CheckoutRow {
@@ -82,6 +96,9 @@ export interface ProcessDeps {
   getInstallment: (id: string) => Promise<AsaasInstallment>
   /** Funil (subscription_started). Best-effort: nunca deve lançar. */
   onSubscriptionStarted?: (info: SubscriptionStartedInfo) => Promise<void>
+  /** Fase 2: o que o mensal precisa (API da assinatura, rascunhos, funil).
+   *  Sem ele, cobrança de assinatura é registrada e ignorada. */
+  monthly?: Omit<MonthlyDeps, 'db' | 'now'>
   now?: () => Date
 }
 
@@ -108,6 +125,12 @@ export async function processAsaasEvent(deps: ProcessDeps, evt: AsaasEvent): Pro
 
   if (kind === 'checkout') return handleCheckoutEvent(deps, evt)
 
+  const monthly: MonthlyDeps | null = deps.monthly ? { ...deps.monthly, db: deps.db, now: deps.now } : null
+  if (kind === 'subscription') {
+    if (!monthly) return ok(`${evt.event} registrado`)
+    return handleSubscriptionEvent(monthly, evt.event, evt.subscriptionId ?? null)
+  }
+
   if (!evt.paymentId) return ok(`${evt.event} sem cobrança`)
 
   // A fonte é a API, não o corpo: confere status e pega o checkout de origem.
@@ -118,6 +141,15 @@ export async function processAsaasEvent(deps: ProcessDeps, evt: AsaasEvent): Pro
     console.error(`[asaas webhook] falha ao reler a cobrança ${evt.paymentId}:`, err)
     return fail('api')
   }
+
+  // Cobrança de assinatura: o mensal (Fase 2). O resto é da Fase 1.
+  if (payment.subscription) {
+    if (!monthly) return ok(`cobrança ${payment.id} de assinatura, sem o mensal ligado`)
+    if (kind === 'paid') return handleSubscriptionPaid(monthly, payment)
+    if (kind === 'failed') return handleSubscriptionFailed(monthly, payment)
+    return handleSubscriptionReversal(monthly, payment, kind, evt.event === 'PAYMENT_PARTIALLY_REFUNDED')
+  }
+  if (kind === 'failed') return ok(`${evt.event} de cobrança avulsa: nada a fazer`)
 
   if (kind === 'paid') return handlePaid(deps, payment)
   return handleReversal(deps, payment, kind)
@@ -412,18 +444,10 @@ async function handleReversal(
   return ok(`checkout ${row.id} ${status}`)
 }
 
-/** Segue assinante por outro caminho (Stripe ou outro contrato do Asaas)?
- *  null = o banco falhou. */
+/** Segue assinante por outro caminho (Stripe, outro contrato do Asaas ou o
+ *  mensal do Asaas)? null = o banco falhou. */
 async function hasOtherActiveBilling(db: SupabaseClient, userId: string, exceptCheckoutId: string): Promise<boolean | null> {
-  const [{ data: profile, error: pErr }, { data: contracts, error: cErr }] = await Promise.all([
-    db.from('profiles').select('stripe_subscription_id').eq('id', userId).maybeSingle(),
-    db.from('asaas_contracts').select('id').eq('user_id', userId).eq('status', 'active').neq('checkout_id', exceptCheckoutId).limit(1),
-  ])
-  if (pErr || cErr) {
-    console.error('[asaas webhook] checagem de outra assinatura falhou:', pErr ?? cErr)
-    return null
-  }
-  return Boolean(profile?.stripe_subscription_id) || (contracts?.length ?? 0) > 0
+  return hasOtherBilling(db, userId, { checkoutId: exceptCheckoutId })
 }
 
 // ── Eventos do checkout ──────────────────────────────────────────────────

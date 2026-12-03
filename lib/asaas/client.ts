@@ -117,9 +117,44 @@ export interface AsaasPayment {
   checkoutSession?:   string | null
   installment?:       string | null
   installmentNumber?: number | null
+  /** Assinatura dona da cobrança (Fase 2: o mensal). Só vem nas cobranças
+   *  geradas por uma assinatura. */
+  subscription?:      string | null
   externalReference?: string | null
   paymentDate?:       string | null
   confirmedDate?:     string | null
+  /** Vencimento (AAAA-MM-DD). No mensal, é o dia do ciclo. */
+  dueDate?:           string | null
+  /** Vencimento original, se alguém mudou o vencimento depois. É ele que
+   *  identifica o ciclo do mensal (subscriptionCycleKey). */
+  originalDueDate?:   string | null
+  /** Página da fatura no Asaas: é onde o cliente paga uma cobrança em aberto
+   *  com outro cartão. */
+  invoiceUrl?:        string | null
+  transactionReceiptUrl?: string | null
+  /** Só os 4 últimos dígitos e a bandeira. O número nunca passa por aqui. */
+  creditCard?:        { creditCardNumber?: string | null; creditCardBrand?: string | null } | null
+  deleted?:           boolean
+}
+
+/** Assinatura do Asaas (subconjunto). Status: ACTIVE, INACTIVE ou EXPIRED. */
+export interface AsaasSubscription {
+  id:               string
+  customer:         string | null
+  status:           'ACTIVE' | 'INACTIVE' | 'EXPIRED' | string
+  billingType:      string
+  cycle:            string
+  value:            number
+  nextDueDate?:     string | null
+  /** Checkout hospedado que criou a assinatura. Liga a assinatura ao usuário,
+   *  como o `checkoutSession` das cobranças. */
+  checkoutSession?: string | null
+  deleted?:         boolean
+}
+
+interface AsaasList<T> {
+  data:     T[]
+  hasMore?: boolean
 }
 
 export interface AsaasInstallment {
@@ -134,4 +169,31 @@ export function getPayment(id: string): Promise<AsaasPayment> {
 
 export function getInstallment(id: string): Promise<AsaasInstallment> {
   return asaasRequest<AsaasInstallment>('GET', `/installments/${encodeURIComponent(id)}`)
+}
+
+export function getSubscription(id: string): Promise<AsaasSubscription> {
+  return asaasRequest<AsaasSubscription>('GET', `/subscriptions/${encodeURIComponent(id)}`)
+}
+
+/**
+ * Apaga a assinatura no Asaas. Para de gerar cobranças e apaga as pendentes e
+ * vencidas (as pagas ficam). Não tem volta: reativar é um checkout novo.
+ * Assinatura que já não existe (404) conta como apagada.
+ */
+export async function deleteSubscription(id: string): Promise<void> {
+  try {
+    await asaasRequest<{ deleted: boolean }>('DELETE', `/subscriptions/${encodeURIComponent(id)}`)
+  } catch (err) {
+    if (err instanceof AsaasApiError && err.status === 404) return
+    throw err
+  }
+}
+
+/** Cobranças já geradas de uma assinatura, da mais nova para a mais velha. */
+export async function listSubscriptionPayments(id: string, limit = 24): Promise<AsaasPayment[]> {
+  const res = await asaasRequest<AsaasList<AsaasPayment>>(
+    'GET', `/subscriptions/${encodeURIComponent(id)}/payments?limit=${limit}`,
+  )
+  return [...(res?.data ?? [])].sort((a, b) =>
+    String(b.originalDueDate ?? b.dueDate ?? '').localeCompare(String(a.originalDueDate ?? a.dueDate ?? '')))
 }

@@ -303,15 +303,28 @@ async function findProfileByStripeIds(
  * anual, e por alguns dias as duas coisas convivem. Nesse caso o fim (ou a
  * troca) da assinatura do Stripe não pode mexer no plano: quem manda é o
  * contrato do Asaas. Sem a tabela (antes da migration), não há contrato.
+ *
+ * Fase 2: vale também o mensal do Asaas já pago (active, past_due ou
+ * canceling). O mensal que ainda espera a 1ª cobrança (pending) não conta: o
+ * fim do Stripe segue o caminho normal e a 1ª cobrança do Asaas devolve o
+ * plano e tira o prazo do saldo (grant_plan_nodes).
  */
 async function hasActiveAsaasContract(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const { data } = await supabase
-    .from('asaas_contracts')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('status', 'active')
-    .limit(1)
-  return (data?.length ?? 0) > 0
+  const [{ data }, { data: monthly }] = await Promise.all([
+    supabase
+      .from('asaas_contracts')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .limit(1),
+    supabase
+      .from('asaas_subscriptions')
+      .select('id')
+      .eq('user_id', userId)
+      .in('status', ['active', 'past_due', 'canceling'])
+      .limit(1),
+  ])
+  return (data?.length ?? 0) > 0 || (monthly?.length ?? 0) > 0
 }
 
 export async function POST(req: NextRequest) {

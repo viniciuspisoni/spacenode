@@ -16,6 +16,7 @@ import { getPlanById, type PlanId } from '@/lib/plans'
 import { dueAnnualMonths } from '@/lib/billing/annual'
 import { graceDeadline } from '@/lib/billing/nodes'
 import { annualMonthKey } from './contracts'
+import { findLiveSubscription } from './monthly'
 
 interface ActiveContract {
   id:          string
@@ -79,6 +80,13 @@ export async function replenishAsaasContracts(db: SupabaseClient, now: Date = ne
     if (closeErr) throw closeErr
     if (!closed?.length) continue
     ended++
+
+    // Quem segue no mensal do Asaas já pago não entra na janela do saldo: o
+    // plano continua pago pela assinatura. (O que espera a 1ª cobrança não
+    // conta; quando ela cai, grant_plan_nodes devolve o plano.)
+    const liveMonthly = await findLiveSubscription(db, c.user_id)
+    if (liveMonthly.error) throw new Error('asaas_subscriptions: leitura falhou')
+    if (liveMonthly.row && liveMonthly.row.status !== 'pending') continue
 
     const [{ data: profile, error: pErr }, { data: others, error: oErr }] = await Promise.all([
       db.from('profiles').select('stripe_subscription_id').eq('id', c.user_id).maybeSingle(),

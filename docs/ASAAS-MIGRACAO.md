@@ -209,6 +209,7 @@ Qual das duas usar é decisão do contador.
   - cancelamento no fim do período, por cron.
 - **Novas assinaturas** passam a sair só pelo Asaas.
 - O Stripe fica só renovando quem já assina.
+- **Estado em 03/12/2026:** o cartão, a página, a régua e o cron estão em código, desligados. Faltam o Pix Automático e a NFS-e. Ver [Fase 2 no código](#fase-2-no-código-03122026).
 
 ### Fase 3: sair do Stripe (1 a 2 dias)
 
@@ -305,7 +306,129 @@ Packs de nodes e plano anual pelo checkout hospedado do Asaas. Uma página só, 
 - o aviso de renovação do anual, 30 dias antes, com um checkout novo;
 - a NFS-e automática;
 - o anual na landing (`PricingToggle` e LP do 3.0, que ainda seguem `NEXT_PUBLIC_ANNUAL_BILLING_ENABLED`);
-- o mensal (Fase 2).
+- o mensal: ver [Fase 2 no código](#fase-2-no-código-03122026).
+
+## Fase 2 no código (03/12/2026)
+
+O plano **mensal** de quem assina agora, no cartão, pelo checkout recorrente do Asaas. Quem já assina pelo Stripe continua lá. Depende da Fase 1 (PR #383) e fica desligado atrás de uma flag nova, `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED`, que só vale com a da Fase 1 ligada.
+
+**Só cartão, por enquanto.** O Pix Automático depende de o CNPJ ter 6 meses (ver [Respostas da pesquisa](#respostas-da-pesquisa-01122026)) e não foi construído. A troca de cartão e a de plano foram feitas sem a tokenização do Asaas: cada troca é um checkout novo.
+
+**Checkout** (`app/api/asaas/checkout`, com a flag):
+- `chargeTypes: ['RECURRENT']`, só cartão, ciclo `MONTHLY`, valor de `lib/plans.ts`;
+- a 1ª cobrança vence hoje, e o cartão é cobrado na hora. Quem vem do Stripe com a renovação desligada tem a 1ª cobrança no fim do mês já pago;
+- recusa (409) quem já tem o mensal do Asaas, um anual ativo ou o Stripe ainda renovando;
+- a tela de planos manda o mensal para esta rota quando a flag está ligada.
+
+**Webhook** (`lib/asaas/monthly.ts`):
+- a assinatura nasce em `asaas_subscriptions` pelo `SUBSCRIPTION_CREATED` ou pela 1ª cobrança, o que chegar antes. Ela é ligada ao usuário pelo `checkoutSession` da assinatura;
+- **cobrança paga:** `grant_plan_nodes` com a chave `asaas:sub:<assinatura>:<dia do ciclo>`. O `CONFIRMED` do cartão e o `RECEIVED` de 32 dias depois caem na mesma chave. A 1ª cobrança dá o plano; as outras renovam. O prêmio do indicador sai pela mesma chave;
+- **cobrança recusada ou vencida** (`PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REPROVED_BY_RISK_ANALYSIS`, `PAYMENT_OVERDUE`): abre a régua;
+- **estorno ou chargeback:** tira os nodes daquele ciclo (`revoke_granted_plan_nodes`). Se é o mês atual, apaga a assinatura no Asaas e encerra. Estorno parcial fica só no log;
+- **assinatura apagada no painel do Asaas** (`SUBSCRIPTION_DELETED` ou `SUBSCRIPTION_INACTIVATED`): vale como cancelamento, com o plano até o fim do período;
+- duas assinaturas vivas na mesma conta (dois checkouts pagos em paralelo): a segunda é apagada no Asaas e o log pede o estorno à mão.
+
+**Régua de cobrança.** É nossa, porque o Asaas desiste do cartão 2 dias depois do vencimento:
+- o plano segue por 7 dias depois do vencimento, e o app mostra um aviso no topo com o link para resolver;
+- dia 0: rascunho de e-mail "não conseguimos renovar";
+- 2 dias antes do fim do prazo: rascunho de lembrete;
+- no fim do prazo, o cron confere na API se a cobrança foi paga. Se não foi: apaga a assinatura no Asaas, grava o rascunho de "assinatura encerrada" e encerra. O plano volta ao free e o saldo do plano ganha o prazo da regra de nodes, contado do fim do período pago.
+
+**Nenhum e-mail sai sozinho.** Os rascunhos ficam em `asaas_billing_notices`. O dono decide em `/admin/cobranca`:
+- editar e enviar pelo Resend;
+- marcar como enviado por outro canal;
+- descartar.
+
+**Página da assinatura** (`/app/billing/assinatura`), no lugar do portal do Stripe para quem assina pelo Asaas:
+- status, valor, data da renovação e o cartão (bandeira e 4 últimos dígitos);
+- as cobranças, com o recibo da paga e o link da que está em aberto;
+- **cancelar:** apaga a assinatura no Asaas na hora, porque a cobrança do mês seguinte já existe (o Asaas gera cada uma 40 dias antes). O plano vale até o fim do período e quem encerra é o cron. Uma assinatura que ainda não foi cobrada acaba na hora;
+- **trocar o cartão, trocar o plano ou reativar:** um checkout novo que substitui a assinatura. A 1ª cobrança da nova cai no fim do período já pago, ou hoje se há cobrança em atraso. A nova herda o início e o período, e a antiga é apagada no Asaas quando a nova nasce. O plano novo vale a partir da 1ª cobrança da nova.
+
+**Cron.** O `annual-nodes`, de hora em hora, sem mudar o `vercel.json`, agora também:
+- encerra as canceladas no fim do período;
+- roda a régua;
+- confere na API a renovação que não deu sinal 1 dia depois do vencimento.
+
+**Stripe:**
+- o webhook do Stripe trata o mensal do Asaas já pago como trata o anual: não mexe no plano;
+- o checkout do Stripe recusa quem tem o mensal do Asaas.
+
+**Regra do saldo no fim.** Fica em `lib/asaas/nodes-rule.ts`. Hoje vale a de setembro: 90 dias depois do fim, e o prêmio do indicador sem validade. Depois da PR #386, as duas funções passam a delegar para a regra de dezembro. A troca está descrita no próprio arquivo.
+
+**Migration** `20261204120000_asaas_monthly.sql`, **não aplicada:**
+- `asaas_checkouts` aceita o ciclo mensal e ganha duas colunas: a assinatura que o checkout substitui e o vencimento da 1ª cobrança;
+- `asaas_subscriptions`, com um índice único de uma assinatura viva por conta;
+- `asaas_billing_notices`, os rascunhos da régua.
+
+Todo o código tolera as tabelas ainda não existirem: a Fase 1 segue igual antes da migration.
+
+**Verificado:**
+- 41 testes em `tests/asaas-monthly.test.ts` (webhook, régua, cancelamento, troca, estorno e cron) e 10 em `tests/asaas-monthly-ui.test.ts`;
+- os da Fase 1 seguem passando;
+- typecheck.
+
+**Ainda não verificado:**
+- nada no sandbox. O roteiro está abaixo;
+- a renovação real: o sandbox não adianta o relógio. O cron com a data adiantada cobre o nosso lado;
+- a recusa do cartão: o sandbox aprova até os cartões de recusa. O roteiro abre a régua com um aviso montado.
+
+### Fase 2: teste no sandbox
+
+Feito com o dono. O Asaas não chega no preview (login da Vercel), então os avisos são reentregues localmente na rota real por `tests/asaas-monthly-replay.test.ts`. Esse teste:
+- pula sozinho sem `ASAAS_REPLAY=1`;
+- recusa produção;
+- não imprime chave;
+- **grava no banco do `.env.local`**.
+
+1. Aplicar a migration no banco do `.env.local` (com o OK do dono).
+2. Rodar o app local no sandbox, com `ASAAS_ENV=sandbox`, `NEXT_PUBLIC_ASAAS_CHECKOUT_ENABLED=1` e `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED=1`. Assinar um mensal numa conta de teste, com o cartão de teste. A volta do checkout cai em `https://spacenode.app`, porque o sandbox recusa `localhost`: voltar à mão.
+3. Pegar os ids `sub_…` e `pay_…` no painel do sandbox, ou com `node scripts/asaas-sandbox.mjs raw GET /subscriptions?limit=1`.
+4. Reentregar os avisos:
+
+   ```powershell
+   $env:ASAAS_REPLAY='1'; $env:ASAAS_REPLAY_ENV_DIR='C:/Users/Pisoni/spacenode'; $env:ASAAS_REPLAY_EVENTS='SUBSCRIPTION_CREATED:sub_xxx,PAYMENT_CONFIRMED:pay_xxx'; npx vitest run tests/asaas-monthly-replay.test.ts
+   ```
+
+5. **Conferir:**
+   - o plano e os nodes do mês;
+   - a linha `active` com o cartão;
+   - reentregar de novo não soma nada.
+6. **Régua:**
+   - reentregar `PAYMENT_OVERDUE` com o id da cobrança do mês seguinte, que já existe e está `PENDING`: abre a régua e aparece o rascunho em `/admin/cobranca`;
+   - rodar o cron depois do prazo, com `$env:ASAAS_REPLAY_CRON_AT` 8 dias à frente: a assinatura é apagada no sandbox e encerrada.
+7. **Cancelar e trocar**, numa assinatura nova:
+   - cancelar na página da assinatura;
+   - o cron com a data depois do fim do período encerra;
+   - "Trocar o cartão" abre um checkout novo. Reentregar o `SUBSCRIPTION_CREATED` da nova marca a antiga como trocada.
+8. Apagar as assinaturas de teste no sandbox.
+
+### Fase 2: o que falta do dono
+
+1. **Responder:**
+   - o ano de abertura do CNPJ, que decide quando o Pix Automático é possível;
+   - se a tokenização foi pedida ao Asaas. Com ela, a troca de plano pode mudar o valor da assinatura em vez de abrir um checkout novo.
+2. **Aplicar a migration** `20261204120000_asaas_monthly.sql`, com OK, sem `supabase db push`.
+3. **Fazer o teste no sandbox** do roteiro acima.
+4. **No painel do Asaas, somar ao webhook** os eventos:
+   - `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_DELETED` e `SUBSCRIPTION_INACTIVATED`;
+   - `PAYMENT_OVERDUE`, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e `PAYMENT_REPROVED_BY_RISK_ANALYSIS`.
+5. **Na Vercel**, depois do teste:
+   - `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED=1`, com um deploy novo;
+   - `RESEND_API_KEY` e `RESEND_FROM`, se ainda não estiverem lá. Sem elas, os rascunhos só podem ser marcados como enviados por outro canal.
+6. **Depois da PR #386**, trocar as duas funções de `lib/asaas/nodes-rule.ts` e os dois testes de "regra de saldo no fim".
+7. **Revisar:**
+   - os Termos: cobrança recorrente no cartão pelo Asaas, 7 dias de prazo para uma cobrança recusada, cancelamento valendo até o fim do período;
+   - os textos dos rascunhos da régua, em `lib/asaas/subscriptions.ts`.
+8. **Decisões tomadas aqui, que podem ser revistas:**
+   - o prazo de 7 dias e o lembrete 2 dias antes;
+   - o cancelamento apaga a assinatura no Asaas na hora;
+   - os links de fatura e de recibo abrem a página do Asaas numa aba nova, como o portal do Stripe.
+
+**Fica para depois:**
+- o Pix Automático;
+- a NFS-e automática por assinatura;
+- o convite aos 4 assinantes do Stripe com o preço antigo (Fase 3). A rota só vende os planos da vitrine, pelo preço de `lib/plans.ts`.
 
 ## Quem já assina pelo Stripe
 

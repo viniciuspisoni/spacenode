@@ -20,7 +20,7 @@ export function isPaidStatus(status: string | null | undefined): boolean {
   return PAID_STATUSES.includes(status as AsaasPaymentStatus)
 }
 
-export type AsaasEventKind = 'paid' | 'refund' | 'chargeback' | 'checkout' | 'ignore'
+export type AsaasEventKind = 'paid' | 'refund' | 'chargeback' | 'checkout' | 'failed' | 'subscription' | 'ignore'
 
 /** O que fazer com cada evento do webhook. O resto é ignorado (200). */
 export function classifyAsaasEvent(event: string): AsaasEventKind {
@@ -38,6 +38,16 @@ export function classifyAsaasEvent(event: string): AsaasEventKind {
     case 'CHECKOUT_CANCELED':
     case 'CHECKOUT_EXPIRED':
       return 'checkout'
+    // Fase 2 (mensal): cobrança que não passou abre a régua; os eventos da
+    // assinatura registram o nascimento e o fim dela.
+    case 'PAYMENT_OVERDUE':
+    case 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED':
+    case 'PAYMENT_REPROVED_BY_RISK_ANALYSIS':
+      return 'failed'
+    case 'SUBSCRIPTION_CREATED':
+    case 'SUBSCRIPTION_DELETED':
+    case 'SUBSCRIPTION_INACTIVATED':
+      return 'subscription'
     default:
       return 'ignore'
   }

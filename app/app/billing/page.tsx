@@ -8,6 +8,7 @@ import { BillingClient, type ExtraPackRow, type CheckoutNotice, type ResumeCheck
 import { isPostResultBillingEntry, postResultBillingPlan } from '@/lib/onboarding/post-result'
 import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { readAsaasMonthly, type AsaasMonthlyView } from '@/lib/asaas/subscription-view'
 
 export const dynamic = 'force-dynamic'
 
@@ -100,14 +101,15 @@ async function readAsaasNotice(
   admin: SupabaseClient,
   outcome: string | undefined,
   userId: string,
+  monthly: AsaasMonthlyView | null = null,
 ): Promise<CheckoutNotice | null> {
   if (outcome !== 'ok') return null
   const since = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
-  let data: { status: string; product_type: string } | null = null
+  let data: { status: string; product_type: string; billing_cycle?: string | null } | null = null
   try {
     const res = await admin
       .from('asaas_checkouts')
-      .select('status, product_type')
+      .select('status, product_type, billing_cycle')
       .eq('user_id', userId)
       .gte('created_at', since)
       .order('created_at', { ascending: false })
@@ -120,15 +122,30 @@ async function readAsaasNotice(
     return null
   }
   if (!data) return null
+  const isMonthly = data.product_type === 'plan' && data.billing_cycle === 'monthly'
   if (data.status === 'paid') {
     return {
       kind: 'ok',
-      message: data.product_type === 'plan'
+      message: isMonthly
+        ? 'Pagamento confirmado — sua assinatura mensal está ativa e os nodes do mês já estão no saldo.'
+        : data.product_type === 'plan'
         ? 'Pagamento confirmado — seu plano anual está ativo e os nodes do 1º mês já estão no saldo.'
         : 'Pagamento confirmado — seus nodes já estão no saldo acima.',
     }
   }
   if (data.status !== 'pending') return null
+  // Mensal com a 1ª cobrança marcada para depois (quem vem do Stripe com a
+  // renovação desligada): nada a processar agora.
+  if (isMonthly && monthly?.status === 'pending' && monthly.nextDueDate) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+    if (monthly.nextDueDate > today) {
+      const [y, m, d] = monthly.nextDueDate.split('-')
+      return {
+        kind: 'ok',
+        message: `Assinatura mensal criada. A 1ª cobrança no cartão é em ${d}/${m}/${y}, quando o período já pago acabar.`,
+      }
+    }
+  }
   return {
     kind: 'pending',
     message:
@@ -224,14 +241,20 @@ export default async function BillingPage({ searchParams }: Props) {
   const offerEligible = !balance.pooled && balance.planId === 'free' && !own?.stripe_customer_id
 
   const sp = await searchParams
+  // Mensal do Asaas (Fase 2): lido antes, porque o aviso de volta do checkout
+  // depende dele.
+  const asaasMonthly = balance.pooled ? null : await readAsaasMonthly(admin, user.id)
   const [stripeNotice, asaasNotice, stripeContract, asaasContract] = await Promise.all([
     readCheckoutNotice(sp.session_id, user.id),
-    readAsaasNotice(admin, sp.asaas, user.id),
+    readAsaasNotice(admin, sp.asaas, user.id, asaasMonthly),
     balance.pooled ? Promise.resolve(null) : readCurrentContract(own?.stripe_subscription_id),
     balance.pooled ? Promise.resolve(null) : readAsaasContract(admin, user.id),
   ])
   const notice = stripeNotice ?? asaasNotice
-  const currentContract = stripeContract ?? asaasContract
+  const monthlyContract: CurrentContract | null = asaasMonthly
+    ? { amount: asaasMonthly.valueCents / 100, billing: 'monthly', grandfathered: false, provider: 'asaas' }
+    : null
+  const currentContract = stripeContract ?? asaasContract ?? monthlyContract
   const resume = resumeFrom(sp, balance.planId, balance.pooled)
   const asaasGaveUp = sp.asaas === 'cancel' || sp.asaas === 'expired'
 
