@@ -45,6 +45,9 @@ import { ORION_CONFIG } from '@/lib/orion/config'
 import { canUseOrion } from '@/lib/orion/access'
 import { orionProviderReady } from '@/lib/orion/provider'
 import { isModuleEnabled } from '@/lib/nav/modules-config'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { canUseRender3, render3FlagOn } from '@/lib/render3/access'
+import { buildRender3PluginCatalog, RENDER3_CATALOG_I18N_EN } from '@/lib/render3/plugin-catalog'
 
 // i18n EN do painel do plugin: presets (mapa gerado, valor enviado à API
 // segue pt-BR) + rótulos estruturais do catálogo. O chrome do painel
@@ -116,6 +119,9 @@ const CATALOG_I18N_EN = {
         'fal-ai/kling-video/v2.5-turbo/pro/image-to-video': 'Fast',
       } as Record<string, string>,
     },
+    // v11: modo 3.0 do plugin 2.0.0 (luzes e luminárias; nomes dos motores
+    // são próprios e não se traduzem).
+    render3: RENDER3_CATALOG_I18N_EN,
   },
 }
 
@@ -219,6 +225,19 @@ export async function handleCatalog(req: NextRequest, platform: IntegrationPlatf
   // painel do plugin só mostra o que vier aqui.
   const orionAllowed =
     (await canUseOrion({ id: user.id, email: user.email })) && orionProviderReady()
+  // Renderizar 3.0: o mesmo portão de /app/renderizar-3 e /api/render3/*.
+  // Antes do lançamento só a equipe interna recebe o bloco; depois dele o
+  // portão abre para todos sem .rbz novo. Falha ao checar = sem 3.0 (o painel
+  // fica no clássico, que é o comportamento do plugin 1.9.0). A flag vem
+  // antes do cliente admin: com o 3.0 desligado nada toca no banco.
+  let render3Allowed = false
+  if (render3FlagOn()) {
+    try {
+      render3Allowed = await canUseRender3(createAdminClient(), { id: user.id, email: user.email })
+    } catch {
+      render3Allowed = false
+    }
+  }
 
   // Ampliar: grade derivada DA PRÓPRIA função de custo (zero drift). O
   // surcharge por megapixel é do INPUT: derivado por sondas na mesma função.
@@ -275,7 +294,9 @@ export async function handleCatalog(req: NextRequest, platform: IntegrationPlatf
     // dele e avisa; nunca bloqueia.
     // v10 (plugin 1.9.0): engines[].supports.seed. O plugin descarta cache
     // em disco com version < CATALOG_MIN_VERSION, então bump aqui + lá.
-    version: 10,
+    // v11 (plugin 2.0.0): render3 — Renderizar 3.0 no painel, só para quem
+    // passa no canUseRender3. Sem o bloco o painel 2.0.0 fica no clássico.
+    version: 11,
     ...(platform === 'sketchup'
       ? {
           pluginLatest: {
@@ -289,6 +310,7 @@ export async function handleCatalog(req: NextRequest, platform: IntegrationPlatf
     upscale,
     ...(isModuleEnabled('spaces') ? { spaces } : {}),
     animar: buildAnimarCatalog(),
+    ...(render3Allowed ? { render3: buildRender3PluginCatalog() } : {}),
     // Planta humanizada: o plugin captura a planta DO MODELO (topo, projeção
     // paralela, corte) e manda pra mesma rota que o site usa. Os presets vêm
     // daqui pra não existir uma segunda lista em Ruby.

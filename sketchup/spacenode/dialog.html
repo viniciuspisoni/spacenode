@@ -782,6 +782,25 @@
     }
     .material-row select:focus { border-color: var(--border-focus); }
     .material-row.is-unsupported { opacity: 0.5; }
+    /* 2.0.0 — Renderizar 3.0: troca de modo, folha de materiais e as opções. */
+    .mode3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 4px 9px; }
+    .mode3-title { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+    .mode3 .link, .mat3-actions .link {
+      background: none; border: 0; padding: 0; font: inherit; font-size: 11.5px;
+      color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+    }
+    .mode3 .link:disabled, .mat3-actions .link:disabled { opacity: 0.4; cursor: default; }
+    .mat3-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+    .options3 { display: none; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    .options3.is-visible { display: grid; }
+    .options3 button {
+      display: flex; align-items: center; gap: 9px; padding: 4px 10px 4px 4px; border-radius: 11px; cursor: pointer; text-align: left;
+      border: 1px solid var(--border); background: var(--input); color: var(--text-2); font: inherit; font-size: 11.5px;
+    }
+    .options3 button img { width: 64px; height: 40px; flex: none; object-fit: cover; border-radius: 8px; display: block; background: var(--chip); }
+    .options3 button.is-active { border-color: var(--border-focus); color: var(--text); }
+    .options3 button:disabled { opacity: 0.5; cursor: default; }
+    .material-row .mname small { display: block; font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
 
     /* Animar: o painel NÃO reproduz vídeo (CEF sem H.264) — pôster + ações. */
     .video-card { margin: 10px 0; }
@@ -944,6 +963,8 @@
         <button class="ghost" id="compareButton" style="display:none">Comparar antes/depois</button>
       </div>
 
+      <div class="options3" id="options3" role="radiogroup" aria-label="Opções"></div>
+
       <div class="result-actions" id="resultActions">
         <button class="ghost" id="downloadButton">Baixar imagem</button>
         <button class="ghost" id="resultMoreToggle">Mais ações</button>
@@ -1006,6 +1027,12 @@
         </div>
       </div>
 
+      <!-- 2.0.0: o 3.0 é o padrão; os quatro motores antigos ficam atrás deste link. -->
+      <div class="mode3" id="mode3Bar" style="display:none">
+        <span class="mode3-title" id="mode3Title">Renderizar 3.0</span>
+        <button class="link" type="button" id="modeSwitch">Motores clássicos →</button>
+      </div>
+
       <div class="group glass">
         <button class="row" type="button" data-sheet="sheetScene" id="rowScene">
           <svg class="row-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1029,6 +1056,14 @@
           </svg>
           <span class="row-title" id="rowPhotoTitle">Fotografia</span>
           <span class="row-value" id="rowPhotoValue"></span>
+          <svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg>
+        </button>
+        <button class="row" type="button" data-sheet="sheetMaterials3" id="rowMaterials3" style="display:none">
+          <svg class="row-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><path d="M13 16.75h7.5M16.75 13v7.5"/>
+          </svg>
+          <span class="row-title" id="rowMaterials3Title">Materiais</span>
+          <span class="row-value" id="rowMaterials3Value"></span>
           <svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg>
         </button>
         <button class="row" type="button" data-sheet="sheetOutput" id="rowOutput">
@@ -1328,6 +1363,49 @@
     </div>
   </div>
 
+  <!-- 2.0.0 — Renderizar 3.0 -->
+  <div class="sheet glass glass--chrome" id="sheetLight3" role="dialog" aria-modal="true">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head"><span class="sheet-title" id="sheetLight3Title">Luz</span><button class="sheet-done" type="button" data-close="1">Concluído</button></div>
+    <div class="sheet-body">
+      <div class="field">
+        <span class="field-label" id="L3_light">Luz</span>
+        <div class="pills" id="light3Pills" role="radiogroup" aria-label="Luz"></div>
+        <div class="hint" id="light3Hint"></div>
+      </div>
+      <div class="field">
+        <span class="field-label" id="L3_fixtures">Luminárias</span>
+        <div class="pills" id="fixtures3Pills" role="radiogroup" aria-label="Luminárias"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet glass glass--chrome" id="sheetMaterials3" role="dialog" aria-modal="true">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head"><span class="sheet-title" id="sheetMaterials3Title">Materiais</span><button class="sheet-done" type="button" data-close="1">Concluído</button></div>
+    <div class="sheet-body">
+      <div class="hint" id="mat3Intro" style="margin:0 0 10px"></div>
+      <div class="mat3-actions">
+        <button class="ghost" type="button" id="read3Button">Ler a vista</button>
+        <button class="link" type="button" id="mat3Suggest" style="display:none"></button>
+      </div>
+      <div id="mat3List"></div>
+      <div class="hint" id="mat3Note"></div>
+    </div>
+  </div>
+
+  <div class="sheet glass glass--chrome" id="sheetEngine3" role="dialog" aria-modal="true">
+    <div class="sheet-grabber"></div>
+    <div class="sheet-head"><span class="sheet-title" id="sheetEngine3Title">Saída</span><button class="sheet-done" type="button" data-close="1">Concluído</button></div>
+    <div class="sheet-body">
+      <div class="field">
+        <span class="field-label" id="L3_engine">Motor</span>
+        <div class="cards cols-2" id="engine3Cards" role="radiogroup" aria-label="Motor"></div>
+        <div class="hint" id="engine3Hint"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="sheet glass glass--chrome" id="sheetHistory" role="dialog" aria-modal="true">
     <div class="sheet-grabber"></div>
     <div class="sheet-head"><span class="sheet-title" id="L_history">Histórico</span><button class="sheet-done" type="button" data-close="1">Concluído</button></div>
@@ -1415,6 +1493,13 @@
       selectedScenes: [],
       modelMaterials: [],
       materialSel: {},
+      // 2.0.0 — Renderizar 3.0. renderMode '3' é o padrão sempre que o
+      // catálogo traz o bloco render3; samples3 = nome da superfície lida →
+      // { material do modelo, surface, where } (a textura vira a amostra).
+      renderMode: '3',
+      engine3: null, light3: 'original', fixtures3: 'preserve',
+      samples3: {},
+      reading3: null,
       batchRunning: false,
       // Resultados do último lote (pra salvar tudo de uma vez) e o que ficou
       // pendente quando ele morreu no meio (saldo/sessão).
@@ -1484,7 +1569,7 @@
         condMaterials: function (sent, req, names) { return sent + ' de ' + req + ' materiais enviados' + (names ? ' — ' + names : '') + '.'; },
         condNoSun: 'O preset de sol não foi aplicado — a captura saiu com o sol atual do modelo.',
         matUnsupported: 'Textura fora de jpg/png — não dá pra enviar como amostra.',
-        matReason: { not_found: 'não encontrado', unsupported_format: 'formato não suportado', too_large: 'acima de 7,8 MB', export_failed: 'falha ao exportar', upload_failed: 'falha no envio' },
+        matReason: { not_found: 'não encontrado', unsupported_format: 'formato não suportado', too_large: 'acima de 7,8 MB', export_failed: 'falha ao exportar', upload_failed: 'falha no envio', no_surface: 'superfície não lida nesta vista', too_many: 'acima de 4 amostras' },
         historyOpen: 'Trazer para o painel', historyInJournal: 'no diário deste arquivo',
         resultExpired: 'O link deste render venceu. Gere de novo ou abra pelo Histórico.',
         resultRefreshing: 'Atualizando o link do render… tente de novo em instantes.',
@@ -1571,6 +1656,28 @@
         cancel: 'cancelar',
         capturingOverlay: 'Capturando a vista…',
         nodesPerImage: function (n) { return n + ' nodes por imagem'; },
+        // 2.0.0 — Renderizar 3.0
+        r3Title: 'Renderizar 3.0', r3Classic: 'Motores clássicos →', r3ClassicTitle: 'Motores clássicos', r3Back: '← Renderizar 3.0',
+        r3Light: 'Luz', r3Fixtures: 'Luminárias', r3Materials: 'Materiais', r3Engine: 'Motor', r3Output: 'Saída',
+        r3LightHint: 'Original mantém a luz da captura e o sol do modelo. As outras trocam só a luz.',
+        r3EngineHint: 'Renderiza em 2K. O preço é do clique inteiro.',
+        r3MatIntro: 'Ligue uma textura do seu modelo a uma superfície e ela vira a amostra do material, sem recortar nada. Até 4.',
+        r3Read: 'Ler a vista', r3ReadAgain: 'Ler de novo', r3Reading: 'Lendo a vista…',
+        r3ReadFirst: 'Leia a vista para ver as superfícies que dá pra trocar. Ler não cobra nodes.',
+        r3ReadFailed: 'Não deu pra ler as superfícies desta vista. O render preserva os materiais do mesmo jeito.',
+        r3NoTextures: 'Este modelo não tem materiais com textura: o render segue os materiais da captura.',
+        r3AsIs: 'Como no projeto', r3Suggested: 'sugerido', r3InView: 'na vista',
+        r3UseSuggestions: function (n) { return n > 1 ? 'Usar as ' + n + ' sugestões do modelo' : 'Usar a sugestão do modelo'; },
+        r3Now: function (m) { return 'Hoje: ' + m; },
+        r3Samples: function (n) { return n > 1 ? n + ' amostras do modelo' : '1 amostra do modelo'; },
+        r3PromptLabel: 'Acrescentar à cena',
+        r3PromptPlaceholder: 'Ex.: vaso de flores sobre a mesa, cortina de linho na janela',
+        r3PromptHint: 'Entra como acréscimo; o resto segue o que a captura mostra.',
+        r3Option: function (n) { return 'Opção ' + n; },
+        r3OptionFailed: function (n) { return ' Uma das opções falhou; devolvemos ' + n + ' nodes.'; },
+        r3ReadDone: function (n) { return n ? (n > 1 ? n + ' superfícies lidas' : '1 superfície lida') + '. Ligue as texturas do modelo a elas.' : 'Vista lida.'; },
+        r3BatchNote: 'Cada cena é lida na hora. As amostras entram nas superfícies de mesmo nome; onde a superfície não aparece, a cena segue sem ela.',
+        r3NoSurfaceNote: 'A leitura da vista falhou: as amostras ficaram de fora e o render preservou os materiais.',
         L_planType: 'Tipo de projeto', L_planStyle: 'Estilo',
         L_planLevel: 'Nível de humanização', L_planOptions: 'O que entra',
         L_planInstructions: 'Instruções',
@@ -1696,7 +1803,7 @@
         condMaterials: function (sent, req, names) { return sent + ' of ' + req + ' materials sent' + (names ? ' — ' + names : '') + '.'; },
         condNoSun: 'The sun preset was not applied — the capture used the model current sun.',
         matUnsupported: 'Texture is not jpg/png — it cannot be sent as a sample.',
-        matReason: { not_found: 'not found', unsupported_format: 'unsupported format', too_large: 'over 7.8 MB', export_failed: 'export failed', upload_failed: 'upload failed' },
+        matReason: { not_found: 'not found', unsupported_format: 'unsupported format', too_large: 'over 7.8 MB', export_failed: 'export failed', upload_failed: 'upload failed', no_surface: 'surface not read in this view', too_many: 'over 4 samples' },
         historyOpen: 'Bring into the panel', historyInJournal: 'in this file\'s journal',
         resultExpired: 'This render link expired. Generate again or open it from History.',
         resultRefreshing: 'Refreshing the render link… try again in a moment.',
@@ -1783,6 +1890,28 @@
         cancel: 'cancel',
         capturingOverlay: 'Capturing the view…',
         nodesPerImage: function (n) { return n + ' nodes per image'; },
+        // 2.0.0 — Render 3.0
+        r3Title: 'Render 3.0', r3Classic: 'Classic engines →', r3ClassicTitle: 'Classic engines', r3Back: '← Render 3.0',
+        r3Light: 'Light', r3Fixtures: 'Light fixtures', r3Materials: 'Materials', r3Engine: 'Engine', r3Output: 'Output',
+        r3LightHint: 'Original keeps the light of the capture and the model sun. The others change only the light.',
+        r3EngineHint: 'Renders in 2K. The price covers the whole click.',
+        r3MatIntro: 'Link a texture from your model to a surface and it becomes the material sample, no cropping. Up to 4.',
+        r3Read: 'Read the view', r3ReadAgain: 'Read again', r3Reading: 'Reading the view…',
+        r3ReadFirst: 'Read the view to see which surfaces can be swapped. Reading costs no nodes.',
+        r3ReadFailed: 'Could not read the surfaces of this view. The render keeps the materials all the same.',
+        r3NoTextures: 'This model has no textured materials: the render follows the materials in the capture.',
+        r3AsIs: 'As in the project', r3Suggested: 'suggested', r3InView: 'in view',
+        r3UseSuggestions: function (n) { return n > 1 ? 'Use the ' + n + ' suggestions from the model' : 'Use the suggestion from the model'; },
+        r3Now: function (m) { return 'Now: ' + m; },
+        r3Samples: function (n) { return n > 1 ? n + ' samples from the model' : '1 sample from the model'; },
+        r3PromptLabel: 'Add to the scene',
+        r3PromptPlaceholder: 'E.g. a vase of flowers on the table, linen curtain at the window',
+        r3PromptHint: 'It is added on top; everything else follows the capture.',
+        r3Option: function (n) { return 'Option ' + n; },
+        r3OptionFailed: function (n) { return ' One of the options failed; we refunded ' + n + ' nodes.'; },
+        r3ReadDone: function (n) { return n ? (n > 1 ? n + ' surfaces read' : '1 surface read') + '. Link your model textures to them.' : 'View read.'; },
+        r3BatchNote: 'Each scene is read on the spot. Samples go to surfaces with the same name; where the surface is not in view, the scene goes without it.',
+        r3NoSurfaceNote: 'Reading the view failed: the samples were left out and the render kept the materials.',
         L_planType: 'Project type', L_planStyle: 'Style',
         L_planLevel: 'Humanisation level', L_planOptions: 'What goes in',
         L_planInstructions: 'Instructions',
@@ -1928,6 +2057,7 @@
         var opt = desc.querySelector('span');
         if (opt) opt.textContent = tt('optional');
       }
+      syncMode3Ui();
       els.historyMore.textContent = tt('loadMore');
       els.historyEmpty.textContent = tt('historyEmpty');
       els.scenesEmpty.textContent = tt('scenesEmpty');
@@ -2132,6 +2262,7 @@
       return e.resolutions[0] || null;
     }
     function currentCost() {
+      if (is3()) { var e3 = currentEngine3(); return e3 ? e3.nodes : null; }
       var r = currentResolution();
       return r ? r.nodes : null;
     }
@@ -2303,8 +2434,516 @@
       renderSpaceControls();
       renderAnimarControls();
       renderPhotoControls();
+      renderControls3();
       updateGenerateState();
     }
+
+    // ── Renderizar 3.0 (2.0.0) ───────────────────────────────────────────────
+    // O bloco render3 do catálogo (v11) só vem para quem pode usar o 3.0
+    // (antes do lançamento, a equipe interna). Sem ele o painel é o clássico
+    // de sempre: is3() é falso e nada daqui muda a tela.
+    //
+    // No 3.0 o painel não escolhe cena nem ambiente: a vista é lida no
+    // servidor (superfícies com nome), o usuário escolhe luz, luminárias e
+    // motor, e pode ligar uma TEXTURA DO PRÓPRIO MODELO a cada superfície lida
+    // — ela vira a amostra do material, sem recortar nada.
+    function render3Cfg() { return model.catalog && model.catalog.render3; }
+    function is3() { return !!render3Cfg() && model.renderMode !== 'classic'; }
+    function r3ui(section) { return (catUi('render3') || {})[section] || {}; }
+    function r3Limits() { var c = render3Cfg(); return (c && c.limits) || {}; }
+    function currentEngine3() {
+      var c = render3Cfg();
+      if (!c) return null;
+      var list = c.engines || [];
+      var i;
+      for (i = 0; i < list.length; i++) if (list[i].id === model.engine3) return list[i];
+      var d = (c.defaults || {}).engine;
+      for (i = 0; i < list.length; i++) if (list[i].id === d) return list[i];
+      return list[0] || null;
+    }
+    function r3Find(list, id) {
+      for (var i = 0; i < (list || []).length; i++) if (list[i].id === id) return list[i];
+      return null;
+    }
+    function light3Label(id) {
+      var l = r3Find((render3Cfg() || {}).lights, id);
+      return r3ui('lights')[id] || (l && l.label) || id || '';
+    }
+    function fixtures3Label(id) {
+      var f = r3Find((render3Cfg() || {}).fixtures, id);
+      return r3ui('fixtures')[id] || (f && f.label) || id || '';
+    }
+    function normalize3() {
+      var c = render3Cfg();
+      if (!c) return;
+      var d = c.defaults || {};
+      var e = currentEngine3();
+      model.engine3 = e ? e.id : null;
+      if (!r3Find(c.lights, model.light3)) model.light3 = d.light || 'original';
+      if (!r3Find(c.fixtures, model.fixtures3)) model.fixtures3 = d.fixtures || 'preserve';
+      if (!model.samples3 || typeof model.samples3 !== 'object' || Array.isArray(model.samples3)) model.samples3 = {};
+    }
+    function samples3Array() {
+      var map = model.samples3 || {};
+      return Object.keys(map).map(function (nome) {
+        var s = map[nome] || {};
+        return { nome: nome, material: s.material || '', surface: s.surface || '', where: s.where || '' };
+      }).filter(function (s) { return s.material; });
+    }
+    function reading3Surface(nome) {
+      var list = (model.reading3 && model.reading3.surfaces) || [];
+      var key = String(nome || '').toLowerCase();
+      for (var i = 0; i < list.length; i++) if (String(list[i].nome || '').toLowerCase() === key) return list[i];
+      return null;
+    }
+
+    // Opções do seletor: texturas do modelo, as que aparecem na vista lida
+    // primeiro. Cor chapada não entra (não é amostra).
+    function r3Materials() {
+      var seen = {};
+      var out = [];
+      function add(m, inView) {
+        if (!m || !m.name || seen[m.name]) return;
+        seen[m.name] = true;
+        out.push({ name: m.name, displayName: m.displayName || m.name, unsupported: !!m.unsupported, inView: inView });
+      }
+      ((model.reading3 && model.reading3.materials) || []).forEach(function (m) { add(m, true); });
+      (model.modelMaterials || []).forEach(function (m) { add(m, false); });
+      return out;
+    }
+    // Superfícies da leitura + as que já têm amostra e não estão nela (vindas
+    // de "Aplicar ajustes"): aparecem para o usuário ver e poder tirar.
+    function surfaces3() {
+      var list = [];
+      var seen = {};
+      ((model.reading3 && model.reading3.surfaces) || []).forEach(function (s) {
+        if (!s || !s.nome) return;
+        seen[String(s.nome).toLowerCase()] = true;
+        list.push(s);
+      });
+      Object.keys(model.samples3 || {}).forEach(function (nome) {
+        if (seen[nome.toLowerCase()]) return;
+        var s = model.samples3[nome] || {};
+        list.push({ nome: nome, material: '', surface: s.surface || '', where: s.where || '' });
+      });
+      return list;
+    }
+
+    // Sugestão só onde não há dúvida: UMA superfície daquele tipo na leitura
+    // (um piso, um teto, uma parede) e UMA textura que domina os raios com a
+    // orientação certa (pelo menos 6 células e o dobro da segunda). Nunca é
+    // aplicada sozinha: vira um botão "Usar a sugestão do modelo".
+    function suggest3() {
+      var r = model.reading3;
+      if (!r || !r.readingOk) return [];
+      var vis = (r.materials || []).filter(function (m) { return m && m.name && !m.unsupported; });
+      if (!vis.length) return [];
+      function pick(key) {
+        var sorted = vis.slice().sort(function (a, b) { return (b[key] || 0) - (a[key] || 0); });
+        var best = sorted[0];
+        var second = sorted[1];
+        if (!best || (best[key] || 0) < 6) return null;
+        if (second && (second[key] || 0) * 2 > best[key]) return null;
+        return best;
+      }
+      var surfaces = r.surfaces || [];
+      function kind(s) {
+        var en = String((s && s.surface) || '').toLowerCase();
+        if (/floor|ground|paving|deck/.test(en)) return 'up';
+        if (/ceiling/.test(en)) return 'down';
+        if (/wall|fa[cç]ade/.test(en)) return 'side';
+        return null;
+      }
+      var count = { up: 0, down: 0, side: 0 };
+      surfaces.forEach(function (s) { var k = kind(s); if (k) count[k] += 1; });
+      var out = [];
+      surfaces.forEach(function (s) {
+        if (!s || !s.nome || (model.samples3 || {})[s.nome]) return;
+        var k = kind(s);
+        if (!k || count[k] !== 1) return;
+        var m = pick(k);
+        if (m) out.push({ nome: s.nome, material: m.name, surface: s.surface || '', where: s.where || '' });
+      });
+      var room = (r3Limits().maxSamples || 4) - samples3Array().length;
+      return out.slice(0, Math.max(0, room));
+    }
+
+    function setSample3(s, material) {
+      if (!material) {
+        delete model.samples3[s.nome];
+      } else {
+        var max = r3Limits().maxSamples || 4;
+        if (!model.samples3[s.nome] && samples3Array().length >= max) {
+          showNotice(tt('matCap'), 'error');
+          renderMaterials3();
+          return;
+        }
+        model.samples3[s.nome] = { material: material, surface: s.surface || '', where: s.where || '' };
+      }
+      onSelectionChanged();
+    }
+
+    function renderMaterials3() {
+      var listEl = $('mat3List');
+      if (!listEl) return;
+      var r = model.reading3;
+      $('mat3Intro').textContent = tt('r3MatIntro');
+      var readBtn = $('read3Button');
+      readBtn.textContent = r ? tt('r3ReadAgain') : tt('r3Read');
+      readBtn.disabled = model.generating || !model.authenticated || !render3Cfg();
+
+      var mats = r3Materials();
+      var suggested = {};
+      var sugg = suggest3();
+      sugg.forEach(function (x) { suggested[x.nome] = x.material; });
+      listEl.innerHTML = '';
+      surfaces3().forEach(function (s) {
+        var row = document.createElement('div');
+        row.className = 'material-row';
+        var nameEl = document.createElement('span');
+        nameEl.className = 'mname';
+        nameEl.textContent = s.nome;
+        nameEl.title = s.nome + (s.material ? ' — ' + s.material : '');
+        if (s.material) {
+          var sub = document.createElement('small');
+          sub.textContent = tt('r3Now', s.material);
+          nameEl.appendChild(sub);
+        }
+        var select = document.createElement('select');
+        select.disabled = model.generating;
+        var none = document.createElement('option');
+        none.value = '';
+        none.textContent = tt('r3AsIs');
+        select.appendChild(none);
+        mats.forEach(function (m) {
+          var opt = document.createElement('option');
+          opt.value = m.name;
+          var tag = suggested[s.nome] === m.name ? tt('r3Suggested') : (m.inView ? tt('r3InView') : '');
+          opt.textContent = m.displayName + (tag ? ' · ' + tag : '');
+          if (m.unsupported) { opt.disabled = true; opt.title = tt('matUnsupported'); }
+          select.appendChild(opt);
+        });
+        var cur = model.samples3[s.nome];
+        if (cur && cur.material && !mats.some(function (m) { return m.name === cur.material; })) {
+          var gone = document.createElement('option');
+          gone.value = cur.material;
+          gone.textContent = cur.material;
+          select.appendChild(gone);
+        }
+        select.value = cur ? cur.material : '';
+        select.addEventListener('change', function () { setSample3(s, select.value); });
+        row.appendChild(nameEl);
+        row.appendChild(select);
+        listEl.appendChild(row);
+      });
+
+      var note = '';
+      if (!r) note = tt('r3ReadFirst');
+      else if (!r.readingOk) note = tt('r3ReadFailed');
+      else if (!mats.length) note = tt('r3NoTextures');
+      $('mat3Note').textContent = note;
+
+      var sb = $('mat3Suggest');
+      sb.style.display = sugg.length ? '' : 'none';
+      sb.textContent = sugg.length ? tt('r3UseSuggestions', sugg.length) : '';
+      sb.disabled = model.generating;
+    }
+
+    // Troca de modo, títulos das folhas e o campo de texto (no 3.0 ele é
+    // "Acrescentar à cena", com o teto do servidor).
+    function syncMode3Ui() {
+      var has = !!render3Cfg();
+      var on = is3();
+      var bar = $('mode3Bar');
+      if (!bar) return;
+      bar.style.display = has ? '' : 'none';
+      $('mode3Title').textContent = on ? tt('r3Title') : tt('r3ClassicTitle');
+      $('modeSwitch').textContent = on ? tt('r3Classic') : tt('r3Back');
+      $('modeSwitch').disabled = model.generating;
+      $('rowScene').style.display = on ? 'none' : '';
+      $('rowMaterials3').style.display = on ? '' : 'none';
+      $('rowLight').setAttribute('data-sheet', on ? 'sheetLight3' : 'sheetLight');
+      $('rowOutput').setAttribute('data-sheet', on ? 'sheetEngine3' : 'sheetOutput');
+      $('rowMaterials3Title').textContent = tt('r3Materials');
+      $('sheetLight3Title').textContent = tt('r3Light');
+      $('L3_light').textContent = tt('r3Light');
+      $('L3_fixtures').textContent = tt('r3Fixtures');
+      $('sheetMaterials3Title').textContent = tt('r3Materials');
+      $('sheetEngine3Title').textContent = tt('r3Output');
+      $('L3_engine').textContent = tt('r3Engine');
+
+      var desc = $('L_description');
+      if (desc && desc.childNodes[0]) desc.childNodes[0].textContent = (on ? tt('r3PromptLabel') : tt('L_description')) + ' ';
+      els.prompt.placeholder = on ? tt('r3PromptPlaceholder') : tt('promptPlaceholder');
+      var hint = document.querySelector('#prompt ~ .hint');
+      if (hint) hint.textContent = on ? tt('r3PromptHint') : tt('promptHint');
+      var max = r3Limits().sceneTextMax;
+      if (on && max) els.prompt.setAttribute('maxlength', String(max));
+      else els.prompt.removeAttribute('maxlength');
+    }
+
+    function renderControls3() {
+      syncMode3Ui();
+      var c = render3Cfg();
+      if (!c) return;
+      normalize3();
+      fill($('light3Pills'), (c.lights || []).map(function (l) {
+        return pillButton(light3Label(l.id), l.id === model.light3, function () {
+          model.light3 = l.id; onSelectionChanged();
+        });
+      }));
+      fill($('fixtures3Pills'), (c.fixtures || []).map(function (f) {
+        return pillButton(fixtures3Label(f.id), f.id === model.fixtures3, function () {
+          model.fixtures3 = f.id; onSelectionChanged();
+        });
+      }));
+      $('light3Hint').textContent = tt('r3LightHint');
+      // Só nome e preço do clique (decisão do dono, 02/12): o Rigel cobra 20
+      // pelas duas opções — "por imagem" seria mentira.
+      var list = c.engines || [];
+      $('engine3Cards').className = 'cards ' + (list.length === 3 ? 'cols-3' : 'cols-2');
+      fill($('engine3Cards'), list.map(function (e) {
+        return cardButton(e.name, e.nodes + ' ' + tt('nodes'), e.id === model.engine3, function () {
+          model.engine3 = e.id; onSelectionChanged();
+        });
+      }));
+      $('engine3Hint').textContent = tt('r3EngineHint');
+      renderMaterials3();
+      renderOptions3();
+    }
+
+    function updateRows3() {
+      var e = currentEngine3();
+      $('rowLightValue').textContent = joinParts([
+        light3Label(model.light3),
+        model.fixtures3 && model.fixtures3 !== 'preserve' ? tt('r3Fixtures') + ': ' + fixtures3Label(model.fixtures3).toLowerCase() : ''
+      ]);
+      var n = samples3Array().length;
+      $('rowMaterials3Value').textContent = n ? tt('r3Samples', n) : '';
+      $('rowOutputValue').textContent = e ? joinParts([e.name, e.nodes + ' ' + tt('nodes')]) : '';
+    }
+    function dockSummaryText3() {
+      var parts = [];
+      if (model.light3 && model.light3 !== 'original') parts.push(light3Label(model.light3));
+      if (model.fixtures3 && model.fixtures3 !== 'preserve') parts.push(tt('r3Fixtures') + ': ' + fixtures3Label(model.fixtures3).toLowerCase());
+      var n = samples3Array().length;
+      if (n) parts.push(tt('r3Samples', n));
+      if (els.prompt && els.prompt.value.trim()) parts.push(tt('dockPrompt'));
+      return parts.join(' · ');
+    }
+    function dockOutputText3() {
+      var e = currentEngine3();
+      if (!e) return '';
+      var scenesTab = typeof shell !== 'undefined' && shell && shell.tab === 'scenes';
+      return e.name + (scenesTab && e.nodes != null ? ' · ' + e.nodes + ' ' + tt('nodes') + ' ' + tt('perScene') : '');
+    }
+
+    // O que vai para o Ruby. A amostra cuja superfície não está na leitura
+    // vigente sai sem "onde": o Ruby só a liga se a leitura da própria geração
+    // achar a superfície pelo nome (nunca com um "onde" de outra vista).
+    function generatePayload3() {
+      var r = model.reading3;
+      return {
+        mode: '3',
+        engine3: model.engine3,
+        light3: model.light3,
+        fixtures3: model.fixtures3,
+        sceneText: els.prompt.value,
+        samples3: samples3Array().map(function (s) {
+          var live = r && r.readingOk ? reading3Surface(s.nome) : null;
+          return live
+            ? { nome: s.nome, material: s.material, surface: live.surface || '', where: live.where || '' }
+            : { nome: s.nome, material: s.material, surface: '', where: '' };
+        }),
+        photo: photoPayload(),
+        readCamera: r && r.readingOk ? (r.camera || null) : null
+      };
+    }
+
+    // Ler a vista: grátis, devolve as superfícies e as texturas visíveis.
+    function readView3() {
+      if (model.generating || !render3Cfg()) return;
+      if (!(window.sketchup && typeof window.sketchup.render3Read === 'function')) {
+        showError(tt('outsideSketchup'));
+        return;
+      }
+      showNotice('', 'success');
+      startGeneratingUi();
+      els.overlayText.textContent = tt('r3Reading');
+      callSketchUp('render3Read', JSON.stringify({ photo: photoPayload() }));
+    }
+    function onRender3Reading(p) {
+      stopGeneratingUi();
+      p = p || {};
+      model.reading3 = {
+        projectType: p.projectType || 'interior',
+        surfaces: Array.isArray(p.surfaces) ? p.surfaces : [],
+        readingOk: !!p.readingOk,
+        materials: Array.isArray(p.materials) ? p.materials : [],
+        sceneName: p.sceneName || '',
+        camera: p.camera || null
+      };
+      // Amostras de superfícies que esta vista não tem saem; as que seguem
+      // pegam o "onde" desta leitura. Leitura falhou: nada muda (a geração lê
+      // de novo e liga pelo nome).
+      if (model.reading3.readingOk) {
+        Object.keys(model.samples3 || {}).forEach(function (nome) {
+          var s = reading3Surface(nome);
+          if (!s) { delete model.samples3[nome]; return; }
+          model.samples3[nome].surface = s.surface || '';
+          model.samples3[nome].where = s.where || '';
+        });
+      }
+      if (!model.modelMaterials.length) callSketchUpQuiet('listMaterials');
+      onSelectionChanged();
+      openSheet('sheetMaterials3');
+      if (model.reading3.readingOk) showNotice(tt('r3ReadDone', model.reading3.surfaces.length), 'success');
+      else showNotice(tt('r3ReadFailed'), 'warn');
+    }
+
+    // Rigel 3.0: as duas opções lado a lado, embaixo do palco. Escolher uma
+    // troca a imagem vigente (Editar, Ampliar e Animar seguem a escolhida) e
+    // o Ruby grava a escolha no .skp.
+    function renderOptions3() {
+      var box = $('options3');
+      if (!box) return;
+      var r = model.result;
+      var opts = r && r.render3 && Array.isArray(r.options) ? r.options : [];
+      box.innerHTML = '';
+      box.classList.toggle('is-visible', opts.length > 1);
+      if (opts.length < 2) return;
+      var current = typeof r.optionIndex === 'number' ? r.optionIndex : 0;
+      opts.forEach(function (o, i) {
+        var ok = !!(o && /^https?:\/\//i.test(o.outputUrl || ''));
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = i === current ? 'is-active' : '';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', i === current ? 'true' : 'false');
+        b.disabled = model.generating || !ok || !!r._unverified;
+        var img = document.createElement('img');
+        img.alt = '';
+        if (ok) img.src = o.outputUrl;
+        img.addEventListener('error', function () { img.removeAttribute('src'); });
+        var label = document.createElement('span');
+        label.textContent = tt('r3Option', i + 1);
+        b.appendChild(img);
+        b.appendChild(label);
+        b.addEventListener('click', function () { chooseOption3(i); });
+        box.appendChild(b);
+      });
+    }
+    function chooseOption3(i) {
+      var r = model.result;
+      if (model.generating || !r || !Array.isArray(r.options) || !r.options[i]) return;
+      if ((r.optionIndex || 0) === i) return;
+      var o = r.options[i];
+      if (!/^https?:\/\//i.test(o.outputUrl || '')) return;
+      r.optionIndex = i;
+      r.outputUrl = o.outputUrl;
+      r.renderId = o.renderId || null;
+      r.previewUrl = null;
+      showResult(r);
+      callSketchUpQuiet('render3Option', JSON.stringify({ id: r.id, index: i }));
+    }
+
+    // Estilo do projeto no 3.0 (decisão do dono, 03/12): trava os AJUSTES —
+    // motor, luz, luminárias, texto e amostras. Não há semente.
+    function stylePreset3() {
+      return {
+        mode: '3',
+        engine3: model.engine3,
+        light3: model.light3,
+        fixtures3: model.fixtures3,
+        sceneText: els.prompt.value,
+        samples3: JSON.parse(JSON.stringify(model.samples3 || {}))
+      };
+    }
+    function styleSummary3(p) {
+      p = p || {};
+      var e = r3Find((render3Cfg() || {}).engines, p.engine3);
+      var n = p.samples3 && typeof p.samples3 === 'object' ? Object.keys(p.samples3).length : 0;
+      return joinParts([e ? e.name : '', p.light3 ? light3Label(p.light3) : '', n ? tt('r3Samples', n) : '']);
+    }
+    function styleLockApplies() { return is3() ? styleLocked3() : (styleLocked() && !styleLocked3()); }
+    function renderStyleCard3() {
+      var card = $s('styleCard');
+      var locked = styleLocked3();
+      card.classList.toggle('is-locked', locked);
+      $s('styleTitle').textContent = st(locked ? 'style3On' : 'style3Idle');
+      $s('styleSeed').textContent = '';
+      $s('styleSub').textContent = locked ? (styleSummary3(model.projectStyle.preset) || st('style3OnSub')) : st('style3IdleSub');
+
+      var thumb = $s('styleThumb');
+      var thumbUrl = locked ? (model.projectStyle.thumb || '') : '';
+      if (thumbUrl) {
+        if (thumb.getAttribute('src') !== thumbUrl) thumb.src = thumbUrl;
+        thumb.classList.add('is-visible');
+        thumb.onerror = function () { thumb.classList.remove('is-visible'); };
+        $s('styleMark').style.display = 'none';
+      } else {
+        thumb.classList.remove('is-visible');
+        $s('styleMark').style.display = '';
+      }
+
+      var lockBtn = $s('styleLockButton');
+      var applyBtn = $s('styleApplyButton');
+      var unlockBtn = $s('styleUnlockButton');
+      lockBtn.style.display = is3() ? '' : 'none';
+      lockBtn.textContent = locked ? st('styleUpdate') : st('style3Lock');
+      lockBtn.disabled = model.generating || !render3Cfg();
+      applyBtn.style.display = locked ? '' : 'none';
+      applyBtn.textContent = st('styleApply');
+      applyBtn.disabled = model.generating || !render3Cfg();
+      unlockBtn.style.display = locked ? '' : 'none';
+      unlockBtn.textContent = st('styleUnlock');
+      unlockBtn.disabled = model.generating;
+    }
+    function lockStyle3() {
+      var r = model.result && model.result.render3 ? model.result : null;
+      model.projectStyle = {
+        mode: '3',
+        seed: null,
+        preset: stylePreset3(),
+        thumb: (r && (r.previewUrl || r.outputUrl)) || null,
+        renderId: (r && r.renderId) || null,
+        createdAt: Date.now()
+      };
+      shell.styleApplied = true;
+      callSketchUpQuiet('saveProjectStyle', JSON.stringify(model.projectStyle));
+      renderStyleCard();
+      updateGenerateState();
+      showNotice(st('style3Saved'), 'success');
+    }
+    function applyStylePreset3(p, quiet) {
+      // Conta sem o 3.0 no catálogo: os ajustes ficam no arquivo, sem efeito.
+      if (!render3Cfg()) return false;
+      p = p || {};
+      model.renderMode = '3';
+      if (p.engine3) model.engine3 = p.engine3;
+      if (p.light3) model.light3 = p.light3;
+      if (p.fixtures3) model.fixtures3 = p.fixtures3;
+      if (typeof p.sceneText === 'string') els.prompt.value = p.sceneText;
+      if (p.samples3 && typeof p.samples3 === 'object' && !Array.isArray(p.samples3)) {
+        model.samples3 = JSON.parse(JSON.stringify(p.samples3));
+      }
+      onSelectionChanged();
+      if (!quiet) showNotice(st('styleApplied'), 'success');
+      return true;
+    }
+
+    $('modeSwitch').addEventListener('click', function () {
+      if (model.generating || !render3Cfg()) return;
+      model.renderMode = is3() ? 'classic' : '3';
+      onSelectionChanged();
+    });
+    $('read3Button').addEventListener('click', readView3);
+    $('mat3Suggest').addEventListener('click', function () {
+      suggest3().forEach(function (x) {
+        model.samples3[x.nome] = { material: x.material, surface: x.surface, where: x.where };
+      });
+      onSelectionChanged();
+    });
 
     // ── Planta humanizada ───────────────────────────────────────────────────
     // Presets vêm do catálogo (v9) — a lista não vive aqui nem no Ruby, pra
@@ -2506,7 +3145,7 @@
       // as cenas: a própria nota do lote diz isso antes de cobrar.
       var promptTxt = els.prompt.value.trim();
       var promptNote = promptTxt ? ' ' + st('batchPromptHint').replace('%s', promptTxt.length > 60 ? promptTxt.slice(0, 57) + '…' : promptTxt) : '';
-      els.batchNote.textContent = (insufficient ? tt('batchInsufficient', total, balance) : tt(seedOk ? 'batchNote' : 'batchNoteNoSeed')) + promptNote;
+      els.batchNote.textContent = (insufficient ? tt('batchInsufficient', total, balance) : tt(is3() ? 'r3BatchNote' : (seedOk ? 'batchNote' : 'batchNoteNoSeed'))) + promptNote;
     }
     els.batchButton.addEventListener('click', function () {
       if (model.generating || model.selectedScenes.length === 0) return;
@@ -2525,6 +3164,15 @@
         model.scenes.forEach(function (sc) { if (sc.index === i) s = sc; });
         if (s) sceneEntries.push({ index: s.index, name: s.name });
       });
+      if (is3()) {
+        // Lote 3.0: cada cena é capturada e lida na hora (sem readCamera:
+        // amostra só entra onde a cena tem a superfície de mesmo nome).
+        var p3 = generatePayload3();
+        p3.scenes = sceneEntries;
+        p3.readCamera = null;
+        callSketchUp('generateBatch', JSON.stringify(p3));
+        return;
+      }
       callSketchUp('generateBatch', JSON.stringify({
         scenes: sceneEntries,
         prompt: els.prompt.value,
@@ -2820,8 +3468,11 @@
         if (e.nodesCharged) bits.push(e.nodesCharged + ' ' + tt('nodes'));
         s.textContent = bits.filter(Boolean).join(' · ');
       } else {
-        t.textContent = e.sceneName || (e.engine ? String(e.engine).toUpperCase() : 'Render');
+        t.textContent = e.sceneName || e.engineName || (e.engine ? String(e.engine).toUpperCase() : 'Render');
         var b2 = [formatWhen(e.createdAt)];
+        // 2.0.0: render 3.0 diz o motor e qual das opções ficou.
+        if (e.engineName && e.sceneName) b2.push(e.engineName);
+        if (Array.isArray(e.options) && e.options.length > 1) b2.push(tt('r3Option', (e.optionIndex || 0) + 1));
         if (e.resolution) b2.push(String(e.resolution).toUpperCase());
         if (e.nodesCharged) b2.push(e.nodesCharged + ' ' + tt('nodes'));
         s.textContent = b2.filter(Boolean).join(' · ');
@@ -3091,6 +3742,7 @@
     // viraram o chip ao lado (dockOutputText), que abre a folha Saída.
     function dockSummaryText() {
       if (!model.catalog) return '';
+      if (is3()) return dockSummaryText3();
       var parts = [];
       if (!isPreserved(model.segment)) parts.push(pLabel(model.segment));
       if (!isPreserved(model.environment)) parts.push(pLabel(model.environment));
@@ -3102,6 +3754,7 @@
     // do caderno (no botão) é motor × resolução × quantidade de cenas.
     function dockOutputText() {
       if (!model.catalog) return '';
+      if (is3()) return dockOutputText3();
       var eng = currentEngine();
       var res = currentResolution();
       if (!eng) return '';
@@ -3132,7 +3785,8 @@
       els.generateMeta.textContent = model.generating || cost == null ? '' : cost + ' ' + tt('nodes');
       els.generateKbd.style.display = model.generating ? 'none' : '';
       els.variationButton.disabled = !canGenerate || !model.result || !model.result.outputUrl || !!model.result._unverified;
-      els.variationButton.style.display = model.result && model.result.camera ? '' : 'none';
+      // 3.0 não tem variação ancorada: a "segunda chance" é a 2ª opção.
+      els.variationButton.style.display = model.result && model.result.camera && !model.result.render3 ? '' : 'none';
       els.dockSummary.textContent = dockSummaryText();
       updateDockOutput();
       updateAnimarButton();
@@ -3157,6 +3811,7 @@
           var btn = document.createElement('button');
           btn.textContent = tt('orGenerate', cheapest.engineName, cheapest.label, cheapest.nodes);
           btn.addEventListener('click', function () {
+            if (cheapest.r3) { model.engine3 = cheapest.engineId; onSelectionChanged(); return; }
             model.engine = cheapest.engineId;
             model.resolution = cheapest.id;
             onSelectionChanged();
@@ -3197,6 +3852,12 @@
     function cheapestOption() {
       if (!model.catalog) return null;
       var best = null;
+      if (is3()) {
+        render3Cfg().engines.forEach(function (e) {
+          if (!best || e.nodes < best.nodes) best = { engineId: e.id, engineName: e.name, id: '2k', label: '2K', nodes: e.nodes, r3: true };
+        });
+        return best;
+      }
       (model.catalog.engines || []).forEach(function (e) {
         (e.resolutions || []).forEach(function (r) {
           if (!best || r.nodes < best.nodes) {
@@ -3421,9 +4082,16 @@
       // Só o que tem URL viva: item sem outputUrl viraria erro de download.
       var items = model.batchResults.filter(function (r) {
         return r && typeof r.outputUrl === 'string' && /^https?:\/\//i.test(r.outputUrl);
-      }).map(function (r) {
-        return { url: r.outputUrl, sceneName: r.sceneName || '', renderId: r.renderId || null };
-      });
+      }).reduce(function (acc, r) {
+        // 2.0.0: as duas opções do Rigel 3.0 vão juntas (-opcao-1, -opcao-2).
+        var opts = Array.isArray(r.options) ? r.options.filter(function (o) { return o && /^https?:\/\//i.test(o.outputUrl || ''); }) : [];
+        if (opts.length > 1) {
+          opts.forEach(function (o, i) { acc.push({ url: o.outputUrl, sceneName: r.sceneName || '', renderId: o.renderId || null, option: i + 1 }); });
+        } else {
+          acc.push({ url: r.outputUrl, sceneName: r.sceneName || '', renderId: r.renderId || null });
+        }
+        return acc;
+      }, []);
       if (!items.length) return;
       model.batchSaving = true;
       renderBatchActions();
@@ -3485,6 +4153,7 @@
       // Cada resultado novo fecha o "Mais ações" — a lista longa não herda.
       els.resultMore.classList.remove('is-open');
       renderResultMore();
+      renderOptions3();
       scrollToStage();
     }
     function toggleCompare() {
@@ -3810,7 +4479,8 @@
       if (c.edgeRequested && c.edgeMap && c.edgeMapServer === false) notes.push(tt('condEdgeRejected'));
       if (c.shadowsOn === false && !c.sunApplied) notes.push(tt('condNoShadows'));
       if (c.sourceMime === 'image/jpeg') notes.push(tt('condSourceJpeg'));
-      if (c.materialsRequested > c.materialsSent) {
+      if (c.render3 && c.readingOk === false && c.materialsRequested > 0) notes.push(tt('r3NoSurfaceNote'));
+      else if (c.materialsRequested > c.materialsSent) {
         var reasons = tt('matReason') || {};
         var names = (c.skipped || []).map(function (s) {
           return s.name + (reasons[s.reason] ? ' (' + reasons[s.reason] + ')' : '');
@@ -3866,7 +4536,10 @@
           sunPreset: model.sunPreset,
           photoAspect: model.photoAspect, photoLevel: !!model.photoLevel, photoGuide: model.photoGuide,
           animarType: model.animarType, animarEngine: model.animarEngine, animarDuration: model.animarDuration,
-          materialSel: model.materialSel
+          materialSel: model.materialSel,
+          // 2.0.0: as amostras do 3.0 NÃO persistem aqui (são de um modelo;
+          // o que viaja com o .skp é o "Travar ajustes").
+          renderMode: model.renderMode, engine3: model.engine3, light3: model.light3, fixtures3: model.fixtures3
           // A descrição NÃO persiste (1.9.0): um texto de outro projeto entrava
           // em todo render seguinte como refinamento e afrouxava a verificação
           // estrutural sem o usuário ver.
@@ -3894,6 +4567,10 @@
       if (saved.materialSel && typeof saved.materialSel === 'object' && !Array.isArray(saved.materialSel)) {
         model.materialSel = saved.materialSel;
       }
+      if (saved.renderMode === 'classic' || saved.renderMode === '3') model.renderMode = saved.renderMode;
+      if (typeof saved.engine3 === 'string') model.engine3 = saved.engine3;
+      if (typeof saved.light3 === 'string') model.light3 = saved.light3;
+      if (typeof saved.fixtures3 === 'string') model.fixtures3 = saved.fixtures3;
     }
 
     // ── Ações ────────────────────────────────────────────────────────────────
@@ -3973,6 +4650,10 @@
       }
       showNotice('', 'success');
       startGeneratingUi();
+      if (is3()) {
+        callSketchUp('generate', JSON.stringify(generatePayload3()));
+        return;
+      }
       callSketchUp('generate', JSON.stringify({
         prompt: els.prompt.value,
         projectType: model.projectType,
@@ -3998,11 +4679,11 @@
       }));
     }
     els.variationButton.addEventListener('click', function () { submitGenerate(true); });
-    els.dockSummary.addEventListener('click', function () { openSheet('sheetScene'); });
+    els.dockSummary.addEventListener('click', function () { openSheet(is3() ? 'sheetLight3' : 'sheetScene'); });
     // Motor e resolução direto do dock, em qualquer aba: é a MESMA folha
     // Saída e o MESMO model.engine/model.resolution que o Render usa — o que
     // se troca aqui vale pra Cenas, Space e Render sem sincronizar nada.
-    els.dockOutput.addEventListener('click', function () { openSheet('sheetOutput'); });
+    els.dockOutput.addEventListener('click', function () { openSheet(is3() ? 'sheetEngine3' : 'sheetOutput'); });
 
     // ── Resultado vivo: URLs assinadas vencem em 1 h ────────────────────────
     var RESULT_TTL_MS = 50 * 60 * 1000;
@@ -4125,6 +4806,8 @@
         var engName = (function () {
           var list = (model.catalog && model.catalog.engines) || [];
           for (var k = 0; k < list.length; k++) if (list[k].id === r.engine) return list[k].name;
+          var names3 = (render3Cfg() && render3Cfg().historyNames) || {};
+          if (names3[r.engine]) return names3[r.engine];
           return r.engine || '';
         })();
         var inJournal = (model.journal || []).some(function (e) { return e && e.renderId && e.renderId === r.id; });
@@ -4336,6 +5019,7 @@
           var verified = !payload.fidelityWarning && typeof payload.fidelityScore === 'number' && payload.fidelityScore >= 0.8;
           var msg = cost + (payload.fidelityWarning ? tt('reviewFidelity') : (verified ? tt('structureVerified') : ''));
           if (notes.length) msg += ' ' + notes.join(' ');
+          if (payload.render3 && payload.failedOptions > 0) msg += tt('r3OptionFailed', payload.refunded || 0);
           if (payload.kind === 'revision') {
             // Revisão: diz que foi gravada no arquivo e, quando o servidor
             // reaproveitou um pedido já concluído, que nada foi cobrado de novo.
@@ -4351,7 +5035,7 @@
           var fixAction = payload.fidelityWarning && payload.kind !== 'revision' && payload.seed != null
             ? { label: tt('fixAuto', fixCost), onClick: function () { submitGenerate(false, { structuralBoost: true }); } }
             : null;
-          showNotice(msg, payload.fidelityWarning || notes.length || payload.warning ? 'warn' : 'success', fixAction);
+          showNotice(msg, payload.fidelityWarning || notes.length || payload.warning || payload.failedOptions > 0 ? 'warn' : 'success', fixAction);
           setFooter(typeof payload.totalBalance === 'number' ? tt('nodesLeft', payload.totalBalance) : tt('renderDone'));
         }
 
@@ -4377,7 +5061,10 @@
           Object.keys(model.materialSel).forEach(function (n) { if (!names[n]) delete model.materialSel[n]; });
           renderModelMaterials();
           renderEditControls();
+          renderMaterials3();
         }
+
+        if (event === 'render3Reading') onRender3Reading(payload);
 
         if (event === 'batchStart') {
           // Retomada NÃO apaga o que já saiu (e já foi pago): as miniaturas e
@@ -4574,6 +5261,9 @@
             setResultActionsEnabled(true);
             model.result.outputUrl = payload.outputUrl || model.result.outputUrl;
             model.result.previewUrl = payload.previewUrl || model.result.previewUrl;
+            (model.result.options || []).forEach(function (o) {
+              if (o && o.renderId === payload.renderId && payload.outputUrl) o.outputUrl = payload.outputUrl;
+            });
             model.result.signedAt = payload.signedAt || Math.floor(Date.now() / 1000);
             // 1.9.0: a re-assinatura traz semente e veredito — um resultado
             // restaurado do .skp volta a poder "Corrigir automaticamente".
@@ -4718,6 +5408,11 @@
         toolSunTip: 'Abre a folha Luz pra escolher o sol da captura',
         tabNeedsRender: 'Gere um render primeiro',
         styleNoSeedEngine: 'Neste motor a semente não se aplica — gere em Vega ou Pulsar pra travar o estilo.',
+        style3Idle: 'Ajustes do projeto', style3On: 'Ajustes travados', style3Lock: 'Travar ajustes',
+        style3IdleSub: 'Trave motor, luz, luminárias, texto e amostras pra repetir em todas as vistas deste arquivo.',
+        style3OnSub: 'Toda vista deste arquivo sai com estes ajustes.',
+        style3Saved: 'Ajustes travados neste arquivo: toda vista sai com o mesmo motor, luz e amostras.',
+        style3Cleared: 'Ajustes destravados.',
         variationHint: 'Mantém materiais e atmosfera deste render — a câmera precisa ser a mesma; se mudou, o render sai sem âncora e o painel avisa.',
         batchPromptHint: 'O refinamento "%s" entra em todas as cenas — edite na aba Render.',
         resultMore: 'Mais ações', resultLess: 'Menos ações',
@@ -4765,6 +5460,11 @@
         toolSunTip: 'Opens the Light sheet to pick the capture sun',
         tabNeedsRender: 'Generate a render first',
         styleNoSeedEngine: 'This engine does not take a seed — generate with Vega or Pulsar to lock the style.',
+        style3Idle: 'Project settings', style3On: 'Settings locked', style3Lock: 'Lock settings',
+        style3IdleSub: 'Lock engine, light, fixtures, text and samples to repeat them in every view of this file.',
+        style3OnSub: 'Every view of this file uses these settings.',
+        style3Saved: 'Settings locked into this file: every view uses the same engine, light and samples.',
+        style3Cleared: 'Settings unlocked.',
         variationHint: 'Keeps the materials and atmosphere of this render — the camera must be the same; if it moved, the render goes out without the anchor and the panel says so.',
         batchPromptHint: 'The refinement "%s" goes into every scene — edit it in the Render tab.',
         resultMore: 'More actions', resultLess: 'Fewer actions',
@@ -4901,6 +5601,7 @@
       $s('scrim').classList.add('is-open');
       if (id === 'sheetOutput' && model.modelMaterials.length === 0) callSketchUpQuiet('listMaterials');
       if (id === 'sheetScene' && model.modelMaterials.length === 0) callSketchUpQuiet('listMaterials');
+      if (id === 'sheetMaterials3' && model.modelMaterials.length === 0) callSketchUpQuiet('listMaterials');
       if (id === 'sheetHistory' && !historyLoaded) loadHistory(null);
     }
     function closeSheet() {
@@ -4992,6 +5693,8 @@
         [eng ? eng.name : '', res ? res.label : ''].filter(Boolean).join(' '),
         res && res.nodes != null ? res.nodes + ' ' + tt('nodes') : ''
       ]);
+      // 2.0.0: no 3.0 Luz e Saída falam do 3.0; Fotografia vale pros dois.
+      if (is3()) updateRows3();
     }
 
     // ── Estilo do projeto ────────────────────────────────────────────────
@@ -4999,9 +5702,11 @@
     // geração deste modelo repete a mesma semente: é o que segura a paleta,
     // os materiais e a atmosfera entre vistas diferentes do mesmo projeto.
     function styleLocked() {
-      return !!(model.projectStyle && model.projectStyle.seed != null);
+      return !!(model.projectStyle && (model.projectStyle.seed != null || model.projectStyle.mode === '3'));
     }
+    function styleLocked3() { return styleLocked() && model.projectStyle.mode === '3'; }
     function stylePresetFromPanel() {
+      if (is3()) return stylePreset3();
       return {
         projectType: model.projectType,
         segment: model.segment,
@@ -5017,6 +5722,7 @@
     }
     function styleSummary(preset) {
       if (!preset) return '';
+      if (preset.mode === '3') return styleSummary3(preset);
       return joinParts([
         isPreserved(preset.segment) ? '' : pLabel(preset.segment),
         isPreserved(preset.environment) ? '' : pLabel(preset.environment),
@@ -5027,6 +5733,7 @@
       return model.result && model.result.seed != null ? model.result.seed : null;
     }
     function renderStyleCard() {
+      if (is3() || styleLocked3()) { renderStyleCard3(); return; }
       var card = $s('styleCard');
       var locked = styleLocked();
       var seed = currentResultSeed();
@@ -5067,6 +5774,7 @@
       unlockBtn.disabled = model.generating;
     }
     function lockStyle() {
+      if (is3()) { lockStyle3(); return; }
       var seed = currentResultSeed();
       if (seed == null) { showNotice(st('styleNeedRender'), 'warn'); return; }
       if (model.result && model.result.seedApplied === false) { showNotice(st('styleNoSeedEngine'), 'warn'); return; }
@@ -5084,15 +5792,19 @@
       showNotice(st('styleSaved'), 'success');
     }
     function unlockStyle() {
+      var was3 = styleLocked3();
       model.projectStyle = null;
       callSketchUpQuiet('clearProjectStyle');
       renderStyleCard();
       updateGenerateState();
-      showNotice(st('styleCleared'), 'warn');
+      showNotice(st(was3 ? 'style3Cleared' : 'styleCleared'), 'warn');
     }
     function applyStylePreset(quiet) {
       if (!styleLocked() || !model.projectStyle.preset || !model.catalog) return false;
       var p = model.projectStyle.preset;
+      if (p.mode === '3' || model.projectStyle.mode === '3') return applyStylePreset3(p, quiet);
+      // Estilo clássico (semente) só vale nos motores clássicos.
+      if (render3Cfg()) model.renderMode = 'classic';
       if (p.projectType) model.projectType = p.projectType;
       if (p.segment) model.segment = p.segment;
       if (p.environment) model.environment = p.environment;
@@ -5128,6 +5840,7 @@
       // SketchUp sem persistent_id (2016-) não resolve marcação de face.
       mr.disabled = model.generating || !!(model.mirrors && model.mirrors.supported === false);
       [lvl, gd, sun, sc].forEach(function (b) { b.disabled = model.generating; });
+      sun.style.display = is3() ? 'none' : '';
     }
     $s('toolLevel').addEventListener('click', function () {
       model.photoLevel = !model.photoLevel;
@@ -5272,7 +5985,7 @@
       var stage = document.querySelector('.stage');
       if (stage) stage.classList.toggle('is-empty', empty);
       var card = $s('styleCard');
-      if (card) card.style.display = (styleLocked() || currentResultSeed() != null) ? '' : 'none';
+      if (card) card.style.display = (styleLocked() || currentResultSeed() != null || (is3() && !!(model.result && model.result.render3))) ? '' : 'none';
     }
     function updateShell() {
       updateTabs();
@@ -5285,9 +5998,10 @@
       renderResultMore();
       renderQuickTools();
       if (!$s('toolsHint').classList.contains('is-tip')) setToolsHint(null);
-      var locked = styleLocked();
+      // Trava de outro modo (3.0 × clássico) não vale para esta geração.
+      var locked = styleLockApplies();
       els.dockSummary.classList.toggle('is-locked', locked);
-      els.dockSummary.textContent = joinParts([locked ? st('lockedTag') : '', dockSummaryText()]);
+      els.dockSummary.textContent = joinParts([locked ? st(is3() ? 'style3On' : 'lockedTag') : '', dockSummaryText()]);
       updateDockOutput();
     }
 

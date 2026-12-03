@@ -142,5 +142,8 @@ export function render3Shares(e: Render3EngineId): number[] {
 /** No máximo 4 amostras (o MAI edit aceita 5 imagens: o print + 4). */
 export const RENDER3_MAX_SAMPLES = 4
 
+/** Teto do "Acrescentar à cena" (o plugin lê do catálogo). */
+export const RENDER3_SCENE_TEXT_MAX = 500
+
 /** Área do bucket onde /api/render3/read hospeda o print normalizado. */
 export const RENDER3_SOURCE_AREA = 'render3-source'

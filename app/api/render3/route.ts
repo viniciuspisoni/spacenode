@@ -20,9 +20,11 @@ import { refundNodes } from '@/lib/billing/refund-nodes'
 import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
+import { sanitizeModelFacts } from '@/lib/ai/model-facts'
+import { detectClient } from '@/lib/sketchup/client-info'
 import { canUseRender3 } from '@/lib/render3/access'
 import {
-  RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
+  RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SCENE_TEXT_MAX, RENDER3_SOURCE_AREA,
   isRender3EngineId, render3Nodes, render3Shares,
 } from '@/lib/render3/config'
 import {
@@ -80,7 +82,11 @@ export async function POST(req: NextRequest) {
   if (!isRender3Light(light)) return NextResponse.json({ error: 'Luz inválida' }, { status: 400 })
   const fixtures = resolveFixtureLights(body.fixtures)
   const projectType = body.projectType === 'exterior' ? 'exterior' : 'interior'
-  const sceneText = text(body.sceneText, 500)
+  const sceneText = text(body.sceneText, RENDER3_SCENE_TEXT_MAX)
+  // Plugin SketchUp 2.0.0+: lente, olho, sol etc. medidos no modelo. A régua
+  // é a mesma do /api/generate; o web app não manda nada e segue igual.
+  const modelFacts = sanitizeModelFacts(body.modelFacts)
+  const client = detectClient(req.headers.get('user-agent'), body.client)
 
   const inputUrl = body.inputUrl
   if (!ownedUrl(inputUrl, user.id, RENDER3_SOURCE_AREA)) {
@@ -132,7 +138,7 @@ export async function POST(req: NextRequest) {
 
   const runOption = async (variant: Render3Variant, share: number): Promise<OptionResult> => {
     const started = Date.now()
-    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
+    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile, modelFacts })
     try {
       // Antares vai direto na ModelArk e Altair direto no Google (Vertex), com
       // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
@@ -177,6 +183,8 @@ export async function POST(req: NextRequest) {
           render3: true, engine3: engineId, variant, light, fixtures, projectType,
           sceneText: sceneText || null,
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
+          ...(modelFacts ? { modelFacts } : {}),
+          ...(client.kind === 'unknown' ? {} : { client }),
         },
         generation_log: {
           render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },

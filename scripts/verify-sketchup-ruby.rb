@@ -772,7 +772,7 @@ class SpaceNodeRubyTest < Minitest::Test
   # uma varredura estática barra as APIs que sumiram.
   def test_no_api_removed_in_ruby_3_is_used
     removed = /File\.exists\?|Dir\.exists\?|URI\.(escape|encode|decode)\b|\.filter_map\b|\.tally\b|Fixnum|Bignum/
-    %w[sketchup/spacenode.rb sketchup/spacenode/main.rb sketchup/spacenode/glass_bar.rb].each do |rel|
+    %w[sketchup/spacenode.rb sketchup/spacenode/main.rb sketchup/spacenode/glass_bar.rb sketchup/spacenode/render3.rb].each do |rel|
       File.readlines(File.expand_path("../#{rel}", __dir__), :encoding => 'UTF-8').each_with_index do |line, i|
         code = line.sub(/#.*/, '')
         refute_match removed, code, "#{rel}:#{i + 1}"
@@ -1041,5 +1041,284 @@ class SpaceNodeRubyTest < Minitest::Test
     UI.send(:remove_const, :HtmlDialog)
     UI.const_set(:HtmlDialog, real_dialog)
     PLUGIN.instance_variable_set(:@toolbar_dialog, nil)
+  end
+
+  # ── Renderizar 3.0 (2.0.0) ─────────────────────────────────────────────────
+
+  RENDER3_CATALOG = {
+    'version' => 11,
+    'render3' => {
+      'engines' => [
+        { 'id' => 'rigel', 'name' => 'Rigel 3.0', 'nodes' => 20, 'options' => 2 },
+        { 'id' => 'sirius', 'name' => 'Sirius 3.0', 'nodes' => 30, 'options' => 1 }
+      ],
+      'limits' => { 'maxSamples' => 4, 'sceneTextMax' => 500 }
+    }
+  }.freeze
+
+  READ_OK = {
+    'inputUrl' => 'https://x.supabase.co/storage/v1/object/public/space-mestres/u1/render3-source/a.png',
+    'reading' => {
+      'projectType' => 'interior',
+      'surfaces' => [
+        { 'nome' => 'Piso', 'material' => 'cimento', 'surface' => 'the floor', 'where' => 'the grey floor at the bottom of image 1' },
+        { 'nome' => 'Teto', 'material' => 'gesso', 'surface' => 'the ceiling', 'where' => '' }
+      ]
+    },
+    'readingOk' => true
+  }.freeze
+
+  TWO_OPTIONS = {
+    'outputs' => [
+      { 'url' => 'https://x/o1.png', 'renderId' => 'id-1', 'variant' => 'base' },
+      { 'url' => 'https://x/o2.png', 'renderId' => 'id-2', 'variant' => 'v2' }
+    ],
+    'failed' => 0, 'refunded' => 0, 'nodesCharged' => 20, 'totalBalance' => 80
+  }.freeze
+
+  def with_stubs(stubs)
+    stubs.each { |name, body| PLUGIN.define_singleton_method(name, &body) }
+    yield
+  ensure
+    stubs.each_key { |name| PLUGIN.singleton_class.send(:remove_method, name) }
+  end
+
+  # Captura, upload e textura de mentira: a captura grava sempre os MESMOS
+  # bytes (o 2º clique reaproveita o print lido) e cada textura tem bytes
+  # próprios (cache por hash).
+  def render3_stubs(dir, uploads)
+    capture_path = File.join(dir, 'cap.png')
+    {
+      :authenticated? => proc { true },
+      :ensure_fresh_session => proc { |_scope, &blk| blk.call },
+      :capture_viewport => proc do |_res, _opts = {}|
+        File.binwrite(capture_path, 'PNGDATA-1')
+        PLUGIN.instance_variable_set(:@last_capture_camera, { 'eye' => [0, 0, 0], 'target' => [1, 0, 0] })
+        { :path => capture_path, :facts => { :camera => { :focalLengthMm => 24 } }, :photo_report => {} }
+      end,
+      :capture_event_payload => proc { |_p| { :ok => true } },
+      :render3_visible_materials => proc { [{ :name => 'Porcelanato', :share => 0.3, :up => 40, :down => 0, :side => 0 }] },
+      :export_material_texture => proc do |_model, name|
+        p = File.join(dir, "#{name}.png")
+        File.binwrite(p, "TEX-#{name}")
+        { :path => p, :mime => 'image/png' }
+      end,
+      :upload_direct => proc do |path, _mime, area, _want, _epoch, _opts = {}, &done|
+        uploads << [area, File.basename(path)]
+        url = area == 'render-material' ? "https://x.supabase.co/storage/v1/object/public/space-mestres/u1/render/material/#{uploads.length}.png" : nil
+        done.call("key-#{uploads.length}", url)
+      end,
+      :current_scene_name => proc { 'Sala' },
+      :model_fingerprint => proc { nil },
+      :persist_last_result => proc { |_r| },
+      :notify_panel => proc { |_m| },
+      :panel_open? => proc { true }
+    }
+  end
+
+  def reset_render3!
+    PLUGIN.instance_variable_set(:@catalog, JSON.parse(JSON.generate(RENDER3_CATALOG)))
+    PLUGIN.instance_variable_set(:@render3_prepared, nil)
+    PLUGIN.instance_variable_set(:@render3_sample_urls, nil)
+  end
+
+  def test_render3_sends_model_textures_facts_and_client_and_returns_both_options
+    reset_render3!
+    Dir.mktmpdir do |dir|
+      uploads = []
+      script_http('/api/render3/read' => [{ :ok => READ_OK }], '/api/render3' => [{ :ok => TWO_OPTIONS }])
+      payload = {
+        'mode' => '3', 'engine3' => 'rigel', 'light3' => 'entardecer', 'fixtures3' => 'on',
+        'sceneText' => "  vaso   de flores\n ",
+        'readCamera' => { 'eye' => [0, 0, 0], 'target' => [1, 0, 0] },
+        'samples3' => [
+          { 'nome' => 'piso', 'surface' => 'the floor', 'material' => 'Porcelanato' },
+          { 'nome' => 'Parede lateral', 'surface' => 'the side wall', 'where' => 'left', 'material' => 'Tijolo' }
+        ]
+      }
+      with_stubs(render3_stubs(dir, uploads)) do
+        PLUGIN.run_generation(payload)
+        body = @calls.find { |p, _| p == '/api/render3' }[1]
+        assert_equal READ_OK['inputUrl'], body[:inputUrl]
+        assert_equal 'rigel', body[:engine]
+        assert_equal 'entardecer', body[:light]
+        assert_equal 'on', body[:fixtures]
+        assert_equal 'interior', body[:projectType]
+        assert_equal 'vaso de flores', body[:sceneText]
+        assert_equal({ :kind => 'sketchup', :version => PLUGIN::VERSION }, body[:client])
+        assert_equal 24, body[:modelFacts][:camera][:focalLengthMm], 'fatos do modelo vão no corpo'
+        # Piso casa pelo nome lido (sem caixa) e leva o "where" da leitura;
+        # a parede lateral não foi lida, mas numa vista avulsa segue com o que
+        # o painel tinha.
+        assert_equal ['the floor', 'the side wall'], body[:samples].map { |s| s[:surface] }
+        assert_equal 'the grey floor at the bottom of image 1', body[:samples][0][:where]
+        assert(body[:samples].all? { |s| s[:url].include?('/render/material/') })
+
+        result = events('result').last
+        assert_equal true, result['render3']
+        assert_equal %w[id-1 id-2], result['options'].map { |o| o['renderId'] }
+        assert_equal 'https://x/o1.png', result['outputUrl']
+        assert_equal 0, result['optionIndex']
+        assert_equal 'Rigel 3.0', result['engineName']
+        assert_equal 2, result['conditioning']['materialsSent']
+        assert_equal false, PLUGIN.instance_variable_get(:@generating)
+        assert_equal 'id-1', PLUGIN.journal_entries.first['id']
+        assert_equal 2, PLUGIN.journal_entries.first['options'].length
+
+        # 2º clique com a vista igual: nem upload do print nem 2ª leitura; as
+        # texturas já subidas não sobem de novo.
+        script_http('/api/render3/read' => [{ :error => ['não devia ler', 500] }], '/api/render3' => [{ :ok => TWO_OPTIONS }])
+        @calls.clear
+        PLUGIN.run_generation(payload)
+        assert_equal ['/api/render3'], @calls.map(&:first)
+        assert_equal 1, uploads.count { |a, _| a == 'render-source' }
+        assert_equal 2, uploads.count { |a, _| a == 'render-material' }
+        assert_equal true, events('result').last['conditioning']['reused']
+
+        # Vista diferente da leitura do painel: a parede que esta captura não
+        # leu fica de fora (o "onde" antigo apontaria pro lugar errado).
+        @calls.clear
+        PLUGIN.run_generation(payload.merge('readCamera' => { 'eye' => [50, 0, 0], 'target' => [51, 0, 0] }))
+        body = @calls.find { |p, _| p == '/api/render3' }[1]
+        assert_equal ['the floor'], body[:samples].map { |s| s[:surface] }
+        skipped = events('result').last['conditioning']['skipped']
+        assert_equal [['Tijolo', 'no_surface']], skipped.map { |s| [s['name'], s['reason']] }
+      end
+    end
+  end
+
+  def test_render3_without_catalog_block_fails_before_anything_is_sent
+    PLUGIN.instance_variable_set(:@catalog, { 'version' => 11 })
+    Dir.mktmpdir do |dir|
+      uploads = []
+      with_stubs(render3_stubs(dir, uploads)) do
+        PLUGIN.run_generation('mode' => '3', 'engine3' => 'rigel')
+      end
+      assert_empty uploads
+      err = events('error').last
+      assert_equal true, err['generation']
+      assert_match(/3\.0/, err['message'])
+      assert_equal false, PLUGIN.instance_variable_get(:@generating)
+    end
+  end
+
+  def test_render3_read_emits_surfaces_and_visible_materials_without_charging
+    reset_render3!
+    Dir.mktmpdir do |dir|
+      uploads = []
+      script_http('/api/render3/read' => [{ :ok => READ_OK }])
+      with_stubs(render3_stubs(dir, uploads)) do
+        PLUGIN.handle_render3_read(JSON.generate('photo' => {}))
+      end
+      reading = events('render3Reading').last
+      assert_equal %w[Piso Teto], reading['surfaces'].map { |s| s['nome'] }
+      assert_equal 'Porcelanato', reading['materials'][0]['name']
+      assert_equal true, reading['readingOk']
+      assert_equal ['/api/render3/read'], @calls.map(&:first), 'ler não chama a geração'
+      assert_equal false, PLUGIN.instance_variable_get(:@generating)
+    end
+  end
+
+  def test_render3_sample_plan_matches_by_name_then_english_and_skips_in_batch
+    surfaces = [
+      { :nome => 'Piso', :surface => 'the floor', :where => 'bottom' },
+      { :nome => 'Parede do fundo', :surface => 'the back wall', :where => 'back' }
+    ]
+    sel = [
+      { 'nome' => 'PISO', 'surface' => 'x', 'material' => 'A' },
+      { 'nome' => 'Fundo', 'surface' => 'the back wall', 'material' => 'B' },
+      { 'nome' => 'Bancada', 'surface' => 'the countertop', 'material' => 'C' },
+      { 'nome' => 'Piso', 'surface' => 'the floor', 'material' => 'D' },
+      { 'nome' => '', 'material' => 'E' }
+    ]
+    single = PLUGIN.render3_sample_plan(sel, surfaces, false)
+    assert_equal ['the floor', 'the back wall', 'the countertop'], single[:items].map { |i| i[:surface] }
+    assert_equal %w[A B C], single[:items].map { |i| i[:material] }, 'a mesma superfície não recebe duas amostras'
+
+    batch = PLUGIN.render3_sample_plan(sel, surfaces, true)
+    assert_equal %w[A B], batch[:items].map { |i| i[:material] }
+    assert_equal [['C', 'no_surface']], batch[:skipped].map { |s| [s[:name], s[:reason]] }
+
+    many = (1..6).map { |i| { 'nome' => "S#{i}", 'surface' => "s#{i}", 'material' => "M#{i}" } }
+    capped = PLUGIN.render3_sample_plan(many, [], false, 4)
+    assert_equal 4, capped[:items].length
+    assert_equal %w[too_many too_many], capped[:skipped].map { |s| s[:reason] }
+  end
+
+  def test_render3_reconcile_adopts_this_click_renders_only
+    started = Time.now - 300
+    PLUGIN.instance_variable_set(:@generating, true)
+    PLUGIN.instance_variable_set(:@generation_epoch, 7)
+    PLUGIN.instance_variable_set(:@generation_started_at, started)
+    PLUGIN.instance_variable_set(:@generation_context, { :mode => :single, :render3_extras => { :options => 2, :engine => 'rigel', :engine_name => 'Rigel 3.0' } })
+    PLUGIN.instance_variable_set(:@last_result, { :renderId => 'old-1', :options => [{ :renderId => 'old-1' }, { :renderId => 'old-2' }] })
+    iso = ->(t) { t.utc.iso8601 }
+    script_http('/api/renders/list' => [{ :ok => { 'renders' => [
+      { 'id' => 'n2', 'engine' => 'mai27flash', 'output_url' => 'https://x/n2.png', 'created_at' => iso.call(Time.now), 'nodes_charged' => 10 },
+      { 'id' => 'c1', 'engine' => 'vega', 'output_url' => 'https://x/c1.png', 'created_at' => iso.call(Time.now) },
+      { 'id' => 'n1', 'engine' => 'mai27flash', 'output_url' => 'https://x/n1.png', 'created_at' => iso.call(Time.now - 5), 'nodes_charged' => 10 },
+      { 'id' => 'old-2', 'engine' => 'mai27flash', 'output_url' => 'https://x/o2.png', 'created_at' => iso.call(Time.now) },
+      { 'id' => 'antigo', 'engine' => 'mai27', 'output_url' => 'https://x/a.png', 'created_at' => iso.call(started - 600) }
+    ] } }])
+    stubs = { :persist_last_result => proc { |_r| }, :notify_panel => proc { |_m| }, :panel_open? => proc { true } }
+    with_stubs(stubs) do
+      PLUGIN.reconcile_lost_generation
+      assert_equal 8, $spn_timers.first[0], 'clique já passou do teto: espera mínima'
+      run_timers!
+    end
+    result = events('result').last
+    assert_equal %w[n1 n2], result['options'].map { |o| o['renderId'] }, 'só 3.0, deste clique, da mais antiga à mais nova'
+    assert_equal 20, result['nodesCharged']
+  end
+
+  def test_render3_option_choice_survives_in_the_file
+    result = PLUGIN.render3_result_from(TWO_OPTIONS, { :engine => 'rigel', :input_url => 'https://x/in.png' })
+    result[:id] = 'id-1'
+    PLUGIN.instance_variable_set(:@last_result, result)
+    PLUGIN.journal_add(result)
+    persisted = []
+    with_stubs(:persist_last_result => proc { |r| persisted << r }) do
+      PLUGIN.handle_render3_option(JSON.generate('id' => 'id-1', 'index' => 1))
+      PLUGIN.handle_render3_option(JSON.generate('id' => 'id-1', 'index' => 5))
+    end
+    last = PLUGIN.instance_variable_get(:@last_result)
+    assert_equal 'https://x/o2.png', last[:outputUrl]
+    assert_equal 'id-2', last[:renderId]
+    assert_equal 1, last[:optionIndex]
+    assert_equal 1, persisted.length, 'índice inválido não regrava'
+    entry = PLUGIN.journal_entries.first
+    assert_equal 'id-1', entry['id'], 'o diário mantém a identidade do clique'
+    assert_equal 'id-2', entry['renderId']
+    assert_equal 1, entry['optionIndex']
+  end
+
+  def test_render3_style_lock_keeps_settings_without_a_seed
+    PLUGIN.handle_save_project_style(JSON.generate('mode' => '3', 'preset' => { 'mode' => '3', 'engine3' => 'rigel', 'light3' => 'noite' }))
+    style = PLUGIN.project_style
+    assert_equal '3', style['mode']
+    assert_nil style['seed']
+    assert_equal 'noite', style['preset']['light3']
+    assert_raises(RuntimeError) { PLUGIN.handle_save_project_style(JSON.generate('preset' => {})) }
+  end
+
+  def test_batch_save_names_each_option
+    assert_match(/\Asala-opcao-2-\d{8}\.png\z/, PLUGIN.render_file_name({ 'sceneName' => 'Sala', 'url' => 'https://x/a.png', 'option' => 2 }, 0))
+    assert_match(/\Asala-\d{8}\.png\z/, PLUGIN.render_file_name({ 'sceneName' => 'Sala', 'url' => 'https://x/a.png' }, 0))
+  end
+
+  def test_render3_material_stats_rank_by_share_and_flag_unsupported
+    mat = Object.new
+    def mat.display_name; 'Porcelanato cinza'; end
+    stubs = { :texture_export_format => proc { |_m| ['.png', 'image/png'] } }
+    with_stubs(stubs) do
+      list = PLUGIN.render3_material_stats({
+        'A' => { :material => mat, 'up' => 30, 'down' => 0, 'side' => 2, :n => 32, :x => 16.0, :y => 25.6 },
+        'B' => { :material => mat, 'up' => 0, 'down' => 0, 'side' => 50, :n => 50, :x => 25.0, :y => 20.0 }
+      }, 384)
+      assert_equal %w[B A], list.map { |e| e[:name] }
+      assert_equal 30, list[1][:up]
+      assert_equal 0.8, list[1][:cy]
+      refute list[0].key?(:unsupported)
+    end
   end
 end

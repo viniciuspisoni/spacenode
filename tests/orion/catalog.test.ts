@@ -12,6 +12,18 @@ import { NextRequest } from 'next/server'
 import { ENGINE_ORDER } from '@/lib/engines'
 import { ORION_NODES } from '@/lib/orion/config'
 
+// v11: o bloco render3 passa pelo canUseRender3 (equipe interna antes do
+// lançamento), que lê profiles.role pelo cliente admin. Stub sem banco: nenhum
+// papel; `throws` simula o cliente admin indisponível.
+const adminState = vi.hoisted(() => ({ throws: false }))
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: vi.fn(() => {
+    if (adminState.throws) throw new Error('supabaseUrl is required.')
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: null, error: null }) }
+    return { from: () => q }
+  }),
+}))
+
 vi.mock('@/lib/auth/request-user', () => ({
   getRequestUser: vi.fn(async () => ({
     user: { id: 'u-1', email: 'cliente@escritorio.com.br' },
@@ -100,9 +112,51 @@ describe('/api/sketchup/catalog · motores', () => {
   })
 })
 
+// ── v11 (plugin 2.0.0): Renderizar 3.0 só para quem passa no canUseRender3 ──
+describe('/api/sketchup/catalog · v11 render3', () => {
+  afterEach(() => {
+    delete process.env.RENDER3_ENABLED
+    delete process.env.INTERNAL_STAFF_EMAILS
+    adminState.throws = false
+  })
+
+  it('sem a flag, sem bloco render3 (e sem tocar no banco)', async () => {
+    adminState.throws = true
+    const body = await catalog()
+    expect(body.version).toBe(11)
+    expect(body.render3).toBeUndefined()
+  })
+
+  it('flag ligada, cliente comum antes do lançamento: sem bloco', async () => {
+    process.env.RENDER3_ENABLED = '1'
+    const body = await catalog()
+    expect(body.render3).toBeUndefined()
+  })
+
+  it('falha ao checar o acesso não derruba o catálogo: fica no clássico', async () => {
+    process.env.RENDER3_ENABLED = '1'
+    process.env.INTERNAL_STAFF_EMAILS = 'cliente@escritorio.com.br'
+    adminState.throws = true
+    const res = await GET(req())
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.engines.length).toBeGreaterThan(0)
+    expect(body.render3).toBeUndefined()
+  })
+
+  it('flag ligada e equipe interna: motores 3.0 com nome e preço, luzes e tetos', async () => {
+    process.env.RENDER3_ENABLED = '1'
+    process.env.INTERNAL_STAFF_EMAILS = 'cliente@escritorio.com.br'
+    const body = await catalog()
+    expect(body.render3.engines.map((e: { id: string }) => e.id)).toEqual(['rigel', 'antares', 'altair', 'sirius'])
+    expect(body.render3.limits.maxSamples).toBe(4)
+    expect(body.i18n.en.ui.render3.lights.entardecer).toBe('Late afternoon')
+  })
+})
+
 // ── v10 (plugin 1.9.0): a semente só vale em Vega/Pulsar ──────────────────
 describe('/api/sketchup/catalog · v10 supports.seed', () => {
-  it('cada motor diz se a semente chega ao fornecedor; versão 10; pluginLatest bate com PLUGIN_VERSION', async () => {
+  it('cada motor diz se a semente chega ao fornecedor; versão 11; pluginLatest bate com PLUGIN_VERSION', async () => {
     const { PLUGIN_VERSION } = await import('@/lib/sketchup/plugin-release')
     process.env.ORION_INTERNAL_ENABLED = '1'
     const body = await catalog()
@@ -111,7 +165,7 @@ describe('/api/sketchup/catalog · v10 supports.seed', () => {
     expect(byId.pulsar).toBe(true)
     expect(byId.quasar).toBe(false)
     expect(byId.orion).toBe(false)
-    expect(body.version).toBe(10)
+    expect(body.version).toBe(11)
     expect(body.pluginLatest.version).toBe(PLUGIN_VERSION)
   })
 })
