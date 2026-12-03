@@ -49,18 +49,18 @@ const MONTHS_PT = [
  * perde os 90 dias; se o deploy atrasar, quem assinar entre a data e o deploy
  * teria aceitado os Termos antigos. Deploy atrasou → empurre a data.
  */
-export const NODES_RULE_EFFECTIVE_DATE = '2026-12-08'
+export const NODES_RULE_EFFECTIVE_DATE = '2026-12-07'
 
 /** O instante da vigência: 00:00 em Brasília (UTC−3, sem horário de verão). */
 export const NODES_RULE_EFFECTIVE_FROM = new Date(`${NODES_RULE_EFFECTIVE_DATE}T00:00:00-03:00`)
 
-/** "8 de dezembro de 2026" — como os Termos escrevem a data. */
+/** "7 de dezembro de 2026" — como os Termos escrevem a data. */
 export const NODES_RULE_EFFECTIVE_LABEL = (() => {
   const [y, m, d] = NODES_RULE_EFFECTIVE_DATE.split('-').map(Number)
   return `${d} de ${MONTHS_PT[m - 1]} de ${y}`
 })()
 
-/** "08/12/2026" — como as telas escrevem a data. */
+/** "07/12/2026" — como as telas escrevem a data. */
 export const NODES_RULE_EFFECTIVE_SHORT = NODES_RULE_EFFECTIVE_DATE.split('-').reverse().join('/')
 
 /** Dias de saldo depois do fim, só para assinaturas iniciadas antes da vigência. */
