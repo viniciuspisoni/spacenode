@@ -312,7 +312,7 @@ Packs de nodes e plano anual pelo checkout hospedado do Asaas. Uma página só, 
 
 O plano **mensal** de quem assina agora, no cartão, pelo checkout recorrente do Asaas. Quem já assina pelo Stripe continua lá. Depende da Fase 1 (PR #383) e fica desligado atrás de uma flag nova, `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED`, que só vale com a da Fase 1 ligada.
 
-**Só cartão, por enquanto.** O Pix Automático depende de o CNPJ ter 6 meses (ver [Respostas da pesquisa](#respostas-da-pesquisa-01122026)) e não foi construído. A troca de cartão e a de plano foram feitas sem a tokenização do Asaas: cada troca é um checkout novo.
+**Só cartão, por decisão do dono (03/12).** O CNPJ abriu em 15/07/2026, e o Pix Automático pede 6 meses (ver [Respostas da pesquisa](#respostas-da-pesquisa-01122026)): só fica possível a partir de 15/01/2027 e não foi construído. A tokenização não será pedida ao Asaas, então a troca de cartão e a de plano são um checkout novo, com a assinatura antiga valendo até o fim do período.
 
 **Checkout** (`app/api/asaas/checkout`, com a flag):
 - `chargeTypes: ['RECURRENT']`, só cartão, ciclo `MONTHLY`, valor de `lib/plans.ts`;
@@ -405,28 +405,27 @@ Feito com o dono. O Asaas não chega no preview (login da Vercel), então os avi
 
 ### Fase 2: o que falta do dono
 
-1. **Responder:**
-   - o ano de abertura do CNPJ, que decide quando o Pix Automático é possível;
-   - se a tokenização foi pedida ao Asaas. Com ela, a troca de plano pode mudar o valor da assinatura em vez de abrir um checkout novo.
-2. **Aplicar a migration** `20261204120000_asaas_monthly.sql`, com OK, sem `supabase db push`.
-3. **Fazer o teste no sandbox** do roteiro acima.
-4. **No painel do Asaas, somar ao webhook** os eventos:
+Já respondido em 03/12: o CNPJ abriu em 15/07/2026, o mensal sai só no cartão e a tokenização não será pedida.
+
+1. **Aplicar a migration** `20261204120000_asaas_monthly.sql`, com OK, sem `supabase db push`.
+2. **Fazer o teste no sandbox** do roteiro acima.
+3. **No painel do Asaas, somar ao webhook** os eventos:
    - `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_DELETED` e `SUBSCRIPTION_INACTIVATED`;
    - `PAYMENT_OVERDUE`, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e `PAYMENT_REPROVED_BY_RISK_ANALYSIS`.
-5. **Na Vercel**, depois do teste:
+4. **Na Vercel**, depois do teste:
    - `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED=1`, com um deploy novo;
    - `RESEND_API_KEY` e `RESEND_FROM`, se ainda não estiverem lá. Sem elas, os rascunhos só podem ser marcados como enviados por outro canal.
-6. **Depois da PR #386**, trocar as duas funções de `lib/asaas/nodes-rule.ts` e os dois testes de "regra de saldo no fim".
-7. **Revisar:**
+5. **Depois da PR #386**, trocar as duas funções de `lib/asaas/nodes-rule.ts` e os dois testes de "regra de saldo no fim".
+6. **Revisar:**
    - os Termos: cobrança recorrente no cartão pelo Asaas, 7 dias de prazo para uma cobrança recusada, cancelamento valendo até o fim do período;
    - os textos dos rascunhos da régua, em `lib/asaas/subscriptions.ts`.
-8. **Decisões tomadas aqui, que podem ser revistas:**
+7. **Decisões tomadas aqui, que podem ser revistas:**
    - o prazo de 7 dias e o lembrete 2 dias antes;
    - o cancelamento apaga a assinatura no Asaas na hora;
    - os links de fatura e de recibo abrem a página do Asaas numa aba nova, como o portal do Stripe.
 
 **Fica para depois:**
-- o Pix Automático;
+- o Pix Automático, possível a partir de 15/01/2027;
 - a NFS-e automática por assinatura;
 - o convite aos 4 assinantes do Stripe com o preço antigo (Fase 3). A rota só vende os planos da vitrine, pelo preço de `lib/plans.ts`.
 
@@ -466,7 +465,6 @@ As perguntas que iam para o gerente, respondidas sem falar com ele:
 
 **Ainda em aberto:**
 - a taxa negociada do cartão, que só o gerente dá;
-- a data de abertura do CNPJ, que decide o Pix Automático (dono);
 - o código de serviço, o regime e a nota do parcelado (contador).
 
 ## Fontes
