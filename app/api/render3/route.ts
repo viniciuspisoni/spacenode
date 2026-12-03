@@ -13,12 +13,11 @@
 // "segunda chance" do 3.0 é a 2ª opção do Rigel.
 
 import { NextRequest, NextResponse } from 'next/server'
-import { fal } from '@fal-ai/client'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerId } from '@/lib/workspaces/context'
 import { refundNodes } from '@/lib/billing/refund-nodes'
-import { uploadToStorage } from '@/lib/ai/image-provider'
+import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
 import { canUseRender3 } from '@/lib/render3/access'
@@ -135,11 +134,21 @@ export async function POST(req: NextRequest) {
     const started = Date.now()
     const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
     try {
+      // Antares vai direto na ModelArk e Altair direto no Google (Vertex), com
+      // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
+      // o image-provider pelo endpoint, com as mesmas envs dos clássicos
+      // (SEEDREAM_ROUTE=ark, IMAGE_PROVIDER_PRIMARY=gcp).
       const result = await withTimeout(
-        fal.subscribe(spec.falEndpoint, { input: { prompt, image_urls: imageUrls, ...spec.params } as never }),
-        OPTION_TIMEOUT_MS,
+        generateImage({
+          falEndpoint: spec.falEndpoint,
+          falInput: { prompt, image_urls: imageUrls, ...spec.params },
+          timeoutMs: OPTION_TIMEOUT_MS,
+          context: `render3/${engineId}`,
+          deliver: { kind: 'dataUrl' },
+        }),
+        OPTION_TIMEOUT_MS + 5_000,
       )
-      const img = (result.data as { images?: Array<{ url: string }> }).images?.[0]
+      const img = result.images[0]
       if (!img?.url) throw new Error('resposta sem imagem')
       const res = await fetch(img.url)
       if (!res.ok) throw new Error(`download do resultado falhou: ${res.status}`)
@@ -170,7 +179,7 @@ export async function POST(req: NextRequest) {
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
         },
         generation_log: {
-          render3: { endpoint: spec.falEndpoint, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
+          render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
         },
       }).select('id').single()
       if (insertError) console.error('[render3] insert em renders falhou (imagem entregue sem Histórico):', insertError.code, insertError.message)
