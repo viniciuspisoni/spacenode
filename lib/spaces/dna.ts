@@ -1,4 +1,4 @@
-// Extração e verificação de DNA via Gemini Vision (gemini-2.5-flash, direto).
+// Extração e verificação de DNA via Gemini Vision (GEMINI_MODEL de lib/gemini.ts).
 //
 // Antes via gateway FAL `any-llm/vision` (gpt-4o) — migrado pro Gemini direto
 // porque o gateway ficou instável (claude-3.5-sonnet morto com 400, gpt-4o

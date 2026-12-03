@@ -10,9 +10,9 @@
 //     abrem o circuito por um período e a rota cai direto no fallback V1.
 //     (Por instância serverless; suficiente pra conter cascata de erro/custo.)
 //
-// Custos de referência (documentados em docs/NODI.md): gemini-2.5-flash
-// ~US$0,30/1M tokens de entrada e ~US$2,50/1M de saída (imagem conta como
-// entrada). Os tetos abaixo seguram o pior caso diário por usuário em
+// Custos de referência: gemini-3.8-flash (padrão desde 03/12/2026)
+// ~US$0,75/1M tokens de entrada e ~US$3,75/1M de saída, dobrando em 01/01/2027
+// (imagem conta como entrada; docs/NODI.md ainda traz os números do 2.5 Flash). Os tetos abaixo seguram o pior caso diário por usuário em
 // centavos de dólar.
 
 import type { SupabaseClient } from '@supabase/supabase-js'

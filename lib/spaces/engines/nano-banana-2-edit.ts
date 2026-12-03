@@ -28,10 +28,11 @@ import {
   ImageProviderTimeoutError,
 } from '@/lib/ai/image-provider'
 
-// fal-ai/nano-banana-2/edit é o ID interno do router; o endpoint FAL real é
-// fal-ai/nano-banana/edit (Gemini Flash Image, mesma família, públicamente acessível).
+// fal-ai/nano-banana-2/edit é o ID do router e o endpoint de verdade (Gemini 3.1
+// Flash Image). Até 03/12/2026 a chamada ia para fal-ai/nano-banana/edit, o Nano
+// Banana 1 (gemini-2.5-flash-image, aposentado pelo Google em 15/03/2027).
 export const NANO_BANANA_2_EDIT_ENDPOINT = 'fal-ai/nano-banana-2/edit'
-const FAL_NB2_ENDPOINT = 'fal-ai/nano-banana/edit'
+const FAL_NB2_ENDPOINT = 'fal-ai/nano-banana-2/edit'
 const TIMEOUT_MS = 120_000
 
 async function callNB2(input: RetouchInput, withMask: boolean): Promise<RetouchOutput> {

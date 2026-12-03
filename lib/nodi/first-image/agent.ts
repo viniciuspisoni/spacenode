@@ -6,11 +6,13 @@ import { PRESERVE, getLighting } from '@/lib/prompts'
 import { pilotPreparation, pilotDecisionSchema, parsePilotDecision, type PilotContext, type PilotDecision, type PilotRequest, type PilotVariant } from './contract'
 import { pilotFailure, PilotRunError, type PilotUsage } from './failure'
 
-// IDs and nominal token rates verified in the complete Gateway catalog on 2026-10-21.
-// The control uses the same base model as Nodi V2; both arms share this pilot's flow.
+// IDs and nominal token rates verified in the complete Gateway catalog on 2026-10-21;
+// the control moved to Gemini 3.8 Flash on 2026-12-03 (2.5 Flash left its lifecycle),
+// rates checked in the Gateway catalog that day. The control uses the same base
+// model as Nodi V2; both arms share this pilot's flow.
 export const PILOT_MODELS = {
   grok: { id: 'spacexai/grok-4.7', label: 'Grok 4.7', inputPerMillion: 2, outputPerMillion: 6 },
-  control: { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash', inputPerMillion: .3, outputPerMillion: 2.5 },
+  control: { id: 'google/gemini-3.8-flash', label: 'Gemini 3.8 Flash', inputPerMillion: .75, outputPerMillion: 3.75 },
 } as const
 
 export function pilotInstructions(context: PilotContext): string {

@@ -9,7 +9,11 @@ import { runAutoReview } from '@/lib/nodi/v4/review'
 
 const mock = vi.hoisted(() => ({ images: vi.fn(), compare: vi.fn() }))
 vi.mock('@/lib/nodi/v2/images', () => ({ resolveGenerationImages: mock.images }))
-vi.mock('@/lib/gemini', () => ({ geminiVisionJson: vi.fn(), geminiMultiVisionJson: mock.compare }))
+vi.mock('@/lib/gemini', () => ({
+  geminiVisionJson: vi.fn(), geminiMultiVisionJson: mock.compare,
+  // lib/nodi/v2/llm.ts lê o modelo de texto daqui ao carregar.
+  GEMINI_MODEL: 'gemini-3.8-flash', geminiVertexLocation: () => 'global',
+}))
 afterEach(() => vi.clearAllMocks())
 
 const id = '00000000-0000-4000-8000-000000000001'

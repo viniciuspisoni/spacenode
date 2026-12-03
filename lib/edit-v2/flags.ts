@@ -11,8 +11,9 @@
 //   NEXT_PUBLIC_EDIT_V2_CLEAN — liga o Editar Clean (EditCleanFlow): Gemini-first,
 //                              controle manual (laço/polígono/pincel), 3 modos.
 //                              Tem precedência sobre NEXT_PUBLIC_EDIT_V2.
-//   VERTEX_IMAGEN_ENABLED    — liga o provider Vertex Imagen (inpaint c/ máscara
-//                              real; exige GOOGLE_VERTEX_* provisionadas)
+//   VERTEX_IMAGEN_ENABLED    — IGNORADA desde 03/12/2026: o Imagen 3
+//                              (imagen-3.0-capability-001) foi aposentado em
+//                              30/06/2026; o roteador usa o Gemini Image.
 //   GEMINI_EDIT_ENABLED      — liga o provider Gemini Image via API direta
 //                              (gemini-3.1-flash-image / gemini-3-pro-image)
 //   EDIT_V2_SURFACE_ASSIST   — (default DESLIGADO) liga a detecção automática de
@@ -50,8 +51,9 @@ export function surfaceAssistEnabled(): boolean {
   return process.env.EDIT_V2_SURFACE_ASSIST === '1'
 }
 
+/** Sempre false: Imagen 3 aposentado pelo Google em 30/06/2026 (ver cabeçalho). */
 export function vertexImagenEnabled(): boolean {
-  return process.env.VERTEX_IMAGEN_ENABLED === '1'
+  return false
 }
 
 export function geminiEditEnabled(): boolean {

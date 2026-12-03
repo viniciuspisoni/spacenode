@@ -15,8 +15,11 @@
 // não o monólogo do modelo — segura custo e latência.
 
 import { GoogleGenAI, type Content, type Part } from '@google/genai'
+import { GEMINI_MODEL, geminiVertexLocation } from '@/lib/gemini'
 
-export const NODI_V2_DEFAULT_MODEL = 'gemini-2.5-flash'
+// Mesmo modelo de texto do resto do app (lib/gemini.ts). Era o gemini-2.5-flash,
+// fora do ciclo de vida desde 01/12/2026. NODI_V2_MODEL continua mandando.
+export const NODI_V2_DEFAULT_MODEL = GEMINI_MODEL
 
 export function nodiV2Model(): string {
   return (process.env.NODI_V2_MODEL ?? NODI_V2_DEFAULT_MODEL).trim()
@@ -62,7 +65,9 @@ function client(): GoogleGenAI {
     // Mesmos envs do image-provider/Veo (conta GCP própria): projeto + região
     // + credencial (JSON inline na Vercel, ou ADC via GOOGLE_APPLICATION_CREDENTIALS).
     const project = process.env.GOOGLE_VERTEX_PROJECT?.trim()
-    const location = process.env.GOOGLE_VERTEX_LOCATION?.trim() || 'us-central1'
+    // Região do modelo de texto (os 3.x só existem no endpoint global), não a
+    // GOOGLE_VERTEX_LOCATION das imagens.
+    const location = geminiVertexLocation(nodiV2Model())
     if (!project) throw new Error('NODI_V2_USE_VERTEX=1 sem GOOGLE_VERTEX_PROJECT')
     const credsJson = process.env.GOOGLE_VERTEX_CREDENTIALS_JSON
     _client = new GoogleGenAI({
