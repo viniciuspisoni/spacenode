@@ -7,9 +7,27 @@
 import type { Metadata } from 'next'
 import { Lp3 } from '@/components/landing3/Lp3'
 
+const TITLE = 'SpaceNode 3.0 — Do SketchUp ao real'
+const DESCRIPTION = 'O render que lê o seu projeto antes de desenhar. Mesma câmera, mesma geometria, outra realidade.'
+
+// A imagem de compartilhamento é o arquivo opengraph-image.jpg desta pasta (print e render
+// lado a lado). Sem o openGraph/twitter aqui, o link herdaria título e texto da landing principal.
 export const metadata: Metadata = {
-  title: 'SpaceNode 3.0 — Do SketchUp ao real',
-  description: 'O render que lê o seu projeto antes de desenhar. Mesma câmera, mesma geometria, outra realidade.',
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: {
+    title: TITLE,
+    description: DESCRIPTION,
+    url: 'https://spacenode.app/3',
+    siteName: 'SpaceNode',
+    locale: 'pt_BR',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
   robots: { index: false, follow: false },
 }
 

@@ -78,8 +78,6 @@ const STEPS = [
 
 const PAIR_SHOTS = PAIRS.map(key => SHOTS.find(s => s.key === key)).filter((s): s is Shot => !!s)
 
-const MANIFESTO = 'Antes de desenhar, a SpaceNode 3.0 entende o que você projetou. Cada parede, cada material, cada fonte de luz. Depois disso, o render é só consequência.'
-
 // A imagem inicial da página, escolhida pelo dono em 01/12/2026: render da
 // ENNE Arquitetura e Interiores (Natália Maggi). O print que a gerou aparece
 // mais abaixo, na cortina da seção Reveal.
@@ -158,22 +156,6 @@ function Reveal() {
           <span>{HERO.scene} · {HERO.credit}</span>
         </div>
       </div>
-    </section>
-  )
-}
-
-function Manifesto() {
-  const ref = useRef<HTMLElement>(null)
-  const p = useScrollProgress(ref, 'pass')
-  const words = MANIFESTO.split(' ')
-  const lit = p * 1.25 * words.length
-  return (
-    <section ref={ref} className={styles.manifesto}>
-      <p>
-        {words.map((word, i) => (
-          <span key={i} style={{ opacity: clamp(lit - i) * 0.82 + 0.18 }}>{word} </span>
-        ))}
-      </p>
     </section>
   )
 }
@@ -396,7 +378,7 @@ function Gallery() {
   )
 }
 
-// Galeria no fim da página, no espírito do AlphaRender: os renders escolhidos correm em
+// Galeria logo depois dos comparadores, no espírito do AlphaRender: os renders escolhidos correm em
 // três faixas, em sentidos alternados. Passar o mouse pausa a faixa; um clique abre em tela
 // cheia. Com movimento reduzido as faixas ficam paradas e rolam na mão.
 const SHOWCASE_ROWS = [0, 1, 2].map(r => SHOTS.map((s, i) => ({ s, i })).filter(x => x.i % 3 === r))
@@ -654,16 +636,15 @@ export function Lp3() {
         </nav>
       </header>
       <Hero />
-      <Manifesto />
       <Film />
       <Steps />
       <Reveal />
       <Facts />
       <Gallery />
+      <Showcase />
       <Companies />
       <SketchUp />
       <Plans />
-      <Showcase />
       <Faq />
       <Close />
       <StickyCta />
