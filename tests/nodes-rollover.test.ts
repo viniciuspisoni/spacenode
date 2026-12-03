@@ -62,10 +62,10 @@ describe('data de vigência — uma constante só', () => {
     expect(NODES_RULE_EFFECTIVE_LABEL).toMatch(new RegExp(`^${d} de [a-zç]+ de ${y}$`))
   })
 
-  it('a data escolhida hoje (08/12/2026) é escrita como os Termos pedem', () => {
+  it('a data escolhida hoje (07/12/2026) é escrita como os Termos pedem', () => {
     // Se a data mudar, este teste muda junto — de propósito: é a data dos Termos.
-    expect(NODES_RULE_EFFECTIVE_LABEL).toBe('8 de dezembro de 2026')
-    expect(NODES_RULE_EFFECTIVE_SHORT).toBe('08/12/2026')
+    expect(NODES_RULE_EFFECTIVE_LABEL).toBe('7 de dezembro de 2026')
+    expect(NODES_RULE_EFFECTIVE_SHORT).toBe('07/12/2026')
   })
 })
 
@@ -116,7 +116,7 @@ describe('isLegacyNodesRule — quem mantém os 90 dias', () => {
     expect(isLegacyNodesRule(vig(DAY))).toBe(false)
   })
 
-  it('23h59 de 07/12 em Brasília ainda é antes; 00h00 de 08/12 já é depois', () => {
+  it('23h59 de 06/12 em Brasília ainda é antes; 00h00 de 07/12 já é depois', () => {
     // 02:59 UTC = 23:59 do dia anterior em Brasília.
     expect(isLegacyNodesRule(`${NODES_RULE_EFFECTIVE_DATE}T02:59:59Z`)).toBe(true)
     expect(isLegacyNodesRule(`${NODES_RULE_EFFECTIVE_DATE}T03:00:00Z`)).toBe(false)

@@ -123,7 +123,7 @@ const payment = (over: Partial<AsaasPayment>): AsaasPayment => ({
 })
 
 const NOW = new Date('2026-12-03T15:00:00Z')
-/** Depois da vigência da regra de nodes de dezembro/2026 (08/12). */
+/** Depois da vigência da regra de nodes de dezembro/2026 (07/12). */
 const DEZ = new Date('2026-12-10T15:00:00Z')
 
 function deps(db: SupabaseClient, payments: Record<string, AsaasPayment>, extra: Partial<ProcessDeps> = {}): ProcessDeps {
@@ -374,7 +374,7 @@ describe('webhook do Asaas', () => {
 })
 
 // ── Regra de nodes de dezembro/2026 ──────────────────────────────────────
-// NOW (03/12) é antes da vigência (08/12): os testes acima seguem a regra de
+// NOW (03/12) é antes da vigência (07/12): os testes acima seguem a regra de
 // setembro. DEZ é depois dela.
 
 describe('regra de nodes de dezembro/2026 no Asaas', () => {
