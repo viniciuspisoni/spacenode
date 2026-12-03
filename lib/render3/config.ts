@@ -6,7 +6,9 @@
 //   • Rigel 3.0   = MAI-Image-2.7 Flash, 2 opções por clique (base + v2).
 //                   Com as duas juntas todo print teve ao menos 1 render bom.
 //   • Antares 3.0 = Seedream 5.5, 1 opção (base). 9/10.
-//   • Altair 3.0  = Nano Banana 2.1, 1 opção (v2). 9/10; a 2ª opção não somava.
+//   • Altair 3.0  = Nano Banana 2.1, 1 opção (base). Bench: base 8/10, v2 9/10,
+//                   mas o dono preferiu a base 7×3; no 1º teste logado (03/12)
+//                   a v2 mudou enquadramento e objeto → base desde 03/12.
 //   • Sirius 3.0  = MAI-Image-2.7, 1 opção. Líder do bench (9/10).
 // Os motores antigos (Vega, Pulsar, Quasar, Orion) seguem no Renderizar
 // clássico (/app/generate), fora deste catálogo.
@@ -93,7 +95,7 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     falEndpoint: 'google/nano-banana-2.1/edit',
     dbEngine: 'nb21',
     promptProfile: 'pulsar',
-    variants: ['v2'],
+    variants: ['base'],
     // fal: ~US$ 0,062 em 2K (+ leitura) → 12,2 → 15 nodes.
     nodes: nodesFor(0.062, 1),
     estUsdPerOption: 0.062,
