@@ -21,10 +21,11 @@ const rendersFor = (nodes: number) => Math.floor(nodes / RIGEL_NODES).toLocaleSt
 
 // Só números que o 3.0 entrega (dono, 03/12/2026). Os motores do 3.0 saem em 2K e o tempo
 // deles ainda não foi medido em produção: o "~30 s" e o "4K" eram dos motores clássicos.
-// Quando houver mediana de duration_ms dos motores 3.0, trocar "Segundos" pelo valor medido.
+// Quando houver mediana de duration_ms dos motores 3.0, o tempo pode voltar como número
+// curto (ex.: "~40 s"); palavra longa não cabe na coluna e invade o fato vizinho.
 const FACTS = [
-  { value: 'Segundos', label: 'do print ao render, não horas' },
   { value: '4', label: 'motores 3.0 para escolher o resultado' },
+  { value: '2K', label: 'pronto para apresentar ao cliente' },
   { value: '0', label: 'GPU, instalação ou comando de IA' },
   { value: String(FREE_SIGNUP_NODES), label: 'nodes grátis para testar, sem cartão' },
 ] as const
