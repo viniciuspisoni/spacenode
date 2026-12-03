@@ -26,15 +26,16 @@ export interface PayerBalance {
    * assinatura estiver ativa (profiles.credits).
    */
   planBalance: number
-  /** Nodes extras — avulsos, sem validade (ex-"Lumens"; tabela lumen_packs). */
+  /** Nodes extras — avulsos (ex-"Lumens"; tabela lumen_packs). Só os que não
+   *  venceram: 12 meses para os comprados desde a regra de dezembro/2026. */
   extraBalance: number
   totalBalance: number
   extraPacks: number
   /**
-   * Fim da janela de validade pós-cancelamento (ISO) — 90 dias depois do fim
-   * da assinatura, quando o saldo mensal ainda existente expira. null enquanto
-   * a assinatura está ativa (o saldo não tem prazo) e depois de uma
-   * reassinatura, que cancela a expiração.
+   * Prazo do saldo mensal depois do fim da assinatura (ISO): o próprio fim, ou
+   * 90 dias depois dele para assinaturas de antes da regra de dezembro/2026
+   * (planNodesDeadline). null enquanto a assinatura está ativa (o saldo não
+   * tem prazo) e depois de uma reassinatura, que cancela a expiração.
    */
   planNodesExpireAt: string | null
 }

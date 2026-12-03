@@ -10,6 +10,7 @@
 
 import { getPlanById, isSellablePlanId, type Plan } from '@/lib/plans'
 import { getExtraPackById, isExtraPackSize, type ExtraNodePack } from '@/lib/extra-nodes'
+import { EXTRA_NODES_VALIDITY_MONTHS } from '@/lib/billing/nodes'
 
 /** Parcelas máximas do anual no cartão, sem juros. */
 export const ASAAS_MAX_INSTALLMENTS = 12
@@ -69,7 +70,7 @@ export function productItem(product: AsaasProduct): { name: string; description:
   }
   return {
     name:        `${product.pack.nodes.toLocaleString('pt-BR')} nodes extras`,
-    description: 'Nodes extras da SpaceNode, sem validade.',
+    description: `Nodes extras da SpaceNode, válidos por ${EXTRA_NODES_VALIDITY_MONTHS} meses a partir da compra.`,
   }
 }
 

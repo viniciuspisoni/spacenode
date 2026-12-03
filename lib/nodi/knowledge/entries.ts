@@ -17,7 +17,13 @@
 
 import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, SELLABLE_PLANS } from '@/lib/plans'
 import { EXTRA_NODE_PACKS } from '@/lib/extra-nodes'
-import { NODES_GRACE_DAYS, NODES_ROLLOVER_COPY } from '@/lib/billing/nodes'
+import {
+  EXTRA_NODES_VALIDITY_COPY,
+  NODES_GRACE_COPY,
+  NODES_LEGACY_GRACE_COPY,
+  NODES_ROLLOVER_COPY,
+  NODES_RULE_EFFECTIVE_SHORT,
+} from '@/lib/billing/nodes'
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
 import { listAvailableVideoModels } from '@/lib/video/models'
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/support'
@@ -88,10 +94,11 @@ export const KB_ENTRIES: KBEntry[] = [
       text:
         NODES_ROLLOVER_COPY + ' ' +
         'Na renovação, os nodes do plano são SOMADOS ao que sobrou — nada é zerado na virada do mês. ' +
-        `Encerrada a assinatura, o saldo já adquirido continua disponível por ${NODES_GRACE_DAYS} dias. ` +
-        'Reassinando dentro desse prazo, o saldo é preservado por inteiro e a expiração é cancelada — ' +
-        `e se essa nova assinatura for encerrada, começa um novo prazo de ${NODES_GRACE_DAYS} dias. ` +
-        'Nodes extras (avulsos) não expiram nunca.',
+        NODES_GRACE_COPY + ' ' +
+        NODES_LEGACY_GRACE_COPY + ' ' +
+        'Nesse caso, reassinando dentro do prazo, o saldo é preservado por inteiro — e a assinatura nova ' +
+        'segue a regra atual. ' +
+        EXTRA_NODES_VALIDITY_COPY + ' Os comprados antes de ' + NODES_RULE_EFFECTIVE_SHORT + ' seguem sem validade.',
       actions: [ACT.planos],
     }),
   },
@@ -247,10 +254,12 @@ export const KB_ENTRIES: KBEntry[] = [
     faq: true,
     build: () => ({
       text:
-        'Nodes extras são pacotes avulsos de nodes para quando o mês aperta — sem validade ' +
+        'Nodes extras são pacotes avulsos de nodes para quando o mês aperta ' +
         '(antes se chamavam "Lumens"):\n' +
         EXTRA_NODE_PACKS.map(p => `• ${p.name}: ${p.nodes.toLocaleString('pt-BR')} nodes — ${brl(p.price)}`).join('\n') +
-        '\nDisponíveis em qualquer plano pago. O consumo usa primeiro os Nodes mensais do plano; os extras entram depois, na ordem de compra.',
+        '\nÀ venda para qualquer plano pago. ' + EXTRA_NODES_VALIDITY_COPY +
+        ' Os comprados antes de ' + NODES_RULE_EFFECTIVE_SHORT + ' seguem sem validade.' +
+        '\nO consumo usa primeiro os Nodes mensais do plano; depois os extras, começando pelo que vence antes.',
       actions: [ACT.planos],
     }),
   },

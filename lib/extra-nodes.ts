@@ -1,13 +1,15 @@
-// Catálogo de Nodes extras — créditos avulsos SEM validade.
+// Catálogo de Nodes extras — créditos avulsos.
 //
 // O conceito "Lumens" foi aposentado em 2026-08-31: todo crédito é "Node".
-// Nodes MENSAIS renovam com o plano (profiles.credits) e, desde 2026-09-10,
-// ACUMULAM — cada renovação soma ao saldo, que só expira 90 dias depois do
-// fim da assinatura (ver lib/billing/nodes.ts).
-// Nodes EXTRAS são comprados avulsos e não expiram nunca (tabela lumen_packs —
-// nome interno preservado; ver migration 20260831190000). O consumo usa
-// primeiro os mensais, depois os extras na ordem de compra
-// (consume_nodes_v2).
+// Nodes MENSAIS renovam com o plano (profiles.credits) e ACUMULAM enquanto a
+// assinatura está ativa; quando ela acaba, o saldo do plano expira no fim
+// (ou 90 dias depois, para assinaturas de antes da regra de dezembro/2026 —
+// ver lib/billing/nodes.ts).
+// Nodes EXTRAS são comprados avulsos (tabela lumen_packs — nome interno
+// preservado). Os comprados a partir da vigência da regra de dezembro/2026
+// valem 12 meses (extraNodesExpiry); os de antes, sem validade. Servem mesmo
+// sem assinatura ativa. O consumo usa primeiro os mensais, depois os extras,
+// o que vence antes primeiro (consume_nodes_v2).
 //
 // Restrição de venda: qualquer plano PAGO (Starter incluso desde
 // 2026-08-31, junto com a aposentadoria do plano Office). A checagem fica
