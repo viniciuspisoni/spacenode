@@ -269,6 +269,15 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
       if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos editar agora.')
       const fresh: Output[] = data.outputs.map((o: { url: string; jobId: string | null }) => ({ ...o, attempt }))
       setOutputs(prev => (attempt === 2 ? [...prev, ...fresh] : fresh))
+      // Todo resultado entra em Versões na hora: clicar em outra versão (ou no
+      // Original) não perde o que já foi pago, e dá para voltar a ele depois.
+      const label = plan?.label ?? 'Edição'
+      setVersions(prev => [
+        ...prev,
+        ...fresh
+          .filter(o => !prev.some(v => v.url === o.url))
+          .map((o, i) => ({ url: o.url, label: fresh.length > 1 ? `${label} · opção ${i + 1}` : attempt === 2 ? `${label} · nova tentativa` : label })),
+      ])
       if (data.failed > 0) setNotice(`Uma das opções falhou; devolvemos ${data.refunded} nodes.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não conseguimos editar agora.')
@@ -278,7 +287,6 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   }
 
   const chooseResult = (o: Output) => {
-    setVersions(prev => [...prev, { url: o.url, label: plan?.label ?? 'Edição' }])
     setBaseUrl(o.url)
     setOutputs([]); setInstruction(''); setSample(null); resetSelection()
   }
@@ -434,7 +442,7 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
 
         <aside className="spn-glass" aria-label="Versões desta imagem" style={S.aside}>
           <h2 style={S.asideTitle}>Versões desta imagem</h2>
-          {versions.length === 0 && <p style={S.hint}>Cada resultado que você escolher entra aqui e vira a base da próxima edição.</p>}
+          {versions.length === 0 && <p style={S.hint}>Cada resultado entra aqui. Clique em um para continuar editando a partir dele.</p>}
           {versions.map((v, i) => (
             <button key={v.url} type="button" style={{ ...S.version, ...(v.url === baseUrl ? S.versionOn : null) }}
               disabled={busy} onClick={() => { setBaseUrl(v.url); setOutputs([]); resetSelection() }}>
@@ -442,7 +450,7 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
               <img src={v.url} alt="" style={S.versionImg} />
               <span style={{ display: 'grid', gap: 2, textAlign: 'left' }}>
                 <span style={{ fontSize: 13 }}>{i === 0 ? 'Original' : v.label}</span>
-                <span style={S.hint}>{v.url === baseUrl ? 'base atual' : 'voltar para esta'}</span>
+                <span style={S.hint}>{v.url === baseUrl ? 'base atual' : 'editar a partir desta'}</span>
               </span>
             </button>
           ))}
