@@ -2698,8 +2698,8 @@
         });
       }));
       $('light3Hint').textContent = tt('r3LightHint');
-      // Só nome e preço do clique (decisão do dono, 02/12): o Rigel cobra 20
-      // pelas duas opções — "por imagem" seria mentira.
+      // Só nome e preço do clique (decisão do dono, 02/12): o card mostra o
+      // que o clique cobra, venha uma imagem ou mais (catálogo: nodes/options).
       var list = c.engines || [];
       $('engine3Cards').className = 'cards ' + (list.length === 3 ? 'cols-3' : 'cols-2');
       fill($('engine3Cards'), list.map(function (e) {
@@ -2801,7 +2801,8 @@
       else showNotice(tt('r3ReadFailed'), 'warn');
     }
 
-    // Rigel 3.0: as duas opções lado a lado, embaixo do palco. Escolher uma
+    // Motor 3.0 com 2+ opções: lado a lado, embaixo do palco (desde 03/12
+    // nenhum tem; o Rigel entrega uma imagem e a tira fica oculta). Escolher uma
     // troca a imagem vigente (Editar, Ampliar e Animar seguem a escolhida) e
     // o Ruby grava a escolha no .skp.
     function renderOptions3() {
@@ -3785,7 +3786,7 @@
       els.generateMeta.textContent = model.generating || cost == null ? '' : cost + ' ' + tt('nodes');
       els.generateKbd.style.display = model.generating ? 'none' : '';
       els.variationButton.disabled = !canGenerate || !model.result || !model.result.outputUrl || !!model.result._unverified;
-      // 3.0 não tem variação ancorada: a "segunda chance" é a 2ª opção.
+      // 3.0 não tem variação ancorada: quem não gostou clica em Renderizar de novo.
       els.variationButton.style.display = model.result && model.result.camera && !model.result.render3 ? '' : 'none';
       els.dockSummary.textContent = dockSummaryText();
       updateDockOutput();
@@ -4083,7 +4084,7 @@
       var items = model.batchResults.filter(function (r) {
         return r && typeof r.outputUrl === 'string' && /^https?:\/\//i.test(r.outputUrl);
       }).reduce(function (acc, r) {
-        // 2.0.0: as duas opções do Rigel 3.0 vão juntas (-opcao-1, -opcao-2).
+        // 2.0.0: se o render tiver 2+ opções, vão juntas (-opcao-1, -opcao-2).
         var opts = Array.isArray(r.options) ? r.options.filter(function (o) { return o && /^https?:\/\//i.test(o.outputUrl || ''); }) : [];
         if (opts.length > 1) {
           opts.forEach(function (o, i) { acc.push({ url: o.outputUrl, sceneName: r.sceneName || '', renderId: o.renderId || null, option: i + 1 }); });
