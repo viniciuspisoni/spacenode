@@ -258,6 +258,19 @@ export async function geminiVisionJson(opts: GeminiVisionOpts): Promise<string> 
   )
 }
 
+/** Igual ao geminiVisionJson, com a imagem já em memória (base64), sem download. */
+export async function geminiVisionJsonInline(
+  opts: Omit<GeminiVisionOpts, 'imageUrl'> & { imageBase64: string; mimeType: string },
+): Promise<string> {
+  return generateWithRetry(
+    opts.system,
+    [createPartFromText(opts.user), createPartFromBase64(opts.imageBase64, opts.mimeType)],
+    opts.temperature ?? 0.1,
+    opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+    opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+  )
+}
+
 export interface GeminiMultiVisionOpts {
   system:       string
   user:         string
