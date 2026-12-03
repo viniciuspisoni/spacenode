@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
+import CompareSlider from './CompareSlider'
 import { shrinkImageFile } from '@/lib/browser/shrink-image'
 
 const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp']
@@ -75,6 +76,9 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   const [editing, setEditing] = useState(false)
   const [outputs, setOutputs] = useState<Output[]>([])
   const [showOriginal, setShowOriginal] = useState(false)
+  /** Comparar: escolhendo na lista de versões (picking) e o par escolhido (URLs, A e B). */
+  const [picking, setPicking] = useState(false)
+  const [compare, setCompare] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -300,6 +304,10 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   const hasResults = outputs.length > 0
   const busy = preparing || planning || editing
   const ctaLabel = editing ? 'Editando…' : planning ? 'Conferindo…' : plan ? 'Editar' : drawn ? 'Conferir com a minha marcação' : 'Conferir'
+  const versionLabel = (url: string) => { const i = versions.findIndex(v => v.url === url); return i === 0 ? 'Original' : versions[i]?.label ?? 'Versão' }
+  const comparing = compare.length === 2 && !!size
+  const closeCompare = () => { setCompare([]); setPicking(false) }
+  const pickVersion = (url: string) => setCompare(prev => prev.includes(url) ? prev.filter(u => u !== url) : [...prev, url].slice(-2))
   const ctaDisabled = !baseUrl || !size || busy || uploadingSample || instruction.trim().length < 3
 
   return (
@@ -320,7 +328,20 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
 
       <div style={S.body}>
         <main style={S.main}>
-          {hasResults ? (
+          {comparing && size && (
+            <section aria-label="Comparação" className="spn-glass" style={{ ...S.card, gap: 12 }}>
+              <div style={S.row}>
+                <b style={{ fontSize: 14 }}>Comparar</b>
+                <span style={S.hint}>Arraste o divisor. Com o foco nele, as setas também andam.</span>
+                <button type="button" className="spn-ghost" style={{ marginLeft: 'auto' }}
+                  onClick={() => setCompare(([a, b]) => [b, a])}>Inverter lados</button>
+                <button type="button" className="spn-ghost" onClick={closeCompare}>Fechar comparação</button>
+              </div>
+              <CompareSlider key={compare.join('|')} aspect={size.w / size.h}
+                a={{ url: compare[0], label: versionLabel(compare[0]) }} b={{ url: compare[1], label: versionLabel(compare[1]) }} />
+            </section>
+          )}
+          {comparing ? null : hasResults ? (
             <section aria-label="Resultados" style={{ display: 'grid', gap: 12 }}>
               <div style={S.row}>
                 <b style={{ fontSize: 14 }}>“{instruction}”</b>
@@ -339,6 +360,9 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
                     <figcaption style={S.row}>
                       <b style={{ fontSize: 13 }}>{o.attempt === 2 ? 'Nova tentativa' : outputs.filter(x => x.attempt === 1).length > 1 ? `Opção ${i + 1}` : 'Resultado'}</b>
                       <button type="button" className="spn-ghost" onClick={() => downloadImage(o.url)}>Baixar</button>
+                      {baseUrl && (
+                        <button type="button" className="spn-ghost" onClick={() => { setPicking(false); setCompare([baseUrl, o.url]) }}>Comparar com a base</button>
+                      )}
                       <button type="button" className="spn-cta" style={{ width: 'auto', marginLeft: 'auto' }} onClick={() => chooseResult(o)}>Usar esta</button>
                     </figcaption>
                   </figure>
@@ -397,7 +421,7 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
             </div>
           )}
 
-          {!hasResults && (
+          {!hasResults && !comparing && (
             <form className="spn-glass" style={S.composer} aria-label="Pedido de edição" onSubmit={e => { e.preventDefault(); if (plan) runEdit(1); else handlePlan() }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {SHORTCUTS.map(s => (
@@ -441,19 +465,35 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
         </main>
 
         <aside className="spn-glass" aria-label="Versões desta imagem" style={S.aside}>
-          <h2 style={S.asideTitle}>Versões desta imagem</h2>
+          <div style={S.row}>
+            <h2 style={S.asideTitle}>Versões desta imagem</h2>
+            {versions.length >= 2 && (
+              <button type="button" className="spn-ghost" style={{ marginLeft: 'auto' }} aria-pressed={picking}
+                onClick={() => { if (picking) closeCompare(); else { setPicking(true); setCompare([]) } }}>
+                {picking ? 'Cancelar' : 'Comparar'}
+              </button>
+            )}
+          </div>
           {versions.length === 0 && <p style={S.hint}>Cada resultado entra aqui. Clique em um para continuar editando a partir dele.</p>}
-          {versions.map((v, i) => (
-            <button key={v.url} type="button" style={{ ...S.version, ...(v.url === baseUrl ? S.versionOn : null) }}
-              disabled={busy} onClick={() => { setBaseUrl(v.url); setOutputs([]); resetSelection() }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={v.url} alt="" style={S.versionImg} />
-              <span style={{ display: 'grid', gap: 2, textAlign: 'left' }}>
-                <span style={{ fontSize: 13 }}>{i === 0 ? 'Original' : v.label}</span>
-                <span style={S.hint}>{v.url === baseUrl ? 'base atual' : 'editar a partir desta'}</span>
-              </span>
-            </button>
-          ))}
+          {picking && <p style={S.hint}>{compare.length < 2 ? `Escolha ${2 - compare.length === 2 ? 'duas versões' : 'mais uma versão'} para comparar.` : 'Clique em outra versão para trocar a comparação.'}</p>}
+          {versions.map((v, i) => {
+            const pick = compare.indexOf(v.url)
+            return (
+              <button key={v.url} type="button" aria-pressed={picking ? pick >= 0 : undefined}
+                style={{ ...S.version, ...(picking ? (pick >= 0 ? S.versionOn : null) : v.url === baseUrl ? S.versionOn : null) }}
+                disabled={busy}
+                onClick={() => { if (picking) pickVersion(v.url); else { closeCompare(); setBaseUrl(v.url); setOutputs([]); resetSelection() } }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={v.url} alt="" style={S.versionImg} />
+                <span style={{ display: 'grid', gap: 2, textAlign: 'left' }}>
+                  <span style={{ fontSize: 13 }}>{i === 0 ? 'Original' : v.label}</span>
+                  <span style={S.hint}>
+                    {picking ? (pick === 0 ? 'lado esquerdo' : pick === 1 ? 'lado direito' : 'escolher') : v.url === baseUrl ? 'base atual' : 'editar a partir desta'}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
         </aside>
       </div>
 
