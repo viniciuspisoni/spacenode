@@ -33,8 +33,9 @@ Return JSON only, with this shape:
 Rules:
 - projectType: "interior" when the camera is inside a room, "exterior" for facades, gardens, aerial or street views.
 - surfaces: the large, clearly visible surfaces whose finish a client could swap for a product sample: floor, walls (one entry per distinctly finished wall), ceiling, countertops, joinery/cabinet fronts, backsplash, facade cladding, roof, decking, paving. 2 to 8 entries, largest first. Never list furniture, objects, plants, people or lights.
-- "nome": short label in Brazilian Portuguese, capitalised, e.g. "Piso", "Parede do fundo", "Frentes dos armários".
-- "material": the current finish in Brazilian Portuguese, short, e.g. "cimento queimado cinza".
+- One entry per distinct FINISH, not per object. When one piece of joinery mixes finishes (e.g. wood-grain carcass with plain solid-colour drawer fronts, or a lacquered panel inside a wood frame), list each finish as its own entry. A flat solid colour (lacquer, plain MDF, painted) and a wood grain are always different finishes, even when both are brown.
+- "nome": short label in Brazilian Portuguese, capitalised, e.g. "Piso", "Parede do fundo", "Frentes dos armários", "Gavetas do rack".
+- "material": the current finish in Brazilian Portuguese, short, saying whether it has grain/texture or is plain, e.g. "cimento queimado cinza", "madeira freijó amadeirada", "MDF liso terracota".
 - "surface": the same surface in English with an article, e.g. "the floor", "the back wall".
 - "where": a short English location hint referring to image 1, e.g. "the grey cement floor at the bottom of image 1".`
 
