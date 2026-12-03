@@ -261,10 +261,10 @@ Packs de nodes e plano anual pelo checkout hospedado do Asaas. Uma página só, 
   - liga a cobrança ao usuário pelo `payment.checkoutSession`, que é o id do checkout;
   - pack: `add_lumen_pack` com a chave `asaas:<checkout>`;
   - anual: cria o contrato (`asaas_contracts`) e credita o 1º mês pelo `grant_plan_nodes` com a chave `asaas:annual:<checkout>:0`. As 12 parcelas do 12x caem na mesma chave e creditam uma vez só.
-- **Cron** `annual-nodes`, de hora em hora: credita os meses 1 a 11 no aniversário. No fim do contrato, encerra e abre a janela de 90 dias do saldo.
+- **Cron** `annual-nodes`, de hora em hora: credita os meses 1 a 11 no aniversário. No fim do contrato, encerra e dá ao saldo o prazo da regra de nodes (`planNodesDeadline`): contrato iniciado a partir de 08/12/2026, o saldo do plano expira com ele; antes disso, 90 dias.
 - **Estorno ou chargeback do anual**, nesta ordem:
   1. saem do saldo só os nodes que o contrato creditou (a soma das chaves `asaas:annual:<checkout>:*`), até o que houver de saldo. A RPC é `revoke_granted_plan_nodes`, idempotente pela chave `asaas:revoke:<checkout>`. O que a pessoa tinha antes fica: o assinante do mensal que passou para o anual e pediu o arrependimento não perde o que pagou no Stripe;
-  2. sem outra assinatura, o plano volta ao free e o saldo restante ganha os 90 dias de sempre;
+  2. sem outra assinatura, o plano volta ao free e o saldo restante volta ao prazo que tinha antes da compra (`asaas_contracts.reversal_nodes_expire_at`); sem prazo guardado, decide o início do contrato: antes de 08/12/2026, 90 dias; depois, expira na hora (`reversalNodesDeadline`);
   3. o contrato é encerrado por último, para a reentrega do Asaas refazer os passos 1 e 2 se um deles falhar.
 - **Estorno ou chargeback de pack:** zera o que sobrou do pack.
 - **Acordo com o cliente que mantenha alguma coisa:** ajuste à mão.

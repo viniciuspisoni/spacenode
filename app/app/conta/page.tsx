@@ -114,7 +114,7 @@ export default async function ContaPage() {
           <div className="spn-group spn-glass">
             <Row label="Plano atual" value={planName} />
             <Row label="Nodes mensais" value={`${planNodes} disponíveis`} />
-            {extraNodes > 0 && <Row label="Nodes extras" value={`${extraNodes} sem validade`} />}
+            {extraNodes > 0 && <Row label="Nodes extras" value={`${extraNodes} disponíveis`} />}
             <Row label="Total disponível" value={`${totalNodes} nodes`} />
           </div>
           <Link href="/app/billing" className="spn-ghost" style={ghostLink}>

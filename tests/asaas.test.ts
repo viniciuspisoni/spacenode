@@ -7,7 +7,7 @@ import {
   resolveAsaasProduct,
 } from '@/lib/asaas/checkout'
 import { annualMonthKey, annualRevokeKey, classifyAsaasEvent, contractPeriod, packKey } from '@/lib/asaas/contracts'
-import { isValidWebhookToken, parseAsaasEvent, processAsaasEvent, type ProcessDeps } from '@/lib/asaas/webhook'
+import { isValidWebhookToken, parseAsaasEvent, processAsaasEvent, reversalNodesDeadline, type ProcessDeps } from '@/lib/asaas/webhook'
 import { replenishAsaasContracts } from '@/lib/asaas/annual'
 import type { AsaasPayment } from '@/lib/asaas/client'
 
@@ -123,6 +123,8 @@ const payment = (over: Partial<AsaasPayment>): AsaasPayment => ({
 })
 
 const NOW = new Date('2026-12-03T15:00:00Z')
+/** Depois da vigência da regra de nodes de dezembro/2026 (08/12). */
+const DEZ = new Date('2026-12-10T15:00:00Z')
 
 function deps(db: SupabaseClient, payments: Record<string, AsaasPayment>, extra: Partial<ProcessDeps> = {}): ProcessDeps {
   return {
@@ -371,6 +373,86 @@ describe('webhook do Asaas', () => {
   })
 })
 
+// ── Regra de nodes de dezembro/2026 ──────────────────────────────────────
+// NOW (03/12) é antes da vigência (08/12): os testes acima seguem a regra de
+// setembro. DEZ é depois dela.
+
+describe('regra de nodes de dezembro/2026 no Asaas', () => {
+  const pixPack = () => payment({
+    id: 'pay_pix', billingType: 'PIX', status: 'RECEIVED', checkoutSession: 'chk_pack',
+    installment: null, installmentNumber: null,
+  })
+
+  it('pack comprado antes da vigência: sem validade (a RPC não recebe o 4º parâmetro)', async () => {
+    const { db, calls } = fakeDb(baseTables())
+    await processAsaasEvent(deps(db, { pay_pix: pixPack() }), evt('e1', 'PAYMENT_RECEIVED', 'pay_pix'))
+    expect(calls.find(c => c.name === 'add_lumen_pack')!.args).not.toHaveProperty('expires_at_input')
+  })
+
+  it('pack comprado depois da vigência: vence 12 meses depois da compra', async () => {
+    const { db, calls } = fakeDb(baseTables())
+    await processAsaasEvent(deps(db, { pay_pix: pixPack() }, { now: () => DEZ }), evt('e1', 'PAYMENT_RECEIVED', 'pay_pix'))
+    expect(calls.find(c => c.name === 'add_lumen_pack')!.args)
+      .toMatchObject({ expires_at_input: '2027-12-10T15:00:00.000Z' })
+  })
+
+  it('prêmio de indicação do anual: sem validade antes, 12 meses depois da vigência', async () => {
+    for (const [now, want] of [[NOW, undefined], [DEZ, '2027-12-10T15:00:00.000Z']] as const) {
+      const { db, calls } = fakeDb(baseTables(), { asaas_contracts: { status: 'active' } })
+      await processAsaasEvent(deps(db, { pay_1: payment({ id: 'pay_1' }) }, { now: () => now }), evt('e1', 'PAYMENT_CONFIRMED', 'pay_1'))
+      const ref = calls.find(c => c.name === 'grant_referral_nodes')!
+      expect(ref.args).toMatchObject({ referred_user_id_input: USER, plan_input: 'pro' })
+      expect(ref.args.expires_at_input).toBe(want)
+    }
+  })
+
+  it('estorno de anual novo, de quem não tinha prazo correndo: o saldo que sobra expira na hora', async () => {
+    const tables = baseTables()
+    const { db, calls } = fakeDb(tables, { asaas_contracts: { status: 'active' } })
+    const paid = payment({ id: 'pay_1' })
+    const d = deps(db, { pay_1: paid }, { now: () => DEZ })
+    await processAsaasEvent(d, evt('e1', 'PAYMENT_CONFIRMED', 'pay_1'))
+    expect(tables.asaas_contracts[0]).not.toHaveProperty('reversal_nodes_expire_at')
+
+    paid.status = 'REFUNDED'
+    expect((await processAsaasEvent(d, evt('e2', 'PAYMENT_REFUNDED', 'pay_1'))).ok).toBe(true)
+    const grace = calls.filter(c => c.name === 'start_nodes_grace')
+    expect(grace).toHaveLength(1)
+    expect(grace[0].args).toEqual({ user_id_input: USER, grace_until: DEZ.toISOString() })
+  })
+
+  it('estorno devolve o prazo que o saldo tinha antes da compra (os 90 dias de um mensal antigo)', async () => {
+    // Ex-assinante do mensal de antes da vigência, ainda nos 90 dias, compra o
+    // anual e se arrepende: volta ao prazo que tinha.
+    const tables = baseTables()
+    tables.profiles[0].nodes_expire_at = '2027-02-20T12:00:00.000Z'
+    const { db, calls } = fakeDb(tables, { asaas_contracts: { status: 'active' } })
+    const paid = payment({ id: 'pay_1' })
+    const d = deps(db, { pay_1: paid }, { now: () => DEZ })
+    await processAsaasEvent(d, evt('e1', 'PAYMENT_CONFIRMED', 'pay_1'))
+    expect(tables.asaas_contracts[0]).toMatchObject({ reversal_nodes_expire_at: '2027-02-20T12:00:00.000Z' })
+
+    paid.status = 'REFUNDED'
+    await processAsaasEvent(d, evt('e2', 'PAYMENT_REFUNDED', 'pay_1'))
+    const grace = calls.filter(c => c.name === 'start_nodes_grace')
+    expect(grace).toHaveLength(1)
+    expect(grace[0].args).toEqual({ user_id_input: USER, grace_until: '2027-02-20T12:00:00.000Z' })
+  })
+
+  it('reversalNodesDeadline: o prazo guardado vence; sem ele, decide o início do contrato', () => {
+    const saved = '2027-03-01T00:00:00.000Z'
+    expect(reversalNodesDeadline({ starts_at: DEZ.toISOString(), reversal_nodes_expire_at: saved }, DEZ).toISOString()).toBe(saved)
+    // Contrato de antes da vigência: os 90 dias de sempre, contados do estorno.
+    expect(reversalNodesDeadline({ starts_at: NOW.toISOString() }, DEZ).toISOString())
+      .toBe(new Date(DEZ.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString())
+    // Contrato novo: expira no estorno.
+    expect(reversalNodesDeadline({ starts_at: DEZ.toISOString() }, DEZ).toISOString()).toBe(DEZ.toISOString())
+    // Prazo guardado ilegível não vira NaN: cai na regra do contrato.
+    expect(reversalNodesDeadline({ starts_at: DEZ.toISOString(), reversal_nodes_expire_at: 'lixo' }, DEZ).toISOString())
+      .toBe(DEZ.toISOString())
+  })
+})
+
 // ── Cron ─────────────────────────────────────────────────────────────────
 
 describe('recarga mensal do anual do Asaas', () => {
@@ -396,6 +478,19 @@ describe('recarga mensal do anual do Asaas', () => {
     expect(grace[0].args).toEqual({ user_id_input: USER, grace_until: '2028-03-02T15:00:00.000Z' })
 
     expect(await replenishAsaasContracts(db, new Date('2027-12-06T00:00:00Z'))).toEqual({ contracts: 0, grants: 0, ended: 0 })
+  })
+
+  it('anual iniciado depois da vigência: no fim, o saldo do plano expira com o contrato', async () => {
+    const tables = baseTables()
+    tables.asaas_contracts.push({
+      id: 'ctr_2', user_id: USER, checkout_id: 'chk_annual', plan_id: 'essence', status: 'active',
+      starts_at: DEZ.toISOString(), ends_at: '2027-12-10T15:00:00.000Z',
+    })
+    const { db, calls } = fakeDb(tables)
+    expect(await replenishAsaasContracts(db, new Date('2027-12-11T00:00:00Z'))).toEqual({ contracts: 1, grants: 11, ended: 1 })
+    const grace = calls.filter(c => c.name === 'start_nodes_grace')
+    expect(grace).toHaveLength(1)
+    expect(grace[0].args).toEqual({ user_id_input: USER, grace_until: '2027-12-10T15:00:00.000Z' })
   })
 
   it('sem a tabela (antes da migration) não quebra o cron', async () => {

@@ -5,8 +5,11 @@
 //    na mesma conta de aniversários do Stripe (dueAnnualMonths). O mês 0 é do
 //    webhook. Reexecutar ou recuperar uma queda do cron não duplica nada;
 //  • fim do contrato: antes de encerrar, credita qualquer mês que tenha ficado
-//    para trás; depois encerra e abre a janela de 90 dias do saldo, a não ser
-//    que o usuário siga assinante por outro caminho.
+//    para trás; depois encerra e grava o prazo do saldo do plano, a não ser
+//    que o usuário siga assinante por outro caminho. O prazo segue a data de
+//    início do contrato (planNodesDeadline): começou antes da vigência da
+//    regra de dezembro/2026, 90 dias depois do fim; começou depois, o próprio
+//    fim — o saldo do plano expira com o contrato.
 //
 // O Asaas não renova parcelamento sozinho. O aviso de renovação (30 dias
 // antes, com link de um checkout novo) fica para a próxima fase.
@@ -14,7 +17,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getPlanById, type PlanId } from '@/lib/plans'
 import { dueAnnualMonths } from '@/lib/billing/annual'
-import { graceDeadline } from '@/lib/billing/nodes'
+import { isLegacyNodesRule, planNodesDeadline } from '@/lib/billing/nodes'
 import { annualMonthKey } from './contracts'
 
 interface ActiveContract {
@@ -88,12 +91,16 @@ export async function replenishAsaasContracts(db: SupabaseClient, now: Date = ne
     if (oErr) throw oErr
     if (profile?.stripe_subscription_id || (others?.length ?? 0) > 0) continue
 
+    const deadline = planNodesDeadline(c.starts_at, c.ends_at, now)
     const { error: graceErr } = await db.rpc('start_nodes_grace', {
       user_id_input: c.user_id,
-      grace_until:   graceDeadline(new Date(c.ends_at)).toISOString(),
+      grace_until:   deadline.toISOString(),
     })
     if (graceErr) throw graceErr
-    console.log(`[asaas annual] contrato ${c.id} encerrado (user ${c.user_id}) — saldo vale por mais 90 dias`)
+    console.log(
+      `[asaas annual] contrato ${c.id} encerrado (user ${c.user_id}) — saldo do plano ` +
+      (isLegacyNodesRule(c.starts_at) ? `vale até ${deadline.toISOString()}` : 'expirou com o contrato')
+    )
   }
 
   return { contracts, grants, ended }

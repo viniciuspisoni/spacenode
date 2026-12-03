@@ -12,9 +12,15 @@ import { EXTRA_NODE_PACKS, type ExtraPackSize } from '@/lib/extra-nodes'
 import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
 import { RowIcon, Segmented, SettingGroup, SettingRow, Sheet, summarize } from '@/components/app/glass'
 import {
+  EXTRA_NODES_VALIDITY_COPY,
+  EXTRA_NODES_VALIDITY_MONTHS,
+  EXTRA_NODES_VALIDITY_SHORT,
+  NODES_GRACE_COPY,
+  NODES_LEGACY_GRACE_PERSONAL_COPY,
   NODES_POLICY_COPY,
   NODES_ROLLOVER_COPY,
   graceDaysLeft,
+  isLegacyNodesRule,
 } from '@/lib/billing/nodes'
 import {
   isLaunchOfferOpen,
@@ -44,7 +50,8 @@ export interface ExtraPackRow {
   nodes_initial:   number
   nodes_remaining: number
   purchased_at:    string
-  /** 'infinity' (sem validade) nos packs pós-unificação; data nos legados. */
+  /** 'infinity' (sem validade) nos comprados antes da vigência da regra de
+   *  dezembro/2026; data (12 meses depois da compra) nos comprados depois. */
   expires_at:      string
   status:          string
   source_type:     'purchase' | 'referral'
@@ -59,6 +66,9 @@ export interface CurrentContract {
   /** Fim do contrato anual do Asaas (ISO). */
   endsAt?: string
   installments?: number
+  /** Início da assinatura (ISO): start_date do Stripe ou starts_at do Asaas.
+   *  Antes da vigência da regra de dezembro/2026, ela mantém os 90 dias. */
+  startedAt?: string
 }
 
 interface BillingClientProps {
@@ -115,8 +125,8 @@ async function startCheckout(payload: CheckoutPayload): Promise<{ url?: string; 
   return await res.json() as { url?: string; error?: string }
 }
 
-/** Packs pós-unificação vêm com expires_at = 'infinity' (sem validade);
- *  data finita só nos comprados antes de 2026-08-31 e ainda não migrados. */
+/** Packs comprados antes da vigência da regra de dezembro/2026 vêm com
+ *  expires_at = 'infinity' (sem validade); os comprados depois, com data. */
 function hasExpiry(date: string): boolean {
   return Number.isFinite(new Date(date).getTime())
 }
@@ -124,6 +134,17 @@ function hasExpiry(date: string): boolean {
 function daysUntil(date: string): number {
   const ms = new Date(date).getTime() - Date.now()
   return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)))
+}
+
+/** O pack com data que vence primeiro — é ele que o consumo debita antes. */
+function nextExpiry(extras: ExtraPackRow[]): string | null {
+  const dated = extras.map(p => p.expires_at).filter(hasExpiry)
+  if (dated.length === 0) return null
+  return dated.reduce((a, b) => (new Date(a).getTime() <= new Date(b).getTime() ? a : b))
+}
+
+function formatDay(date: string): string {
+  return new Date(date).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 }
 
 export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, offerEligible, notice, canceled, resume, postResultPlan, currentContract }: BillingClientProps) {
@@ -216,6 +237,10 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
   // Cancelou e ainda tem saldo acumulado: a contagem regressiva da janela.
   const graceLeft = graceDaysLeft(nodesExpireAt)
   const inGrace   = graceLeft > 0 && balance.plan > 0
+  // Assinatura atual iniciada antes da vigência da regra de dezembro/2026:
+  // para ela ainda valem os 90 dias depois do fim. Sem data, não afirma nada.
+  const legacyNodesRule = Boolean(currentContract?.startedAt) && isLegacyNodesRule(currentContract?.startedAt)
+  const extraExpiry = nextExpiry(extras)
 
   return (
     // Sem fundo chapado: é o <Ambient/> do shell que pinta atrás, e é ele que
@@ -284,7 +309,15 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                   : `${getPlanDisplayName(plan)} · acumulam a cada renovação`
               }
             />
-            <BalanceItem label="Nodes extras"  value={balance.extra} detail={balance.extra > 0 ? `${extras.length} crédito${extras.length === 1 ? '' : 's'} · sem validade` : 'sem validade'} />
+            <BalanceItem
+              label="Nodes extras"
+              value={balance.extra}
+              detail={
+                balance.extra > 0
+                  ? `${extras.length} crédito${extras.length === 1 ? '' : 's'} · ${extraExpiry ? `próximo vence em ${formatDay(extraExpiry)}` : 'sem validade'}`
+                  : `válidos por ${EXTRA_NODES_VALIDITY_MONTHS} meses`
+              }
+            />
             <BalanceItem label="Total disponível" value={balance.total} detail="nodes" green />
           </div>
 
@@ -315,14 +348,17 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
               disponíveis por mais <strong style={{ color: 'var(--color-text-primary)' }}>
               {graceLeft} dia{graceLeft === 1 ? '' : 's'}</strong> — depois disso o
               saldo mensal expira. Reassine dentro do prazo e o saldo é preservado
-              integralmente.
+              integralmente. A assinatura nova segue a regra atual: o saldo do
+              plano expira quando ela terminar.
             </p>
           ) : (
             <p style={{
               fontSize: 12.5, color: 'var(--color-text-tertiary)',
               lineHeight: 1.6, letterSpacing: '-0.005em', marginTop: 12,
             }}>
-              {NODES_POLICY_COPY}
+              {legacyNodesRule
+                ? `${NODES_ROLLOVER_COPY} ${NODES_LEGACY_GRACE_PERSONAL_COPY}`
+                : NODES_POLICY_COPY}
             </p>
           )}
 
@@ -503,25 +539,25 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
             fontSize: 11, color: 'var(--color-text-tertiary)',
             lineHeight: 1.6, marginTop: 12,
           }}>
-            {NODES_ROLLOVER_COPY} O que não for usado no mês entra no saldo do mês seguinte.
+            {NODES_ROLLOVER_COPY} O que não for usado no mês entra no saldo do mês seguinte. {NODES_GRACE_COPY}
           </p>
         </Section>
 
         {/* ── 3. Nodes extras ────────────────────────────────────────────── */}
         <Section>
-          <SectionLabel>nodes extras · avulsos, sem validade</SectionLabel>
+          <SectionLabel>nodes extras · avulsos, válidos por {EXTRA_NODES_VALIDITY_MONTHS} meses</SectionLabel>
           {isExtraBlocked ? (
             <div className="spn-empty">
               <strong style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>
                 Nodes extras disponíveis para assinantes.
               </strong>
               <br />
-              Assine qualquer plano para comprar nodes avulsos que não expiram.
+              Assine qualquer plano para comprar nodes avulsos, válidos por {EXTRA_NODES_VALIDITY_MONTHS} meses.
             </div>
           ) : (
             <>
               <p style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginBottom: 14, lineHeight: 1.5 }}>
-                Pague uma vez, use quando precisar — não expiram. Consumidos automaticamente quando os Nodes mensais acabarem.
+                Pague uma vez e use quando precisar. {EXTRA_NODES_VALIDITY_COPY} São consumidos automaticamente quando os Nodes mensais acabarem.
               </p>
               <div style={{
                 display: 'grid',
@@ -542,7 +578,7 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                       R$ {pack.price}
                     </div>
                     <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 14 }}>
-                      Sem validade · R$ {pack.pricePerNode.toFixed(3)}/node
+                      {EXTRA_NODES_VALIDITY_SHORT} · R$ {pack.pricePerNode.toFixed(3)}/node
                       {ASAAS_CHECKOUT_ENABLED && <><br />Pix ou cartão</>}
                     </div>
                     {/* Secundário ao plano: o avulso é a saída de quem já
@@ -601,9 +637,11 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 11, color: 'var(--color-text-tertiary)' }}>
                   <span>{p.source_type === 'referral' ? 'Recebido' : 'Comprado'} em {new Date(p.purchased_at).toLocaleDateString('pt-BR')}</span>
                   <span>
-                    {expiring
-                      ? <>Expira em <strong style={{ color: days <= 7 ? 'var(--color-error)' : 'var(--color-text-primary)' }}>{days} dia{days === 1 ? '' : 's'}</strong></>
-                      : 'Sem validade'}
+                    {!expiring
+                      ? 'Sem validade'
+                      : days > 60
+                        ? <>Vale até <strong style={{ color: 'var(--color-text-primary)' }}>{formatDay(p.expires_at)}</strong></>
+                        : <>Expira em <strong style={{ color: days <= 7 ? 'var(--color-error)' : 'var(--color-text-primary)' }}>{days} dia{days === 1 ? '' : 's'}</strong></>}
                   </span>
                 </div>
               </div>
@@ -611,8 +649,8 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
           })}
         </div>
         <p className="spn-hint">
-          Os packs são consumidos na ordem em que foram comprados, e só depois
-          que os nodes mensais do plano acabam.
+          Os nodes mensais do plano são usados primeiro. Depois, os packs: primeiro
+          o que vence antes, e os sem validade por último.
         </p>
       </Sheet>
     </div>
