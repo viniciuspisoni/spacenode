@@ -30,6 +30,20 @@ import { Edit3EngineError, runEdit3Option } from '@/lib/edit3/engines'
 import { hexRgb, maskFromImage } from '@/lib/edit3/region'
 import { ownedUrl } from '@/lib/edit3/urls'
 
+// O bucket recusa objeto acima de 15 MB, e um PNG de 4096 px com textura
+// (piso, madeira) passa disso. Acima do teto, grava JPEG de alta qualidade:
+// sem diferença visível, e a geração já paga não se perde no upload.
+const PNG_MAX_BYTES = 14 * 1024 * 1024
+
+async function fitForStorage(png: Buffer): Promise<{ buffer: Buffer; mime: string }> {
+  if (png.length <= PNG_MAX_BYTES) return { buffer: png, mime: 'image/png' }
+  for (const quality of [95, 90, 85]) {
+    const jpg = await sharp(png).jpeg({ quality, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer()
+    if (jpg.length <= PNG_MAX_BYTES) return { buffer: jpg, mime: 'image/jpeg' }
+  }
+  return { buffer: await sharp(png).jpeg({ quality: 80, mozjpeg: true }).toBuffer(), mime: 'image/jpeg' }
+}
+
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
@@ -109,7 +123,8 @@ export async function POST(req: NextRequest) {
         kind, engine, base, w, h, baseUrl: inputUrl, mask, instruction, paintHex, sampleUrl,
         darker: body.darker === true,
       })
-      const url = await uploadToStorage(out.png, 'image/png', user.id, EDIT3_RESULT_AREA)
+      const file = await fitForStorage(out.png)
+      const url = await uploadToStorage(file.buffer, file.mime, user.id, EDIT3_RESULT_AREA)
       const ms = Date.now() - started
       // Histórico (aba Edições). Best-effort: a imagem já é do usuário.
       const { data: row, error: insertError } = await admin.from('edit_v3_jobs').insert({
