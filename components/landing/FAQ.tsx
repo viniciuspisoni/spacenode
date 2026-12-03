@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/support'
-import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
+import { EXTRA_NODES_VALIDITY_MONTHS, NODES_POLICY_COPY } from '@/lib/billing/nodes'
 
 const faqLink = { color: 'var(--color-text-primary)', textDecoration: 'underline', textUnderlineOffset: 3 } as const
 
@@ -33,7 +33,7 @@ const faqs: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'O que são Nodes?',
-    a: `São os créditos de uso. Cada geração, edição ou ampliação consome nodes conforme o recurso e a resolução — um render HD parte de 15 nodes; 2K, de 20; 4K, de 35. ${NODES_ROLLOVER_COPY_LANDING} O que sobrar de um mês soma com os nodes do mês seguinte. Os Nodes extras, comprados avulsos, não expiram — e o consumo usa primeiro os mensais.`,
+    a: `São os créditos de uso. Cada geração, edição ou ampliação consome nodes conforme o recurso e a resolução — um render HD parte de 15 nodes; 2K, de 20; 4K, de 35. ${NODES_POLICY_COPY} O que sobrar de um mês soma com os nodes do mês seguinte. Os Nodes extras, comprados avulsos, valem ${EXTRA_NODES_VALIDITY_MONTHS} meses a partir da compra e podem ser usados mesmo sem assinatura ativa — e o consumo usa primeiro os mensais.`,
   },
   {
     q: 'Consigo usar as imagens com clientes?',

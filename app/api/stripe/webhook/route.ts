@@ -3,7 +3,14 @@ import Stripe from 'stripe'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { findPlanByStripePriceId, type BillingCycle } from '@/lib/plans'
-import { graceDeadline, prorationNodes } from '@/lib/billing/nodes'
+import {
+  extraNodesExpiry,
+  isLegacyNodesRule,
+  packExpiryArgs,
+  planNodesDeadline,
+  prorationNodes,
+  referralNodesExpiry,
+} from '@/lib/billing/nodes'
 import { recordAcquisitionEvent } from '@/lib/marketing/ads/service'
 import { trackServerEvent } from '@/lib/analytics/server'
 import { attributionFromStripeMetadata } from '@/lib/analytics/stripe-metadata'
@@ -27,8 +34,10 @@ export const dynamic = 'force-dynamic'
 //   • upgrade   (invoice.paid/subscription_update) → o INVOICE ID da fatura
 //                                                    de proporcional.
 //
-// E o cancelamento não zera mais nada: `start_nodes_grace` preserva o saldo e
-// agenda a expiração para 90 dias depois do fim da assinatura.
+// E o cancelamento não zera nada na hora: `start_nodes_grace` grava o prazo do
+// saldo do plano, que depende da data de início da assinatura (90 dias depois
+// do fim para quem começou antes da vigência da regra de dezembro/2026; o
+// próprio fim para quem começou depois). Ver lib/billing/nodes.ts.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Stripe SDK retorna `string | Object | null` em vários campos relacionais.
@@ -151,6 +160,7 @@ async function grantPaidReferral(
     referred_user_id_input: referredUserId,
     invoice_id_input: invoice.id,
     plan_input: planId,
+    ...packExpiryArgs(referralNodesExpiry()),
   })
   if (error) {
     console.error('[stripe webhook] grant_referral_nodes falhou:', error)
@@ -416,10 +426,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ received: true })
       }
 
+      // Comprado a partir da vigência da regra de dezembro/2026: vale 12 meses.
+      // Antes dela, sem validade (a RPC grava 'infinity'). Reentrega não muda
+      // nada: a RPC devolve o pack que já existe para esta session.
       const { error: rpcErr } = await supabase.rpc('add_lumen_pack', {
         user_id_input:           userId,
         pack_size_input:         packSize,
         stripe_session_id_input: session.id,
+        ...packExpiryArgs(extraNodesExpiry()),
       })
       if (rpcErr) {
         console.error('[stripe webhook] add_lumen_pack falhou:', rpcErr)
@@ -636,9 +650,10 @@ export async function POST(req: NextRequest) {
   // cota de referência do anel de consumo. Os nodes da troca, quando há
   // cobrança, entram pela fatura de proporcional (invoice.paid acima).
   //
-  // Também é o caminho de volta de quem reativa antes do fim do período: o
-  // status volta a 'active' e a janela de cortesia (nodes_expire_at) some,
-  // devolvendo o saldo acumulado sem prazo.
+  // Também é o caminho de volta de quem reassina dentro da janela de 90 dias
+  // (regra de setembro): o status volta a 'active' e o prazo
+  // (nodes_expire_at) some, devolvendo o saldo acumulado sem prazo. Prazo já
+  // vencido não é tocado — ver o comentário no update abaixo.
   if (event.type === 'customer.subscription.updated') {
     const sub        = event.data.object as Stripe.Subscription
     const customerId = strId(sub.customer)
@@ -658,12 +673,26 @@ export async function POST(req: NextRequest) {
         const updates: Record<string, unknown> = {
           plan:                   match.plan.id,
           stripe_subscription_id: sub.id,
-          // Assinatura viva de novo: o saldo volta a não ter prazo.
-          nodes_expire_at:        null,
         }
         const { error } = await supabase.from('profiles').update(updates).eq('id', owner.id)
         if (error) {
           console.error('[stripe webhook] subscription.updated falhou:', error)
+          return NextResponse.json({ error: 'db' }, { status: 500 })
+        }
+        // Assinatura viva de novo: o saldo volta a não ter prazo — mas só se o
+        // prazo ainda não venceu. Prazo vencido é saldo que já expirou e só
+        // não foi zerado porque o cron ainda não passou; na regra de
+        // dezembro/2026 o prazo é o próprio fim da assinatura, então isso é o
+        // normal de quem volta a assinar. Limpar aqui ressuscitaria esse saldo
+        // se este evento chegasse antes do crédito da assinatura nova. Quem
+        // limpa nesse caso é grant_plan_nodes, que expira o vencido antes.
+        const { error: clearErr } = await supabase
+          .from('profiles')
+          .update({ nodes_expire_at: null })
+          .eq('id', owner.id)
+          .gt('nodes_expire_at', new Date().toISOString())
+        if (clearErr) {
+          console.error('[stripe webhook] subscription.updated (prazo) falhou:', clearErr)
           return NextResponse.json({ error: 'db' }, { status: 500 })
         }
         if (owner.plan !== match.plan.id) {
@@ -695,17 +724,20 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // ── customer.subscription.deleted: downgrade pra free, saldo preservado ──
+  // ── customer.subscription.deleted: downgrade pra free, prazo do saldo ──
   //
   // O plano volta a 'free' na hora (os benefícios do plano acabam com a
-  // assinatura, como sempre), mas os nodes JÁ ADQUIRIDOS não são confiscados:
-  // ficam gastáveis por mais 90 dias. `start_nodes_grace` grava o prazo em
-  // profiles.nodes_expire_at; a expiração em si é do cron (e da checagem
-  // preguiçosa no consumo, se o cron falhar).
+  // assinatura, como sempre). O saldo do plano segue a regra da DATA DE INÍCIO
+  // desta assinatura (lib/billing/nodes.ts, planNodesDeadline):
+  //   • começou antes da vigência da regra de dezembro/2026: segue gastável
+  //     por mais 90 dias a partir do fim;
+  //   • começou depois: expira com o fim da assinatura.
+  // `start_nodes_grace` grava o prazo em profiles.nodes_expire_at; a expiração
+  // em si é do cron (e da checagem preguiçosa no consumo, se o cron falhar).
   //
   // A contagem parte do FIM da assinatura, não de "agora": numa assinatura
   // encerrada por inadimplência o período já acabou dias antes, e contar de
-  // agora daria mais cortesia do que a regra promete.
+  // agora daria mais prazo do que a regra promete.
   if (event.type === 'customer.subscription.deleted') {
     const sub            = event.data.object as Stripe.Subscription
     const subscriptionId = sub.id
@@ -718,8 +750,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true })
     }
 
+    const startedAt = stripeDate(sub.start_date)
+    const endedAt   = stripeDate(sub.ended_at) ?? stripeDate(sub.canceled_at)
+    const deadline  = planNodesDeadline(startedAt, endedAt)
+    const nodesRule = isLegacyNodesRule(startedAt) ? 'setembro_90_dias' : 'dezembro_expira_no_fim'
+
     // Passou para o anual do Asaas: o mensal acabou, o plano não. Só desliga
     // o vínculo com a assinatura do Stripe (é ele que trava o checkout).
+    //
+    // E deixa anotado no contrato o prazo que o saldo teria agora. Se o anual
+    // for estornado, o estorno devolve a pessoa a este prazo em vez de inventar
+    // outro (lib/asaas/webhook.ts, handleReversal). Só anota onde ainda não há
+    // nada: o contrato pode ter nascido com o prazo de um cancelamento
+    // anterior, e esse é o que vale.
     if (await hasActiveAsaasContract(supabase, canceling.id)) {
       const { error } = await supabase
         .from('profiles')
@@ -730,27 +773,35 @@ export async function POST(req: NextRequest) {
         console.error('[stripe webhook] desvincular assinatura falhou:', error)
         return NextResponse.json({ error: 'db' }, { status: 500 })
       }
+      const { error: noteErr } = await supabase
+        .from('asaas_contracts')
+        .update({ reversal_nodes_expire_at: deadline.toISOString() })
+        .eq('user_id', canceling.id)
+        .eq('status', 'active')
+        .is('reversal_nodes_expire_at', null)
+      if (noteErr) {
+        console.error('[stripe webhook] anotar o prazo no contrato do Asaas falhou:', noteErr)
+        return NextResponse.json({ error: 'db' }, { status: 500 })
+      }
       console.log(
         `[stripe webhook] mensal ${subscriptionId} encerrado; user ${canceling.id} ` +
-        'segue no anual do Asaas — plano e saldo intactos'
+        `segue no anual do Asaas — plano e saldo intactos (prazo num estorno: ` +
+        `${deadline.toISOString()}, ${nodesRule})`
       )
       return NextResponse.json({ received: true })
     }
 
-    const endedAt   = stripeDate(sub.ended_at) ?? stripeDate(sub.canceled_at)
-    const graceEnds = graceDeadline(endedAt)
-
     const { error } = await supabase.rpc('start_nodes_grace', {
       user_id_input: canceling.id,
-      grace_until:   graceEnds.toISOString(),
+      grace_until:   deadline.toISOString(),
     })
     if (error) {
       console.error('[stripe webhook] cancelamento falhou:', error)
       return NextResponse.json({ error: 'db' }, { status: 500 })
     }
     console.log(
-      `[stripe webhook] plano cancelado (sub ${subscriptionId}) — saldo mantido ` +
-      `até ${graceEnds.toISOString()}`
+      `[stripe webhook] plano cancelado (sub ${subscriptionId}, ${nodesRule}) — saldo do ` +
+      `plano vale até ${deadline.toISOString()}`
     )
 
     await recordAcquisitionEvent(supabase, {
@@ -759,7 +810,8 @@ export async function POST(req: NextRequest) {
       plan_id: canceling.plan,
       metadata: {
         stripe_subscription_id: subscriptionId,
-        nodes_expire_at:        graceEnds.toISOString(),
+        nodes_expire_at:        deadline.toISOString(),
+        nodes_rule:             nodesRule,
       },
     })
   }

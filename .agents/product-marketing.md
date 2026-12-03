@@ -85,7 +85,7 @@ Demais objeções reais de venda: **a confirmar** — as fontes acima já inclue
 |------|---------|
 | Node | Unidade de consumo da plataforma; cada geração, edição ou ampliação consome nodes conforme motor e resolução |
 | White-label | Remove a marca "criado com SpaceNode" do rodapé do link de apresentação compartilhável — hoje o único recurso travado por plano (Pro/Studio) |
-| Nodes mensais vs. extras | Mensais vêm no plano, renovam todo mês e não acumulam; extras são comprados avulsos e não expiram |
+| Nodes mensais vs. extras | Mensais vêm no plano, renovam todo mês e acumulam enquanto a assinatura está ativa (expiram quando ela termina); extras são comprados avulsos e valem 12 meses (os comprados antes de 08/12/2026, sem validade) |
 
 ## Brand Voice
 **Tone:** Direto, confiante, sem jargão técnico de IA, sem se vender como "mágico" — foco em respeito ao projeto e controle do arquiteto.
