@@ -36,7 +36,7 @@ describe('preço', () => {
     expect(RENDER3_ENGINE_ORDER.map(e => RENDER3_ENGINES[e].name)).toEqual(['Rigel 3.0', 'Antares 3.0', 'Altair 3.0', 'Sirius 3.0'])
     expect(RENDER3_ENGINES.rigel.variants).toEqual(['base', 'v2'])
     expect(RENDER3_ENGINES.antares.variants).toEqual(['base'])
-    expect(RENDER3_ENGINES.altair.variants).toEqual(['v2'])
+    expect(RENDER3_ENGINES.altair.variants).toEqual(['base'])
     for (const e of Object.values(RENDER3_ENGINES)) expect(engineDisplayLabel(e.dbEngine)).toBe(e.name)
     expect(isRender3EngineId('padrao')).toBe(false)
     expect(isRender3EngineId('toString')).toBe(false)
