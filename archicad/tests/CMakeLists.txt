@@ -11,7 +11,9 @@ file (GLOB CORE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../core/*.c
 add_executable (core_tests core_tests.cpp ${CORE_SOURCES})
 target_link_libraries (core_tests PRIVATE Threads::Threads)
 if (MSVC)
-    target_compile_options (core_tests PRIVATE /W4 /WX /permissive-)
+    target_compile_options (core_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    # sscanf with fixed numeric formats (Util.cpp dates) is safe; C4996 is MSVC-only noise.
+    target_compile_definitions (core_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
 else ()
     target_compile_options (core_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif ()

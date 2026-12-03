@@ -29,23 +29,56 @@ DEPS = ROOT / ".deps"
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 
-# Archicad 29 is the target: latest public API DevKit and the oldest we
-# consider worth supporting (the add-on only uses API calls present since 25).
-AC_VERSION = "29"
-DEVKIT_RELEASE = "29.3100"
-DEVKIT_BUILD = "3100"
-DEVKIT = {
-    "MAC": {
-        "url": "https://github.com/GRAPHISOFT/archicad-api-devkit/releases/download/29.3100/API.Development.Kit.MAC.29.3100.zip",
-        "sha256": "dc6c450c5b185d3539be51a93eb85b82c48a992ba84b9703551d4a6d68e3dfe9",
+# Archicad 30 is the default target (DevKit 30.3000, released 2026-10-07);
+# 29 stays buildable with --ac 29. Every add-on binary is tied to ONE major
+# version, so each Archicad version gets its own .apx/.bundle. SHA-256 values
+# are the digests GitHub publishes for each release asset.
+DEVKITS = {
+    "30": {
+        "release": "30.3000",
+        "build": "3000",
+        "MAC": {
+            "url": "https://github.com/GRAPHISOFT/archicad-api-devkit/releases/download/30.3000/API.Development.Kit.MAC.30.3000.zip",
+            "sha256": "d62b0233b9bb442673cc50c79465e749d210487e856e10a3f2e352771d39066c",
+        },
+        "WIN": {
+            "url": "https://github.com/GRAPHISOFT/archicad-api-devkit/releases/download/30.3000/API.Development.Kit.WIN.30.3000.zip",
+            "sha256": "4bff20da39614970426e5a88fb49bb74c742abd56592c94ca76406ed1d831b73",
+        },
     },
-    "WIN": {
-        "url": "https://github.com/GRAPHISOFT/archicad-api-devkit/releases/download/29.3100/API.Development.Kit.WIN.29.3100.zip",
-        "sha256": "29482389be83cb4222ba1d341654111ba06db5cb2b628165f930fb8c55860b0b",
+    "29": {
+        "release": "29.3100",
+        "build": "3100",
+        "MAC": {
+            "url": "https://github.com/GRAPHISOFT/archicad-api-devkit/releases/download/29.3100/API.Development.Kit.MAC.29.3100.zip",
+            "sha256": "dc6c450c5b185d3539be51a93eb85b82c48a992ba84b9703551d4a6d68e3dfe9",
+        },
+        "WIN": {
+            "url": "https://github.com/GRAPHISOFT/archicad-api-devkit/releases/download/29.3100/API.Development.Kit.WIN.29.3100.zip",
+            "sha256": "29482389be83cb4222ba1d341654111ba06db5cb2b628165f930fb8c55860b0b",
+        },
     },
 }
+DEFAULT_AC = "30"
+AC_VERSION = DEFAULT_AC
+DEVKIT_RELEASE = DEVKITS[AC_VERSION]["release"]
+DEVKIT_BUILD = DEVKITS[AC_VERSION]["build"]
+DEVKIT = DEVKITS[AC_VERSION]
+
+
+def select_archicad(version: str):
+    global AC_VERSION, DEVKIT_RELEASE, DEVKIT_BUILD, DEVKIT
+    if version not in DEVKITS:
+        sys.exit("Unsupported Archicad version %s (known: %s)" % (version, ", ".join(sorted(DEVKITS))))
+    AC_VERSION = version
+    DEVKIT_RELEASE = DEVKITS[version]["release"]
+    DEVKIT_BUILD = DEVKITS[version]["build"]
+    DEVKIT = DEVKITS[version]
+
+
 TOOLS_REPO = "https://github.com/GRAPHISOFT/archicad-addon-cmake-tools.git"
-TOOLS_SHA = "96a8f46ac29e1bfeb4b24ac619b54f8421faf921"
+# 2026-11-19: includes "Add Archicad 30 Devkit and LP_XMLConverter links".
+TOOLS_SHA = "d089b5732fd464bfa14ed11d6046b4c0ef6252df"
 
 
 def plat() -> str:
@@ -267,8 +300,10 @@ def default_archicad_addon_dirs():
                  for vendor in ("Graphisoft", "GRAPHISOFT")]
         names = ("Add-Ons", "Extensões", "Extensions")
         return [root / name for root in roots for name in names]
+    # Same localization on Windows: Archicad 30 pt-BR ships "Extensões".
     pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-    return [pathlib.Path(pf) / "GRAPHISOFT" / ("Archicad " + AC_VERSION) / "Add-Ons"]
+    root = pathlib.Path(pf) / "GRAPHISOFT" / ("Archicad " + AC_VERSION)
+    return [root / name for name in ("Add-Ons", "Extensões", "Extensions")]
 
 
 def cmd_install(args):
@@ -312,7 +347,9 @@ def main():
     i.add_argument("--dest", help="folder to copy the add-on into")
     i.add_argument("--sign", help="macOS codesign identity (default: ad-hoc)")
     i.set_defaults(fn=cmd_install)
+    p.add_argument("--ac", default=os.environ.get("ARCHICAD_VERSION", DEFAULT_AC), help="Archicad major version (default %s)" % DEFAULT_AC)
     args = p.parse_args()
+    select_archicad(args.ac)
     args.fn(args)
 
 

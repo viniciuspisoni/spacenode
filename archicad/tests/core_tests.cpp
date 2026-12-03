@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <thread>
 
 #include "Fakes.hpp"
@@ -433,7 +434,9 @@ TEST (flow_generate_success_and_save)
 	rig.controller->Handle ("save", Json ());
 	const Json saved = rig.log.WaitFor ("saved");
 	const std::string path = saved["path"].AsString ();
-	CHECK (path.rfind ("/pictures/SpaceNode/spacenode-archicad-20260921", 0) == 0);
+	std::string slashed = path;   // JoinPath uses '\' on Windows
+	std::replace (slashed.begin (), slashed.end (), '\\', '/');
+	CHECK (slashed.rfind ("/pictures/SpaceNode/spacenode-archicad-20260921", 0) == 0);
 	CHECK (path.size () > 4 && path.substr (path.size () - 4) == ".png");
 	{
 		std::lock_guard<std::mutex> l (rig.shell->m_);
