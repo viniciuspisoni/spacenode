@@ -212,7 +212,8 @@ function Manifesto() {
   )
 }
 
-// Filme de 41 s com renders de oito projetos da muda • arquitetura possível (lote de
+// Filme oficial "Do SketchUp ao real." (02/12/2026, versão 2, trailer de 80 s; marketing/specs/2026-12-02-filme),
+// com renders de muda • arquitetura possível, ENNE e PLENTZstudio. Antes: filme da muda (lote de
 // 30/11/2026), o mesmo da landing (PR #359, public/video/projetos-muda-*).
 // Os renders saíram da SpaceNode; o movimento de câmera é da edição, não do
 // Animar, e o texto diz isso. Nenhum render foi alterado (veto do dono).
@@ -260,8 +261,8 @@ function Film() {
     video.muted = next
     setMuted(next)
     if (!next) {
-      // Na primeira vez com som, volta ao começo: a trilha de piano foi feita
-      // para os 41 s e fecha junto com a cartela final.
+      // Na primeira vez com som, volta ao começo: a trilha de trailer foi cortada
+      // para os 80 s e fecha junto com o logo final.
       if (!heardOnce.current) {
         heardOnce.current = true
         video.currentTime = 0
@@ -276,25 +277,25 @@ function Film() {
       <div className={styles.filmHead}>
         <p className={styles.eyebrow}>Feito na SpaceNode</p>
         <h2 id="lp3-film">
-          Oito projetos.
-          <span>Um escritório.</span>
+          80 segundos.
+          <span>Do print ao render.</span>
         </h2>
       </div>
       <div className={styles.filmMedia}>
         <video
           ref={videoRef}
-          poster="/video/projetos-muda-poster.jpg"
+          poster="/video/lp3-filme-poster.jpg"
           muted
           loop
           playsInline
           preload="none"
-          aria-label="Filme com renders de oito projetos da muda • arquitetura possível feitos na SpaceNode"
+          aria-label="Filme com renders de projetos da muda • arquitetura possível, ENNE Arquitetura e Interiores e PLENTZstudio feitos na SpaceNode"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
         >
           {/* 1080p primeiro: se o navegador ignorar `media`, o desktop não cai no 720p. */}
-          <source src="/video/projetos-muda-1080.mp4" type="video/mp4" media="(min-width: 769px)" />
-          <source src="/video/projetos-muda-720.mp4" type="video/mp4" />
+          <source src="/video/lp3-filme-1080.mp4" type="video/mp4" media="(min-width: 769px)" />
+          <source src="/video/lp3-filme-720.mp4" type="video/mp4" />
         </video>
         <div className={styles.filmControls}>
           <button type="button" className={`${styles.filmBtn} ${styles.filmBtnIcon}`} onClick={togglePlay} aria-label={playing ? 'Pausar o filme' : 'Tocar o filme'}>
@@ -318,7 +319,7 @@ function Film() {
         </div>
       </div>
       <p className={styles.filmCaption}>
-        <span>Renders da muda • arquitetura possível, feitos na SpaceNode.</span>
+        <span>muda • arquitetura possível · ENNE Arquitetura e Interiores · PLENTZstudio</span>
         <small>O movimento de câmera é da edição do filme.</small>
       </p>
     </section>
