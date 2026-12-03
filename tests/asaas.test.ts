@@ -6,7 +6,7 @@ import {
   productValueCents,
   resolveAsaasProduct,
 } from '@/lib/asaas/checkout'
-import { annualMonthKey, classifyAsaasEvent, contractPeriod, packKey } from '@/lib/asaas/contracts'
+import { annualMonthKey, annualRevokeKey, classifyAsaasEvent, contractPeriod, packKey } from '@/lib/asaas/contracts'
 import { isValidWebhookToken, parseAsaasEvent, processAsaasEvent, type ProcessDeps } from '@/lib/asaas/webhook'
 import { replenishAsaasContracts } from '@/lib/asaas/annual'
 import type { AsaasPayment } from '@/lib/asaas/client'
@@ -18,11 +18,23 @@ type Row = Record<string, unknown>
 function fakeDb(
   tables: Record<string, Row[]>,
   defaults: Record<string, Row> = {},
+  failOnce: string[] = [],
 ) {
   const ledger = new Set<string>()
   const calls: { name: string; args: Record<string, unknown> }[] = []
   const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
     calls.push({ name, args })
+    const f = failOnce.indexOf(name)
+    if (f >= 0) {
+      failOnce.splice(f, 1)
+      return { data: null, error: { message: `${name} caiu` } }
+    }
+    if (name === 'revoke_granted_plan_nodes') {
+      const key = String(args.revoke_key)
+      const applied = !ledger.has(key)
+      ledger.add(key)
+      return { data: { applied, revoked: applied ? 1800 : 0 }, error: null }
+    }
     if (name === 'grant_plan_nodes') {
       const key = String(args.source_id_input)
       const applied = !ledger.has(key)
@@ -261,7 +273,7 @@ describe('webhook do Asaas', () => {
     expect(r.ok).toBe(false)
   })
 
-  it('estorno do anual encerra o contrato e o plano uma vez só', async () => {
+  it('estorno do anual tira só os nodes do contrato e dá 90 dias ao resto, uma vez só', async () => {
     const tables = baseTables()
     const { db, calls } = fakeDb(tables, { asaas_contracts: { status: 'active' } })
     const paid = payment({ id: 'pay_1' })
@@ -272,10 +284,21 @@ describe('webhook do Asaas', () => {
     expect((await processAsaasEvent(d, evt('e2', 'PAYMENT_REFUNDED', 'pay_1'))).ok).toBe(true)
     expect((await processAsaasEvent(d, evt('e3', 'PAYMENT_REFUNDED', 'pay_2'))).ok).toBe(true)
 
+    const revoke = calls.filter(c => c.name === 'revoke_granted_plan_nodes')
+    expect(revoke).toHaveLength(1)
+    expect(revoke[0].args).toEqual({
+      user_id_input: USER, grant_key_prefix: 'asaas:annual:chk_annual:', revoke_key: annualRevokeKey('chk_annual'), source_input: 'asaas',
+    })
+    // O prefixo casa com as chaves de todos os meses do contrato, e só com elas.
+    expect(annualMonthKey('chk_annual', 11).startsWith(String(revoke[0].args.grant_key_prefix))).toBe(true)
+    expect(annualMonthKey('chk_annual_2', 0).startsWith(String(revoke[0].args.grant_key_prefix))).toBe(false)
+
     const grace = calls.filter(c => c.name === 'start_nodes_grace')
     expect(grace).toHaveLength(1)
-    expect(grace[0].args).toEqual({ user_id_input: USER, grace_until: NOW.toISOString() })
-    expect(tables.asaas_contracts[0]).toMatchObject({ status: 'refunded' })
+    expect(grace[0].args).toEqual({ user_id_input: USER, grace_until: '2027-03-03T15:00:00.000Z' })
+    // Retirada antes do prazo: o prazo vale para o saldo que sobrou.
+    expect(calls.indexOf(revoke[0])).toBeLessThan(calls.indexOf(grace[0]))
+    expect(tables.asaas_contracts[0]).toMatchObject({ status: 'refunded', ended_at: NOW.toISOString() })
     expect(tables.asaas_checkouts[0]).toMatchObject({ status: 'refunded' })
 
     // Confirmação atrasada de outra parcela não reativa nada.
@@ -294,7 +317,27 @@ describe('webhook do Asaas', () => {
     p.status = 'CHARGEBACK_REQUESTED'
     await processAsaasEvent(d, evt('e2', 'PAYMENT_CHARGEBACK_REQUESTED', 'pay_1'))
     expect(tables.asaas_contracts[0]).toMatchObject({ status: 'chargeback' })
+    expect(calls.filter(c => c.name === 'revoke_granted_plan_nodes')).toHaveLength(1)
     expect(calls.filter(c => c.name === 'start_nodes_grace')).toHaveLength(0)
+  })
+
+  it('estorno que cai no meio: o contrato segue ativo e a reentrega refaz tudo', async () => {
+    const tables = baseTables()
+    const { db, calls } = fakeDb(tables, { asaas_contracts: { status: 'active' } }, ['start_nodes_grace'])
+    const paid = payment({ id: 'pay_1' })
+    const d = deps(db, { pay_1: paid })
+    await processAsaasEvent(d, evt('e1', 'PAYMENT_CONFIRMED', 'pay_1'))
+    paid.status = 'REFUNDED'
+
+    expect((await processAsaasEvent(d, evt('e2', 'PAYMENT_REFUNDED', 'pay_1'))).ok).toBe(false)
+    expect(tables.asaas_contracts[0]).toMatchObject({ status: 'active' })
+
+    expect((await processAsaasEvent(d, evt('e2', 'PAYMENT_REFUNDED', 'pay_1'))).ok).toBe(true)
+    expect(tables.asaas_contracts[0]).toMatchObject({ status: 'refunded' })
+    const revoke = calls.filter(c => c.name === 'revoke_granted_plan_nodes')
+    expect(revoke).toHaveLength(2)
+    expect(new Set(revoke.map(r => r.args.revoke_key)).size).toBe(1)
+    expect(calls.filter(c => c.name === 'start_nodes_grace')).toHaveLength(2)
   })
 
   it('pack no Pix credita uma vez; estorno zera o que sobrou do pack', async () => {
