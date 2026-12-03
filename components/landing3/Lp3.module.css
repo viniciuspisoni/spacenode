@@ -458,15 +458,6 @@
   grid-template-columns: repeat(3, 1fr);
   border-top: 1px solid var(--line);
 }
-.sketchupShot { margin: 0 0 56px; }
-.sketchupShot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.sketchupShot figcaption { margin-top: 14px; font-size: 13px; color: var(--mute); }
 .sketchupSteps .step { padding: 24px 24px 0 0; }
 .sketchupSteps p { margin: 14px 0 0; max-width: 26ch; font-size: 18px; line-height: 1.4; color: var(--ink); }
 .linkCta {
@@ -742,8 +733,6 @@
   .galleryGrid { grid-template-columns: 1fr; }
   .facts { grid-template-columns: 1fr 1fr; row-gap: 40px; }
   .sketchupSteps { grid-template-columns: 1fr; }
-  /* No celular a captura inteira fica miúda: mostra o lado do painel, com parte do modelo. */
-  .sketchupShot img { aspect-ratio: 4 / 3; object-fit: cover; object-position: 100% 0; }
   .sketchupSteps .step { padding: 20px 0; border-bottom: 1px solid var(--line); }
   .plan { grid-template-columns: 1fr auto; gap: 8px 16px; }
   .planName { grid-column: 1 / -1; }
