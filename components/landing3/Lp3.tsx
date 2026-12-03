@@ -518,6 +518,22 @@ function SketchUp() {
     <section ref={ref} className={`${styles.sketchup} ${seen ? styles.seen : ''}`} aria-labelledby="lp3-sketchup">
       <p className={styles.eyebrow}>Plugin oficial</p>
       <h2 id="lp3-sketchup">Sem sair<br />do SketchUp.</h2>
+      {/* Captura real de 03/12/2026: SketchUp 2022 com o plugin 2.0.0 (PR #379) e um render
+          do Rigel 3.0 no painel. O saldo da conta foi coberto na imagem. */}
+      <figure className={styles.sketchupShot}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/lp3/sketchup-plugin-1280.webp"
+          srcSet="/lp3/sketchup-plugin-800.webp 800w, /lp3/sketchup-plugin-1280.webp 1280w, /lp3/sketchup-plugin-1920.webp 1920w"
+          sizes="(max-width: 1280px) 100vw, 1280px"
+          width={1920}
+          height={858}
+          alt="SketchUp com o painel da SpaceNode aberto ao lado do modelo, mostrando o render gerado no Rigel 3.0"
+          loading="lazy"
+          decoding="async"
+        />
+        <figcaption>Captura real: o modelo no SketchUp e, no painel, o render do Rigel 3.0.</figcaption>
+      </figure>
       <ol className={styles.sketchupSteps}>
         {['Abra o seu modelo e enquadre a vista.', 'Clique em Renderizar na barra da SpaceNode.', 'O render volta na mesma janela.'].map((text, i) => (
           <li key={text} className={styles.step} style={{ transitionDelay: `${i * 120}ms` }}>
