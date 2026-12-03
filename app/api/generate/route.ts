@@ -79,6 +79,13 @@ import { renderFrame, renderFrameCrop, aspectDrift, RenderFormatError } from '@/
 import { analyzeImage } from '@/lib/fidelity-engine'
 import { GEMINI_MODEL } from '@/lib/gemini'
 import { buildMaterialRegionSheet } from '@/lib/ai/fidelity/material-regions'
+import { classicV2Active, classicV2Gate, type ClassicV2Gate } from '@/lib/ai/fidelity/classic-v2'
+import {
+  measureSurfaces, buildSurfaceLockBlock, checkSurfaces, failedSurfaces,
+  type SurfaceCheck, type SurfaceMeasure,
+} from '@/lib/ai/fidelity/surface-lock'
+import { matchExposure, type ExposureFix } from '@/lib/render3/exposure'
+import { isInternalStaff } from '@/lib/auth/privileged'
 import { hasCurrentMaterialAnalysis } from '@/lib/ai/material-inventory'
 import { DIRECT_UPLOAD_AREAS, downloadDirectUpload } from '@/lib/storage/direct-upload'
 import { normalizeSourceImage } from '@/lib/storage/normalize-image'
@@ -764,11 +771,13 @@ export async function POST(req: NextRequest) {
       duration_ms:    number
       geometry:       GeometryScoreBreakdown | null
       score_error?:   string
+      /** Clássicos 2.0: medida por superfície no render, só telemetria (null = não mediu). */
+      surfaces?:      { failed: number; checks: SurfaceCheck[] } | null
     }
 
     let depthMapUrl: string | null = null
     let finalPrompt = ''
-    let best: { gen: AttemptOutcome; prompt: string; score: number | null; buffer: Buffer | null } | null = null
+    let best: { gen: AttemptOutcome; prompt: string; score: number | null; buffer: Buffer | null; failed: number | null } | null = null
     const attemptLogs: FidelityAttemptLog[] = []
 
     // Orion: dimensão EXPLÍCITA derivada do aspecto do original (nunca 'auto',
@@ -821,6 +830,31 @@ export async function POST(req: NextRequest) {
         console.warn('[generate:fidelity] local material crops unavailable; keeping original reference')
       }
     }
+
+    // ── Clássicos 2.0 (lib/ai/fidelity/classic-v2) ──────────────────────────
+    //
+    // Estrutura do 3.0 nos motores clássicos: a leitura (briefing) já localiza
+    // as superfícies; aqui elas são MEDIDAS nos pixels do print (cor em hex e
+    // acabamento liso/texturizado) e viram uma trava no prompt. Depois de cada
+    // tentativa a mesma medida é refeita no render e só GRAVADA: no bench de
+    // 03/12 ela não separou render aprovado de reprovado, então não decide nada.
+    // Só em preservação pura (sem troca de material, amostra, refinamento ou
+    // âncora): aí qualquer mudança de cor ou textura é drift, não pedido.
+    const classicV2 = renderOnlyActive && !hasAnchor && materialPreservationRequested &&
+      materialSamples.length === 0 &&
+      await classicV2Active(engine, () => isInternalStaff(admin, user))
+    const surfaceGate: ClassicV2Gate = classicV2 ? classicV2Gate() : 'off'
+    let surfaceMeasures: SurfaceMeasure[] = []
+    if (classicV2 && remainingMs() > 60_000) {
+      try {
+        if (!originalBuffer) originalBuffer = await fetchStorageBuffer(inputUrl)
+        surfaceMeasures = await measureSurfaces(originalBuffer, resolvedBriefing?.material_inventory)
+      } catch (measureErr) {
+        console.warn('[generate:classic-v2] medida das superfícies indisponível (segue sem trava):', truncateErr(measureErr))
+      }
+    }
+    const surfaceLockBlock = buildSurfaceLockBlock(surfaceMeasures)
+    if (classicV2) console.log(`[generate:classic-v2] ativo · superfícies=${surfaceMeasures.length} (lisas=${surfaceMeasures.filter(m => m.flat).length}) · conferência=${surfaceGate}`)
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const ladderAttempt = attempt + attemptOffset
@@ -906,6 +940,7 @@ export async function POST(req: NextRequest) {
         materialRegionSheet,
         materialSamples: materialSamples.length > 0 ? materialSamples : undefined,
       })
+      if (surfaceLockBlock) finalPrompt = `${finalPrompt}\n\n${surfaceLockBlock}`
       devLog('[generate] prompt     :', finalPrompt)
 
       const attemptSeed = generationSeed + params.seedOffset
@@ -1027,6 +1062,20 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // Clássicos 2.0: mesma medida do print, agora no render, região por região
+      // (telemetria: não refaz nem escolhe tentativa).
+      let surfaceChecks: SurfaceCheck[] | null = null
+      if (surfaceMeasures.length && surfaceGate !== 'off') {
+        try {
+          if (!originalBuffer) originalBuffer = await fetchStorageBuffer(inputUrl)
+          generatedBuffer ??= await fetchStorageBuffer(gen.images[0].url)
+          surfaceChecks = await checkSurfaces(originalBuffer, generatedBuffer, surfaceMeasures)
+        } catch (checkErr) {
+          console.warn('[generate:classic-v2] conferência por superfície indisponível:', truncateErr(checkErr))
+        }
+      }
+      const surfacesFailed = surfaceChecks ? failedSurfaces(surfaceChecks) : null
+
       attemptLogs.push({
         attempt,
         provider:       gen.provider,
@@ -1043,7 +1092,12 @@ export async function POST(req: NextRequest) {
         duration_ms:    gen.latencyMs,
         geometry,
         ...(scoreError ? { score_error: scoreError } : {}),
+        ...(surfaceChecks ? { surfaces: { failed: surfacesFailed!.length, checks: surfaceChecks } } : {}),
       })
+      if (surfacesFailed) {
+        console.log(`[generate:classic-v2] attempt=${attempt} superfícies reprovadas=${surfacesFailed.length}/${surfaceChecks!.length}` +
+          (surfacesFailed.length ? ` (${surfacesFailed.map(c => `${c.surface}:${c.issues.join('+')} ΔE=${c.deltaE}`).join('; ')})` : ''))
+      }
 
       // Log técnico do modo: provider, modelo, parâmetros de fidelidade,
       // tentativa e geometry score (requisito de observabilidade).
@@ -1059,7 +1113,7 @@ export async function POST(req: NextRequest) {
       )
 
       if (!best || (geometry?.score ?? -1) > (best.score ?? -1)) {
-        best = { gen, prompt: finalPrompt, score: geometry?.score ?? null, buffer: generatedBuffer }
+        best = { gen, prompt: finalPrompt, score: geometry?.score ?? null, buffer: generatedBuffer, failed: surfacesFailed?.length ?? null }
       }
 
       // Passa quando estrutura ≥ limite E (gate de cor ativo) a pior célula de
@@ -1098,6 +1152,27 @@ export async function POST(req: NextRequest) {
     const generationDurationMs = attemptLogs.reduce((sum, a) => sum + a.duration_ms, 0)
 
     outputUrl = gen.images[0].url
+
+    // Clássicos 2.0: correção de exposição do 3.0 (todo motor devolve o render
+    // mais escuro que o print; no A/B cego do bench o dono preferiu a corrigida
+    // 16×6). Só com a luz do print preservada: luz pedida (noite, entardecer)
+    // não pode ser puxada de volta para a do print. Só clareia; grátis.
+    let exposureFix: Pick<ExposureFix, 'gamma' | 'before' | 'after' | 'target'> | null = null
+    if (classicV2 && (!lighting || lighting === 'Preservar Original')) {
+      try {
+        if (!originalBuffer) originalBuffer = await fetchStorageBuffer(inputUrl)
+        const delivered = best.buffer ?? await fetchStorageBuffer(outputUrl)
+        const fixed = await matchExposure(delivered, originalBuffer)
+        exposureFix = { gamma: fixed.gamma, before: fixed.before, after: fixed.after, target: fixed.target }
+        if (fixed.gamma < 0.999) {
+          outputUrl = await uploadToStorage(fixed.png, 'image/png', user.id, 'renders')
+          gen.images[0] = { ...gen.images[0], url: outputUrl }
+          best.buffer = fixed.png
+        }
+      } catch (exposureErr) {
+        console.warn('[generate:classic-v2] correção de exposição indisponível (entrega sem):', truncateErr(exposureErr))
+      }
+    }
     // Rastreabilidade: id do request no provider (requestId da fal ou
     // responseId do Vertex). Ver coluna renders.fal_request_id.
     const falRequestId = gen.requestId
@@ -1302,6 +1377,23 @@ export async function POST(req: NextRequest) {
               semantic_audit_status: auditDeferred ? 'pending' : preservationAudit ? 'completed' : auditRequested ? 'unavailable' : 'not_requested',
             }
           : null,
+        // Clássicos 2.0: o que foi medido no print, se a trava entrou, se a
+        // medida no render rodou (o resultado por tentativa fica em
+        // fidelity.attempts[].surfaces) e a correção de exposição.
+        classic_v2: classicV2
+          ? {
+              gate: surfaceGate,
+              lock_applied: surfaceLockBlock !== '',
+              surfaces: surfaceMeasures.map(m => ({
+                surface: m.surface, region: m.region, flat: m.flat,
+                energy: Math.round(m.energy * 100) / 100,
+                lab: m.lab.map(v => Math.round(v * 10) / 10),
+                palette: m.palette.map(c => c.hex),
+              })),
+              delivered_failed: best.failed,
+              exposure: exposureFix,
+            }
+          : undefined,
         // ── Piloto Orion: tudo que a comparação precisa ────────────────────
         //
         // Uma tentativa por request (sem ladder, sem fallback, sem hedge), mas
