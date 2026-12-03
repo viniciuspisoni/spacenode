@@ -4,8 +4,8 @@
 //  • Base = prompt de fidelidade máxima com o perfil 'orion' (o mesmo que o
 //    bench usou nos MAI), luz e cena saindo do painel enxuto do 3.0.
 //  • Variante 'v2' = sem arestas do SketchUp + luz natural contida + nada de
-//    objeto novo. Empatou com a base no geral, mas com as duas juntas TODO
-//    print teve ao menos um render entregável → é a 2ª opção do Padrão.
+//    objeto novo. No A/B cego passou em 8/10 contra 6/10 da base → é a
+//    única opção do Rigel (desde 03/12).
 //  • Amostra de material = troca no TOPO do prompt (exceção explícita à regra
 //    de preservar materiais, senão o MAI Flash ignora o piso) + checagem no
 //    fim + trava de cor com a paleta medida nos pixels da amostra (sem ela o

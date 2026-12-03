@@ -1049,7 +1049,7 @@ class SpaceNodeRubyTest < Minitest::Test
     'version' => 11,
     'render3' => {
       'engines' => [
-        { 'id' => 'rigel', 'name' => 'Rigel 3.0', 'nodes' => 20, 'options' => 2 },
+        { 'id' => 'rigel', 'name' => 'Rigel 3.0', 'nodes' => 10, 'options' => 1 },
         { 'id' => 'sirius', 'name' => 'Sirius 3.0', 'nodes' => 30, 'options' => 1 }
       ],
       'limits' => { 'maxSamples' => 4, 'sceneTextMax' => 500 }
@@ -1068,6 +1068,15 @@ class SpaceNodeRubyTest < Minitest::Test
     'readingOk' => true
   }.freeze
 
+  # O que o Rigel devolve desde 03/12: uma imagem, 10 nodes.
+  ONE_OPTION = {
+    'outputs' => [
+      { 'url' => 'https://x/o1.png', 'renderId' => 'id-1', 'variant' => 'v2' }
+    ],
+    'failed' => 0, 'refunded' => 0, 'nodesCharged' => 10, 'totalBalance' => 90
+  }.freeze
+
+  # Nenhum motor gera 2 opções hoje, mas o plugin segue genérico.
   TWO_OPTIONS = {
     'outputs' => [
       { 'url' => 'https://x/o1.png', 'renderId' => 'id-1', 'variant' => 'base' },
@@ -1122,11 +1131,11 @@ class SpaceNodeRubyTest < Minitest::Test
     PLUGIN.instance_variable_set(:@render3_sample_urls, nil)
   end
 
-  def test_render3_sends_model_textures_facts_and_client_and_returns_both_options
+  def test_render3_sends_model_textures_facts_and_client_and_returns_the_image
     reset_render3!
     Dir.mktmpdir do |dir|
       uploads = []
-      script_http('/api/render3/read' => [{ :ok => READ_OK }], '/api/render3' => [{ :ok => TWO_OPTIONS }])
+      script_http('/api/render3/read' => [{ :ok => READ_OK }], '/api/render3' => [{ :ok => ONE_OPTION }])
       payload = {
         'mode' => '3', 'engine3' => 'rigel', 'light3' => 'entardecer', 'fixtures3' => 'on',
         'sceneText' => "  vaso   de flores\n ",
@@ -1156,18 +1165,18 @@ class SpaceNodeRubyTest < Minitest::Test
 
         result = events('result').last
         assert_equal true, result['render3']
-        assert_equal %w[id-1 id-2], result['options'].map { |o| o['renderId'] }
+        assert_equal %w[id-1], result['options'].map { |o| o['renderId'] }
         assert_equal 'https://x/o1.png', result['outputUrl']
         assert_equal 0, result['optionIndex']
         assert_equal 'Rigel 3.0', result['engineName']
         assert_equal 2, result['conditioning']['materialsSent']
         assert_equal false, PLUGIN.instance_variable_get(:@generating)
         assert_equal 'id-1', PLUGIN.journal_entries.first['id']
-        assert_equal 2, PLUGIN.journal_entries.first['options'].length
+        assert_equal 1, PLUGIN.journal_entries.first['options'].length
 
         # 2º clique com a vista igual: nem upload do print nem 2ª leitura; as
         # texturas já subidas não sobem de novo.
-        script_http('/api/render3/read' => [{ :error => ['não devia ler', 500] }], '/api/render3' => [{ :ok => TWO_OPTIONS }])
+        script_http('/api/render3/read' => [{ :error => ['não devia ler', 500] }], '/api/render3' => [{ :ok => ONE_OPTION }])
         @calls.clear
         PLUGIN.run_generation(payload)
         assert_equal ['/api/render3'], @calls.map(&:first)
@@ -1250,7 +1259,7 @@ class SpaceNodeRubyTest < Minitest::Test
     PLUGIN.instance_variable_set(:@generating, true)
     PLUGIN.instance_variable_set(:@generation_epoch, 7)
     PLUGIN.instance_variable_set(:@generation_started_at, started)
-    PLUGIN.instance_variable_set(:@generation_context, { :mode => :single, :render3_extras => { :options => 2, :engine => 'rigel', :engine_name => 'Rigel 3.0' } })
+    PLUGIN.instance_variable_set(:@generation_context, { :mode => :single, :render3_extras => { :options => 1, :engine => 'rigel', :engine_name => 'Rigel 3.0' } })
     PLUGIN.instance_variable_set(:@last_result, { :renderId => 'old-1', :options => [{ :renderId => 'old-1' }, { :renderId => 'old-2' }] })
     iso = ->(t) { t.utc.iso8601 }
     script_http('/api/renders/list' => [{ :ok => { 'renders' => [
@@ -1267,8 +1276,8 @@ class SpaceNodeRubyTest < Minitest::Test
       run_timers!
     end
     result = events('result').last
-    assert_equal %w[n1 n2], result['options'].map { |o| o['renderId'] }, 'só 3.0, deste clique, da mais antiga à mais nova'
-    assert_equal 20, result['nodesCharged']
+    assert_equal %w[n1], result['options'].map { |o| o['renderId'] }, 'só 3.0, deste clique, a mais antiga, no máximo quantas o motor gera'
+    assert_equal 10, result['nodesCharged']
   end
 
   def test_render3_option_choice_survives_in_the_file

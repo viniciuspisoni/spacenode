@@ -21,7 +21,7 @@ describe('catálogo do plugin (v11)', () => {
       expect(e.options).toBe(RENDER3_ENGINES[e.id].variants.length)
       expect(JSON.stringify(e)).not.toMatch(/fal|mai-|seedream|nano|banana/i)
     }
-    expect(c.engines.find(e => e.id === 'rigel')?.options).toBe(2)
+    expect(c.engines.find(e => e.id === 'rigel')?.options).toBe(1)
     expect(c.historyNames.mai27flash).toBe('Rigel 3.0')
     expect(Object.keys(c.historyNames)).toHaveLength(RENDER3_ENGINE_ORDER.length)
     expect(c.defaults.engine).toBe('rigel')
@@ -47,7 +47,7 @@ describe('preço', () => {
       expect(shares.reduce((a, b) => a + b, 0)).toBe(render3Nodes(e))
       for (const s of shares) expect(Number.isInteger(s) && s > 0).toBe(true)
     }
-    expect(render3Shares('rigel')).toEqual([10, 10])
+    expect(render3Shares('rigel')).toEqual([10])
   })
 
   it('margem acima de 80% no Essence anual, de 5 em 5 nodes', () => {
@@ -58,12 +58,12 @@ describe('preço', () => {
       // o mínimo: 5 nodes a menos já fura a régua
       expect(usd / (q.nodes - 5)).toBeGreaterThan(RENDER3_USD_PER_NODE_CAP)
     }
-    expect(RENDER3_ENGINE_ORDER.map(render3Nodes)).toEqual([20, 15, 15, 30])
+    expect(RENDER3_ENGINE_ORDER.map(render3Nodes)).toEqual([10, 15, 15, 30])
   })
 
   it('os quatro motores 3.0: nome de estrela, variantes do bench, nome no Histórico', () => {
     expect(RENDER3_ENGINE_ORDER.map(e => RENDER3_ENGINES[e].name)).toEqual(['Rigel 3.0', 'Antares 3.0', 'Altair 3.0', 'Sirius 3.0'])
-    expect(RENDER3_ENGINES.rigel.variants).toEqual(['base', 'v2'])
+    expect(RENDER3_ENGINES.rigel.variants).toEqual(['v2'])
     expect(RENDER3_ENGINES.antares.variants).toEqual(['base'])
     expect(RENDER3_ENGINES.altair.variants).toEqual(['base'])
     for (const e of Object.values(RENDER3_ENGINES)) expect(engineDisplayLabel(e.dbEngine)).toBe(e.name)

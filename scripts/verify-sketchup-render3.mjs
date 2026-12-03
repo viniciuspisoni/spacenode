@@ -33,7 +33,7 @@ const PHOTO = { aspect: 1.7778, frameAspect: 1.7778, level: false };
 // Mesmo formato de lib/render3/plugin-catalog.ts (catálogo v11).
 const RENDER3 = {
   engines: [
-    { id: 'rigel', name: 'Rigel 3.0', nodes: 20, options: 2 },
+    { id: 'rigel', name: 'Rigel 3.0', nodes: 10, options: 1 },
     { id: 'antares', name: 'Antares 3.0', nodes: 15, options: 1 },
     { id: 'altair', name: 'Altair 3.0', nodes: 15, options: 1 },
     { id: 'sirius', name: 'Sirius 3.0', nodes: 30, options: 1 },
@@ -110,10 +110,9 @@ function result3(overrides = {}) {
     renderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     outputUrl: optionUrls[0], previewUrl: null, originalUrl: 'https://sketchup-fixture.invalid/source.png',
     options: [
-      { outputUrl: optionUrls[0], renderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', variant: 'base' },
-      { outputUrl: optionUrls[1], renderId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', variant: 'v2' },
+      { outputUrl: optionUrls[0], renderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', variant: 'v2' },
     ],
-    optionIndex: 0, failedOptions: 0, refunded: 0, nodesCharged: 20, totalBalance: 980,
+    optionIndex: 0, failedOptions: 0, refunded: 0, nodesCharged: 10, totalBalance: 990,
     engine: 'rigel', engineName: 'Rigel 3.0', light: 'original', fixtures: 'preserve', resolution: '2k',
     camera: CAMERA, photo: PHOTO, sceneName: 'Cozinha',
     conditioning: { render3: true, readingOk: true, materialsRequested: 0, materialsSent: 0, skipped: [] },
@@ -121,6 +120,19 @@ function result3(overrides = {}) {
     modelFingerprint: { entities: 12, definitions: 3, diag: 500 },
     ...overrides,
   };
+}
+
+// Nenhum motor gera 2 opções desde 03/12 (o Rigel passou a 1 imagem), mas o
+// painel segue genérico: quantas opções a rota devolver, tantas na tira.
+function result3Two(overrides = {}) {
+  return result3({
+    options: [
+      { outputUrl: optionUrls[0], renderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', variant: 'base' },
+      { outputUrl: optionUrls[1], renderId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', variant: 'v2' },
+    ],
+    nodesCharged: 20, totalBalance: 980,
+    ...overrides,
+  });
 }
 
 async function receive(page, event, payload) {
@@ -204,9 +216,9 @@ const cases = [
     assert.equal(await text(page, '#modeSwitch'), 'Motores clássicos →');
     assert.equal(await visible(page, '#rowScene'), false, 'no 3.0 não há Cena: a vista é lida');
     assert.ok(await visible(page, '#rowMaterials3'));
-    assert.equal(await text(page, '#rowOutputValue'), 'Rigel 3.0 · 20 nodes');
+    assert.equal(await text(page, '#rowOutputValue'), 'Rigel 3.0 · 10 nodes');
     assert.equal(await text(page, '#rowLightValue'), 'Original');
-    assert.equal(await text(page, '#generateMeta'), '20 nodes');
+    assert.equal(await text(page, '#generateMeta'), '10 nodes');
     assert.equal(await text(page, '#dockOutputText'), 'Rigel 3.0');
     assert.equal(await visible(page, '#toolSun'), false, 'o sol da barra é do clássico');
     assert.match(await text(page, '#L_description'), /^Acrescentar à cena/);
@@ -215,7 +227,7 @@ const cases = [
     await page.locator('#rowOutput').click();
     assert.ok(await sheetOpen(page, 'sheetEngine3'), 'Saída abre os motores 3.0');
     const cards = await page.locator('#engine3Cards button').allTextContents();
-    assert.deepEqual(cards, ['Rigel 3.020 nodes', 'Antares 3.015 nodes', 'Altair 3.015 nodes', 'Sirius 3.030 nodes']);
+    assert.deepEqual(cards, ['Rigel 3.010 nodes', 'Antares 3.015 nodes', 'Altair 3.015 nodes', 'Sirius 3.030 nodes']);
     assert.doesNotMatch(cards.join(' '), /por imagem|opç/i, 'só nome e preço do clique');
     await page.locator('#engine3Cards button', { hasText: 'Sirius' }).click();
     assert.equal(await text(page, '#generateMeta'), '30 nodes');
@@ -336,14 +348,24 @@ const cases = [
     return { page, errors };
   }],
 
-  ['rigel-two-options-side-by-side-and-the-choice-goes-to-the-file', async (context) => {
+  ['rigel-delivers-one-image-without-the-options-strip', async (context) => {
     const { page, errors } = await setup(context);
     await receive(page, 'result', result3());
+    await page.waitForFunction(() => document.getElementById('resultImage').naturalWidth > 0);
+    assert.equal(await visible(page, '#options3'), false, 'uma imagem: sem tira de opções');
+    assert.equal(await page.locator('#resultImage').getAttribute('src'), optionUrls[0]);
+    assert.equal(await visible(page, '#variationButton'), false, 'o 3.0 não tem variação ancorada');
+    return { page, errors };
+  }],
+
+  ['two-options-side-by-side-and-the-choice-goes-to-the-file', async (context) => {
+    const { page, errors } = await setup(context);
+    await receive(page, 'result', result3Two());
     await page.waitForFunction(() => document.getElementById('resultImage').naturalWidth > 0);
     assert.ok(await visible(page, '#options3'));
     assert.deepEqual(await page.locator('#options3 button span').allTextContents(), ['Opção 1', 'Opção 2']);
     assert.equal(await page.locator('#options3 button').nth(0).getAttribute('aria-checked'), 'true');
-    assert.equal(await visible(page, '#variationButton'), false, 'no 3.0 a 2ª chance é a 2ª opção');
+    assert.equal(await visible(page, '#variationButton'), false, 'o 3.0 não tem variação ancorada');
     await calls(page);
     await page.locator('#options3 button').nth(1).click();
     const sent = await calls(page);
@@ -356,8 +378,8 @@ const cases = [
     assert.deepEqual(current, { renderId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', optionIndex: 1 }, 'Editar/Ampliar/Animar seguem a opção escolhida');
 
     // Uma opção falhou: uma só imagem, sem tira, e o aviso do estorno.
-    await receive(page, 'result', result3({
-      id: 'r3-b', options: [result3().options[0]], failedOptions: 1, refunded: 10, nodesCharged: 10,
+    await receive(page, 'result', result3Two({
+      id: 'r3-b', options: [result3Two().options[0]], failedOptions: 1, refunded: 10, nodesCharged: 10,
     }));
     assert.equal(await visible(page, '#options3'), false);
     assert.match(await text(page, '#notice'), /Uma das opções falhou; devolvemos 10 nodes/);
@@ -387,7 +409,7 @@ const cases = [
     await receive(page, 'status', { stage: 'idle' });
     await page.locator('#modeSwitch').click();
     assert.equal(await text(page, '#mode3Title'), 'Renderizar 3.0');
-    assert.equal(await text(page, '#rowOutputValue'), 'Rigel 3.0 · 20 nodes');
+    assert.equal(await text(page, '#rowOutputValue'), 'Rigel 3.0 · 10 nodes');
     return { page, errors };
   }],
 
@@ -399,8 +421,8 @@ const cases = [
     await page.locator('.seg[data-tab="scenes"]').click();
     await page.locator('#scenesPills button').nth(0).click();
     await page.locator('#scenesPills button').nth(1).click();
-    assert.equal(await text(page, '#dockOutputText'), 'Rigel 3.0 · 20 nodes por cena');
-    assert.equal(await text(page, '#batchMeta'), '40 nodes');
+    assert.equal(await text(page, '#dockOutputText'), 'Rigel 3.0 · 10 nodes por cena');
+    assert.equal(await text(page, '#batchMeta'), '20 nodes');
     assert.match(await text(page, '#batchNote'), /Cada cena é lida na hora/);
     await calls(page);
     await page.locator('#batchButton').click();
@@ -411,7 +433,7 @@ const cases = [
     assert.equal(batch.payload.scenes.length, 2);
     assert.equal(batch.payload.samples3.length, 3);
     await receive(page, 'batchDone', {
-      results: [result3({ sceneName: 'Cozinha' }), result3({ id: 'r3-c', sceneName: 'Sala', options: [result3().options[0]] })],
+      results: [result3Two({ sceneName: 'Cozinha' }), result3({ id: 'r3-c', sceneName: 'Sala' })],
       errors: [], total: 2,
     });
     await page.locator('#batchSaveButton').click();
@@ -487,7 +509,7 @@ const cases = [
     const titles = await page.locator('#historyGrid img').evaluateAll((imgs) => imgs.map((i) => i.title));
     assert.match(titles[0], /^Rigel 3\.0 · 2K · /);
     assert.match(titles[1], /^Antares 3\.0 · 2K · /);
-    await receive(page, 'journal', { entries: [result3({ optionIndex: 1, outputUrl: optionUrls[1] })], account: 'fixture@example.invalid' });
+    await receive(page, 'journal', { entries: [result3Two({ optionIndex: 1, outputUrl: optionUrls[1] })], account: 'fixture@example.invalid' });
     const journal = await page.evaluate(() => Array.from(document.querySelectorAll('#journalList .rev .s')).map((e) => e.firstChild.textContent));
     assert.ok(journal.some((s) => /Rigel 3\.0/.test(s) && /Opção 2/.test(s)), `diário diz motor e opção: ${journal.join(' | ')}`);
     return { page, errors };
@@ -507,7 +529,7 @@ const cases = [
     await readView(page);
     assert.match(await text(page, '#notice'), /4 surfaces read/);
     assert.equal(await text(page, '#mat3Suggest'), 'Use the 3 suggestions from the model');
-    await receive(page, 'result', result3());
+    await receive(page, 'result', result3Two());
     assert.deepEqual(await page.locator('#options3 button span').allTextContents(), ['Option 1', 'Option 2']);
     return { page, errors };
   }],
