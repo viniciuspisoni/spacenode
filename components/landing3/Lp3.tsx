@@ -13,11 +13,18 @@ import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, shotSrcSet, type Office, type
 
 const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
 
-// "~30 s": mediana real de duration_ms dos renders concluídos nos 30 dias até
-// 30/11/2026 foi 34 s. Rever se o motor do 3.0 mudar o tempo.
+// Nodes de um render no Rigel 3.0, o motor padrão (1 imagem em 2K). Vem de
+// lib/render3/config.ts (PR #370), que ainda não está no main: quando entrar, importar
+// RENDER3_ENGINES.rigel.nodes daqui em vez de repetir o número.
+const RIGEL_NODES = 10
+const rendersFor = (nodes: number) => Math.floor(nodes / RIGEL_NODES).toLocaleString('pt-BR')
+
+// Só números que o 3.0 entrega (dono, 03/12/2026). Os motores do 3.0 saem em 2K e o tempo
+// deles ainda não foi medido em produção: o "~30 s" e o "4K" eram dos motores clássicos.
+// Quando houver mediana de duration_ms dos motores 3.0, trocar "Segundos" pelo valor medido.
 const FACTS = [
-  { value: '~30 s', label: 'do print ao render' },
-  { value: '4K', label: 'pronto para prancha e impressão' },
+  { value: 'Segundos', label: 'do print ao render, não horas' },
+  { value: '4', label: 'motores 3.0 para escolher o resultado' },
   { value: '0', label: 'GPU, instalação ou comando de IA' },
   { value: String(FREE_SIGNUP_NODES), label: 'nodes grátis para testar, sem cartão' },
 ] as const
@@ -64,8 +71,8 @@ const COMPANIES = [
 
 const STEPS = [
   { n: '01', title: 'Lê.', text: 'Antes do primeiro pixel, a IA descreve o seu print: cada superfície, cada material, cada luminária, de onde vem a luz.' },
-  { n: '02', title: 'Gera.', text: 'O render sai a partir dessa leitura, travado na sua câmera e na sua geometria. Nada de parede inventada.' },
-  { n: '03', title: 'Confere.', text: 'Enquadramento e exposição são checados contra o original. O que fugiu do projeto não chega até você.' },
+  { n: '02', title: 'Gera.', text: 'O render sai a partir dessa leitura, preso à sua câmera e à sua geometria.' },
+  { n: '03', title: 'Confere.', text: 'A SpaceNode compara o enquadramento e a exposição com o print original. Você confere os detalhes antes de apresentar ao cliente.' },
 ] as const
 
 const PAIR_SHOTS = PAIRS.map(key => SHOTS.find(s => s.key === key)).filter((s): s is Shot => !!s)
@@ -95,7 +102,11 @@ function Hero() {
           <span className={styles.heroVersion}>3.0</span>
         </p>
         <h1>Do SketchUp<br />ao real.</h1>
-        <p className={styles.heroScroll}>Role para ver <span aria-hidden="true">↓</span></p>
+        <p className={styles.heroLead}>Envie um print do seu projeto. A SpaceNode lê a cena, gera o render e confere o enquadramento.</p>
+        <a href={SIGNUP} className={styles.cta} data-cta-position="hero">Testar com meu projeto <span aria-hidden="true">→</span></a>
+        <p className={styles.heroFine}>
+          {FREE_SIGNUP_NODES} nodes grátis, sem cartão · print do SketchUp, Revit, Archicad ou Blender
+        </p>
       </div>
       <div className={styles.heroMeta}>
         <span>Render SpaceNode</span>
@@ -231,8 +242,8 @@ function Film() {
       <div className={styles.filmHead}>
         <p className={styles.eyebrow}>Feito na SpaceNode</p>
         <h2 id="lp3-film">
-          80 segundos.
-          <span>Do print ao render.</span>
+          Do print ao render.
+          <span>O processo num filme de 80 segundos.</span>
         </h2>
       </div>
       <div className={styles.filmMedia}>
@@ -366,6 +377,7 @@ function Gallery() {
               aspect={i === 0 ? '21 / 9' : '16 / 9'}
               // Abre mostrando quase todo o render; o print fica numa faixa à esquerda.
               start={16}
+              labels={['Print original', 'Render SpaceNode']}
               sizes={i === 0 ? '100vw' : '(max-width: 800px) 100vw, 50vw'}
             />
             <figcaption>
@@ -374,6 +386,10 @@ function Gallery() {
             </figcaption>
           </figure>
         ))}
+      </div>
+      <div className={styles.galleryCta}>
+        <a href={SIGNUP} className={styles.ctaSmall} data-cta-position="gallery">Testar com meu projeto</a>
+        <small>{FREE_SIGNUP_NODES} nodes grátis · sem cartão</small>
       </div>
     </section>
   )
@@ -520,11 +536,11 @@ function Plans() {
   const [billing, setBilling] = useState<BillingCycle>(ANNUAL_BILLING_ENABLED ? 'annual' : 'monthly')
   const annual = billing === 'annual'
   return (
-    <section className={styles.plans} aria-labelledby="lp3-plans">
+    <section className={styles.plans} aria-labelledby="lp3-plans" data-hide-sticky>
       <p className={styles.eyebrow}>Planos</p>
       <h2 id="lp3-plans">
         {ANNUAL_BILLING_ENABLED
-          ? <>Assine no anual.<span>Pague {ANNUAL_DISCOUNT_PERCENT}% menos o ano inteiro.</span></>
+          ? <>Escolha o plano<span>para o seu volume de projetos.</span></>
           : <>Comece grátis.<span>Assine quando fizer sentido.</span></>}
       </h2>
       {ANNUAL_BILLING_ENABLED && (
@@ -545,7 +561,10 @@ function Plans() {
               {plan.recommended && <em>Mais escolhido</em>}
               <span>{plan.description}</span>
             </div>
-            <div className={styles.planNodes}>{plan.nodes.toLocaleString('pt-BR')} <small>nodes/mês</small></div>
+            <div className={styles.planNodes}>
+              {plan.nodes.toLocaleString('pt-BR')} <small>nodes/mês</small>
+              <span>≈ {rendersFor(plan.nodes)} renders no Rigel 3.0</span>
+            </div>
             <div className={styles.planPrice}>
               {annual && <s>{brl(plan.monthlyPrice)}</s>}
               {brl(annual ? plan.annualMonthlyPrice : plan.monthlyPrice)} <small>/mês</small>
@@ -555,6 +574,9 @@ function Plans() {
           </li>
         ))}
       </ul>
+      <p className={styles.fineprint}>
+        Estimativa com o Rigel 3.0: {RIGEL_NODES} nodes por render em 2K. Outros motores e recursos (editar, ampliar, animar) consomem quantidades diferentes. Os {FREE_SIGNUP_NODES} nodes grátis dão ≈ {rendersFor(FREE_SIGNUP_NODES)} renders.
+      </p>
       <p className={styles.fineprint}>{NODES_ROLLOVER_COPY_LANDING}</p>
     </section>
   )
@@ -578,7 +600,7 @@ function Faq() {
 
 function Close() {
   return (
-    <section className={styles.close}>
+    <section className={styles.close} data-hide-sticky>
       <h2>Renderize<br />o próximo.</h2>
       <a href={SIGNUP} className={styles.cta}>Começar grátis <span aria-hidden="true">→</span></a>
       <small>80 nodes grátis · sem cartão</small>
@@ -590,13 +612,28 @@ function Close() {
 // da landing principal. Aparece depois da abertura e sobe acima do aviso de consentimento
 // (--sn-consent-h, publicado por components/analytics/ConsentBanner.tsx).
 function StickyCta() {
-  const [visible, setVisible] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [covered, setCovered] = useState(false)
   useEffect(() => {
-    const onScroll = () => setVisible(window.scrollY > window.innerHeight * 0.9)
+    const onScroll = () => setScrolled(window.scrollY > window.innerHeight * 0.9)
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    // Planos e fecho já têm botões próprios: ali o botão fixo seria o terceiro na tela.
+    const inView = new Set<Element>()
+    const io = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (e.isIntersecting) inView.add(e.target)
+        else inView.delete(e.target)
+      }
+      setCovered(inView.size > 0)
+    })
+    document.querySelectorAll('[data-hide-sticky]').forEach(el => io.observe(el))
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      io.disconnect()
+    }
   }, [])
+  const visible = scrolled && !covered
   return (
     <div className={styles.stickyCta} data-cta-position="sticky" data-visible={visible} aria-hidden={!visible}>
       <a href={SIGNUP} tabIndex={visible ? undefined : -1}>Começar grátis</a>
