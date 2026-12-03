@@ -81,9 +81,15 @@ const PAIR_SHOTS = PAIRS.map(key => SHOTS.find(s => s.key === key)).filter((s): 
 // A imagem inicial da página, escolhida pelo dono em 01/12/2026: render da
 // ENNE Arquitetura e Interiores (Natália Maggi). O print que a gerou aparece
 // mais abaixo, na cortina da seção Reveal.
+// Na tela em retrato a imagem cobre a altura e só uma faixa de ~1/5 da largura aparece:
+// o recorte "-retrato" (945 × 1181, a partir de x=937, no ponto de foco de 58%) tem a
+// mesma nitidez com um terço do peso. Recortes gerados com sharp a partir dos originais.
+const PORTRAIT = '(max-aspect-ratio: 4/5)'
 const HERO = {
   render: '/lp3/cozinha-jantar.webp',
+  renderPortrait: '/lp3/cozinha-jantar-retrato.webp',
   base: '/lp3/cozinha-jantar-base.webp',
+  basePortrait: '/lp3/cozinha-jantar-base-retrato.webp',
   scene: 'Cozinha com jantar',
   credit: 'ENNE Arquitetura e Interiores',
 }
@@ -92,8 +98,11 @@ const HERO = {
 function Hero() {
   return (
     <section className={styles.hero} aria-label="SpaceNode 3.0">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode, projeto da ${HERO.credit}`} fetchPriority="high" />
+      <picture>
+        <source media={PORTRAIT} srcSet={HERO.renderPortrait} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode, projeto da ${HERO.credit}`} fetchPriority="high" />
+      </picture>
       <div className={styles.heroShade} />
       <div className={styles.heroTitle}>
         <p className={styles.heroBrand}>
@@ -128,16 +137,22 @@ function Reveal() {
   return (
     <section ref={ref} className={styles.reveal} aria-label="Do print do SketchUp ao render">
       <div className={styles.heroStage}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode`} loading="lazy" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className={styles.heroImg}
-          src={HERO.base}
-          alt={`Print do SketchUp que gerou o render: ${HERO.scene.toLowerCase()}`}
-          loading="lazy"
-          style={{ clipPath: `inset(0 ${(1 - print) * 100}% 0 0)` }}
-        />
+        <picture>
+          <source media={PORTRAIT} srcSet={HERO.renderPortrait} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode`} loading="lazy" />
+        </picture>
+        <picture>
+          <source media={PORTRAIT} srcSet={HERO.basePortrait} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className={styles.heroImg}
+            src={HERO.base}
+            alt={`Print do SketchUp que gerou o render: ${HERO.scene.toLowerCase()}`}
+            loading="lazy"
+            style={{ clipPath: `inset(0 ${(1 - print) * 100}% 0 0)` }}
+          />
+        </picture>
         <div className={styles.heroShade} style={{ opacity: 0.45 }} />
         <div className={styles.heroLine} style={{ left: `${print * 100}%`, opacity: print > 0.001 && print < 0.999 ? 1 : 0 }} />
 
@@ -171,6 +186,21 @@ function Film() {
   const heardOnce = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(true)
+  // O poster do <video> baixa assim que a tag existe, e o filme fica logo abaixo da capa: o JPG
+  // de 1920 px (348 KB) disputava banda com a imagem do hero. Agora é WebP no tamanho da tela
+  // (960 px no celular, 1600 px acima) e só entra quando o filme chega perto.
+  const [poster, setPoster] = useState<string>()
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      setPoster(window.matchMedia('(max-width: 768px)').matches ? '/video/lp3-filme-poster-960.webp' : '/video/lp3-filme-poster-1600.webp')
+      io.disconnect()
+    }, { rootMargin: '600px 0px' })
+    io.observe(video)
+    return () => io.disconnect()
+  }, [])
 
   // Toca mudo quando entra na tela e pausa quando sai. Com movimento reduzido
   // não há autoplay: fica o poster e o botão toca.
@@ -232,7 +262,7 @@ function Film() {
       <div className={styles.filmMedia}>
         <video
           ref={videoRef}
-          poster="/video/lp3-filme-poster.jpg"
+          poster={poster}
           muted
           loop
           playsInline
@@ -581,12 +611,33 @@ function Faq() {
   )
 }
 
+// Fecho em tela cheia: a fachada da ENNE fecha o percurso que começou na cozinha do hero.
+// Uma ação só, a mesma da capa.
+const CLOSE = SHOTS.find(s => s.key === 'natalia-020')!
+
 function Close() {
   return (
-    <section className={styles.close} data-hide-sticky>
-      <h2>Renderize<br />o próximo.</h2>
-      <a href={SIGNUP} className={styles.cta}>Começar grátis <span aria-hidden="true">→</span></a>
-      <small>80 nodes grátis · sem cartão</small>
+    <section className={styles.close} data-hide-sticky aria-labelledby="lp3-close">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        className={styles.closeImg}
+        src={shotSrc(CLOSE.key)}
+        srcSet={`/lp3/galeria/m/${CLOSE.key}-960.webp 960w, ${shotSrc(CLOSE.key)} ${CLOSE.w}w`}
+        sizes="max(100vw, 213svh)"
+        alt={`${CLOSE.scene}, projeto de ${OFFICES[CLOSE.office]}, renderizada na SpaceNode`}
+        loading="lazy"
+        decoding="async"
+      />
+      <div className={styles.closeShade} />
+      <div className={styles.closeBody}>
+        <h2 id="lp3-close">Renderize<br />o próximo.</h2>
+        <a href={SIGNUP} className={styles.cta} data-cta-position="close">Testar com meu projeto <span aria-hidden="true">→</span></a>
+        <small>{FREE_SIGNUP_NODES} nodes grátis · sem cartão</small>
+      </div>
+      <div className={styles.heroMeta}>
+        <span>Render SpaceNode</span>
+        <span>{CLOSE.scene} · {OFFICES[CLOSE.office]}</span>
+      </div>
     </section>
   )
 }
