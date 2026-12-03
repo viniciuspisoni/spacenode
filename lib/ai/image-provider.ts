@@ -393,7 +393,7 @@ function gcpModelFor(falEndpoint: string): GcpModelMapping | null {
         supportsThinking: false,
       }
     case 'google/nano-banana-2.1/edit':
-      // Nano Banana 2.1 (Altair 3.0 do Renderizar 3.0). GA no Vertex desde
+      // Nano Banana 2.1 (Quasar 3.0 do Renderizar 3.0). GA no Vertex desde
       // 06/10/2026 com este id. Thinking fica de fora: o 3.0 não usa o knob.
       return {
         model: envModel('GCP_IMAGE_MODEL_NANO_BANANA_21', 'gemini-nano-banana-2.1'),
