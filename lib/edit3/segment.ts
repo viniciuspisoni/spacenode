@@ -10,6 +10,22 @@ import { fal } from '@fal-ai/client'
 import { EDIT3_MIN_SELECTION, type Edit3Kind } from './config'
 import { boxMask, coverage, grow, maskFromImage, removalMask, thinness, union } from './region'
 
+// Limite de tempo. Normal é 3–9 s por chamada; uma vez o SAM 3 + EVF somaram
+// 81 s na conferência. Cada tentativa tem 20 s e a seleção inteira 40 s; se
+// estourar, a tela pede a marcação com o pincel (mesmo caminho da seleção vazia).
+const ATTEMPT_MS = 20_000
+const TOTAL_MS = 40_000
+
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, parent: AbortSignal): Promise<T> {
+  const signal = AbortSignal.any([AbortSignal.timeout(ms), parent])
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error('tempo esgotado'))
+    if (signal.aborted) return onAbort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    run(signal).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
+}
+
 export class Edit3SelectionEmpty extends Error {
   constructor() { super('seleção vazia') }
 }
@@ -19,17 +35,18 @@ function falReady() {
   fal.config({ credentials: process.env.FAL_KEY })
 }
 
-async function fetchBuf(url: string): Promise<Buffer> {
-  const r = await fetch(url)
+async function fetchBuf(url: string, signal?: AbortSignal): Promise<Buffer> {
+  const r = await fetch(url, { signal })
   if (!r.ok) throw new Error(`download da máscara ${r.status}`)
   return Buffer.from(await r.arrayBuffer())
 }
 
 /** SAM 3 por texto: junta as máscaras com nota ≥ 0,3 (ou a melhor, se nenhuma passa). */
-async function sam3(imageUrl: string, prompt: string, w: number, h: number): Promise<Uint8Array> {
+async function sam3(imageUrl: string, prompt: string, w: number, h: number, signal: AbortSignal): Promise<Uint8Array> {
   falReady()
   const r = await fal.subscribe('fal-ai/sam-3/image', {
     input: { image_url: imageUrl, prompt, apply_mask: false, return_multiple_masks: true, max_masks: 3, include_scores: true } as never,
+    abortSignal: signal,
   })
   const data = r.data as { masks?: Array<{ url: string }>; scores?: number[] }
   const masks = data.masks ?? []
@@ -37,15 +54,15 @@ async function sam3(imageUrl: string, prompt: string, w: number, h: number): Pro
   let idx = masks.map((_, i) => i).filter(i => (scores[i] ?? 0) >= 0.3)
   if (!idx.length && masks.length) idx = [scores.indexOf(Math.max(...scores))]
   let m = new Uint8Array(w * h)
-  for (const i of idx) m = union(m, await maskFromImage(await fetchBuf(masks[i].url), w, h)) as Uint8Array<ArrayBuffer>
+  for (const i of idx) m = union(m, await maskFromImage(await fetchBuf(masks[i].url, signal), w, h)) as Uint8Array<ArrayBuffer>
   return m
 }
 
-async function evf(imageUrl: string, prompt: string, w: number, h: number): Promise<Uint8Array> {
+async function evf(imageUrl: string, prompt: string, w: number, h: number, signal: AbortSignal): Promise<Uint8Array> {
   falReady()
-  const r = await fal.subscribe('fal-ai/evf-sam', { input: { image_url: imageUrl, prompt, mask_only: true, fill_holes: true } as never })
+  const r = await fal.subscribe('fal-ai/evf-sam', { input: { image_url: imageUrl, prompt, mask_only: true, fill_holes: true } as never, abortSignal: signal })
   const url = (r.data as { image?: { url: string } }).image?.url
-  return url ? maskFromImage(await fetchBuf(url), w, h) : new Uint8Array(w * h)
+  return url ? maskFromImage(await fetchBuf(url, signal), w, h) : new Uint8Array(w * h)
 }
 
 export interface Edit3Selection {
@@ -61,18 +78,19 @@ export async function selectByText(
   imageUrl: string, alvoEn: string, alvoSimplesEn: string, w: number, h: number,
 ): Promise<Edit3Selection> {
   let calls = 0
-  const tries: Array<[Edit3Selection['via'], () => Promise<Uint8Array>]> = [
-    ['sam3', () => sam3(imageUrl, alvoEn, w, h)],
-    ['evf', () => evf(imageUrl, alvoEn, w, h)],
+  const tries: Array<[Edit3Selection['via'], (signal: AbortSignal) => Promise<Uint8Array>]> = [
+    ['sam3', sig => sam3(imageUrl, alvoEn, w, h, sig)],
+    ['evf', sig => evf(imageUrl, alvoEn, w, h, sig)],
   ]
   if (alvoSimplesEn && alvoSimplesEn.toLowerCase() !== alvoEn.toLowerCase()) {
-    tries.push(['sam3-simples', () => sam3(imageUrl, alvoSimplesEn, w, h)])
+    tries.push(['sam3-simples', sig => sam3(imageUrl, alvoSimplesEn, w, h, sig)])
   }
+  const total = AbortSignal.timeout(TOTAL_MS)
   for (const [via, run] of tries) {
-    if (!alvoEn) break
+    if (!alvoEn || total.aborted) break
     calls++
     try {
-      const m = await run()
+      const m = await withTimeout(run, ATTEMPT_MS, total)
       if (coverage(m) >= EDIT3_MIN_SELECTION) return { mask: m, via, calls }
     } catch (err) {
       console.warn(`[edit3] seleção ${via} falhou:`, String((err as Error)?.message ?? err).slice(0, 160))
