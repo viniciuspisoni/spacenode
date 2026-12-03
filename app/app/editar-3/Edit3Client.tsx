@@ -1,0 +1,475 @@
+'use client'
+
+// Editar 3.0 — a tela aprovada pelo dono em 02/12 (canvas "Editar 3.0 — tela"):
+//   1. Pedir: a imagem no palco e uma caixa "diga o que mudar", com atalhos
+//      que só preenchem o texto e a amostra opcional
+//   2. Conferir: a IA diz o que entendeu ("Vou …"), a área aparece em azul e o
+//      botão mostra o preço. Errou? "Não é isso" ou o pincel. Nada é cobrado aqui.
+//   3. Escolher: as opções lado a lado, "Usar esta" vira a nova base e entra
+//      nas versões; "Tentar de novo" custa o mesmo que o pedido
+// Marcar à mão é opcional e fica num canto do palco.
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { uploadDirect } from '@/lib/storage/direct-upload-client'
+import { shrinkImageFile } from '@/lib/browser/shrink-image'
+
+const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp']
+const SELECT_RGBA = 'rgba(156, 195, 255, 0.45)'
+const SHORTCUTS = [
+  'Trocar o piso por ',
+  'Pintar a parede de ',
+  'Remover ',
+  'Acender as luminárias, clima de noite',
+  'Deixar a imagem mais clara',
+]
+
+type Tool = 'none' | 'brush' | 'eraser'
+
+interface Plan {
+  kind: string
+  label: string
+  nodes: number
+  options: number
+  resumo: string
+  maskUrl: string | null
+  paintHex: string | null
+  darker: boolean
+}
+
+interface Version { url: string; label: string }
+interface Output { url: string; jobId: string | null; attempt: number }
+
+function downloadImage(url: string) {
+  const name = 'spacenode-edicao.png'
+  const a = document.createElement('a')
+  a.href = `/api/download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(name)}`
+  a.download = name
+  document.body.appendChild(a); a.click(); document.body.removeChild(a)
+}
+
+export default function Edit3Client({ initialCredits }: { initialCredits: number }) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const sampleRef = useRef<HTMLInputElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const viewRef = useRef<HTMLCanvasElement>(null)
+  /** Máscara no tamanho natural da imagem: branco opaco = selecionado. */
+  const maskRef = useRef<HTMLCanvasElement | null>(null)
+  const drawingRef = useRef(false)
+
+  const [credits, setCredits] = useState(initialCredits)
+  const [baseUrl, setBaseUrl] = useState<string | null>(null)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const [versions, setVersions] = useState<Version[]>([])
+
+  const [instruction, setInstruction] = useState('')
+  const [sample, setSample] = useState<{ url: string; name: string } | null>(null)
+  const [uploadingSample, setUploadingSample] = useState(false)
+
+  const [plan, setPlan] = useState<Plan | null>(null)
+  const [planning, setPlanning] = useState(false)
+  const [tool, setTool] = useState<Tool>('none')
+  const [drawn, setDrawn] = useState(false)
+
+  const [editing, setEditing] = useState(false)
+  const [outputs, setOutputs] = useState<Output[]>([])
+  const [showOriginal, setShowOriginal] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // ── Máscara: desenho no canvas de exibição ────────────────────────────────
+  const redraw = useCallback(() => {
+    const view = viewRef.current, img = imgRef.current, mask = maskRef.current
+    if (!view || !img) return
+    const rect = img.getBoundingClientRect()
+    view.width = Math.max(1, Math.round(rect.width))
+    view.height = Math.max(1, Math.round(rect.height))
+    const ctx = view.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, view.width, view.height)
+    if (!mask || outputs.length) return
+    ctx.drawImage(mask, 0, 0, view.width, view.height)
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = SELECT_RGBA
+    ctx.fillRect(0, 0, view.width, view.height)
+    ctx.globalCompositeOperation = 'source-over'
+  }, [outputs.length])
+
+  useEffect(() => {
+    redraw()
+    const onResize = () => redraw()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [redraw, plan, baseUrl])
+
+  const ensureMask = () => {
+    if (!size) return null
+    if (!maskRef.current || maskRef.current.width !== size.w || maskRef.current.height !== size.h) {
+      const c = document.createElement('canvas')
+      c.width = size.w; c.height = size.h
+      maskRef.current = c
+    }
+    return maskRef.current
+  }
+
+  /** Carrega a máscara do servidor (preto/branco) como alfa no canvas da máscara. */
+  const loadMask = useCallback(async (url: string) => {
+    if (!size) return
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.src = url
+    await img.decode()
+    const tmp = document.createElement('canvas')
+    tmp.width = size.w; tmp.height = size.h
+    const t = tmp.getContext('2d')!
+    t.drawImage(img, 0, 0, size.w, size.h)
+    const data = t.getImageData(0, 0, size.w, size.h)
+    for (let i = 0; i < data.data.length; i += 4) {
+      const on = data.data[i] > 127
+      data.data[i] = data.data[i + 1] = data.data[i + 2] = 255
+      data.data[i + 3] = on ? 255 : 0
+    }
+    t.putImageData(data, 0, 0)
+    maskRef.current = tmp
+    redraw()
+  }, [size, redraw])
+
+  const paintAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const view = viewRef.current, mask = ensureMask()
+    if (!view || !mask || tool === 'none') return
+    const rect = view.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width) * mask.width
+    const y = ((e.clientY - rect.top) / rect.height) * mask.height
+    const ctx = mask.getContext('2d')!
+    ctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over'
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.arc(x, y, Math.min(mask.width, mask.height) * 0.025, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalCompositeOperation = 'source-over'
+    setDrawn(true)
+    redraw()
+  }
+
+  const maskDataUrl = (): string | null => {
+    const mask = maskRef.current
+    if (!mask || !drawn) return null
+    const out = document.createElement('canvas')
+    out.width = mask.width; out.height = mask.height
+    const ctx = out.getContext('2d')!
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, out.width, out.height)
+    ctx.drawImage(mask, 0, 0)
+    return out.toDataURL('image/png')
+  }
+
+  const resetSelection = () => {
+    setPlan(null); setDrawn(false); setTool('none')
+    maskRef.current = null
+    redraw()
+  }
+
+  // ── Imagem ────────────────────────────────────────────────────────────────
+  const handleFile = async (file: File) => {
+    if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
+    setError(null); setNotice(null); setOutputs([]); resetSelection(); setVersions([])
+    setPreparing(true); setBaseUrl(URL.createObjectURL(file)); setSize(null)
+    try {
+      // Arquivo grande (render 4K em PNG): reduz no navegador até 4096 px, o
+      // mesmo teto do servidor. Sem isso o upload passa do limite da área.
+      const ready = await shrinkImageFile(file, { maxSide: 4096, maxBytes: 14 * 1024 * 1024 })
+      const { key } = await uploadDirect(ready, 'render-source', {}, { confirm: false })
+      const res = await fetch('/api/edit3/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceKey: key }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.inputUrl) throw new Error(data?.error ?? 'Não foi possível preparar a imagem.')
+      setBaseUrl(data.inputUrl)
+      setSize({ w: data.width, h: data.height })
+      setVersions([{ url: data.inputUrl, label: 'Original' }])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível preparar a imagem.')
+      setBaseUrl(null)
+    } finally {
+      setPreparing(false)
+    }
+  }
+
+  const handleSample = async (file: File) => {
+    if (!IMAGE_MIME.includes(file.type)) { setError('A amostra deve ser JPG, PNG ou WebP.'); return }
+    setUploadingSample(true); setError(null)
+    try {
+      // A amostra só precisa de cor e desenho: 2048 px e 7 MB bastam (área de 8 MB).
+      const ready = await shrinkImageFile(file, { maxSide: 2048, maxBytes: 7 * 1024 * 1024 })
+      const { url } = await uploadDirect(ready, 'render-material', {}, { confirm: true })
+      if (url) { setSample({ url, name: file.name }); setPlan(null) }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha ao enviar a amostra.')
+    } finally {
+      setUploadingSample(false)
+    }
+  }
+
+  // ── Conferir (grátis) ─────────────────────────────────────────────────────
+  const handlePlan = async () => {
+    if (!baseUrl || !size || planning || instruction.trim().length < 3) return
+    setError(null); setNotice(null); setPlanning(true)
+    try {
+      const res = await fetch('/api/edit3/plan', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputUrl: baseUrl, instruction, sampleUrl: sample?.url ?? null, maskDataUrl: maskDataUrl() }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        if (data?.needsMark) setTool('brush')
+        throw new Error(data?.error ?? 'Não consegui conferir o pedido.')
+      }
+      setPlan(data as Plan); setDrawn(false); setTool('none')
+      if (data.maskUrl) await loadMask(data.maskUrl)
+      else { maskRef.current = null; redraw() }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não consegui conferir o pedido.')
+    } finally {
+      setPlanning(false)
+    }
+  }
+
+  // ── Editar (cobra) ────────────────────────────────────────────────────────
+  const runEdit = async (attempt: 1 | 2) => {
+    if (!plan || !baseUrl || editing) return
+    if (credits < plan.nodes) { setError('Nodes insuficientes.'); return }
+    setError(null); setNotice(null); setEditing(true); setShowOriginal(false)
+    try {
+      const res = await fetch('/api/edit3', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inputUrl: baseUrl, kind: plan.kind, instruction, maskUrl: plan.maskUrl,
+          paintHex: plan.paintHex, sampleUrl: sample?.url ?? null, darker: plan.darker, attempt,
+        }),
+      })
+      const data = await res.json().catch(() => null)
+      if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
+      if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos editar agora.')
+      const fresh: Output[] = data.outputs.map((o: { url: string; jobId: string | null }) => ({ ...o, attempt }))
+      setOutputs(prev => (attempt === 2 ? [...prev, ...fresh] : fresh))
+      if (data.failed > 0) setNotice(`Uma das opções falhou; devolvemos ${data.refunded} nodes.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não conseguimos editar agora.')
+    } finally {
+      setEditing(false)
+    }
+  }
+
+  const chooseResult = (o: Output) => {
+    setVersions(prev => [...prev, { url: o.url, label: plan?.label ?? 'Edição' }])
+    setBaseUrl(o.url)
+    setOutputs([]); setInstruction(''); setSample(null); resetSelection()
+  }
+
+  const onInstruction = (v: string) => {
+    setInstruction(v)
+    if (plan) { setPlan(null); if (!drawn) { maskRef.current = null; redraw() } }
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  const hasResults = outputs.length > 0
+  const busy = preparing || planning || editing
+  const ctaLabel = editing ? 'Editando…' : planning ? 'Conferindo…' : plan ? 'Editar' : drawn ? 'Conferir com a minha marcação' : 'Conferir'
+  const ctaDisabled = !baseUrl || !size || busy || uploadingSample || instruction.trim().length < 3
+
+  return (
+    <div style={S.page}>
+      <header style={S.header}>
+        <h1 style={S.title}>Editar</h1>
+        <span style={S.muted}>3.0 · versão interna</span>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
+          {baseUrl && !busy && (
+            <button type="button" className="spn-ghost" onClick={() => fileRef.current?.click()}>Trocar imagem</button>
+          )}
+          <Link href="/app/billing" className="spn-balance spn-glass spn-glass--raised" style={{ textDecoration: 'none' }}>
+            <span className="spn-balance-dot" aria-hidden />
+            <b>{credits}</b> nodes
+          </Link>
+        </span>
+      </header>
+
+      <div style={S.body}>
+        <main style={S.main}>
+          {hasResults ? (
+            <section aria-label="Resultados" style={{ display: 'grid', gap: 12 }}>
+              <div style={S.row}>
+                <b style={{ fontSize: 14 }}>“{instruction}”</b>
+                <span style={S.muted}>{plan ? `${plan.nodes} nodes por tentativa` : ''}</span>
+                <button type="button" className="spn-ghost" style={{ marginLeft: 'auto' }}
+                  onPointerDown={() => setShowOriginal(true)} onPointerUp={() => setShowOriginal(false)} onPointerLeave={() => setShowOriginal(false)}>
+                  Segure para ver o original
+                </button>
+              </div>
+              <div style={S.grid}>
+                {outputs.map((o, i) => (
+                  <figure key={o.url} className="spn-glass" style={S.card}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={showOriginal ? baseUrl ?? o.url : o.url} alt={`Resultado ${i + 1}`} style={S.cardImg} />
+                    <figcaption style={S.row}>
+                      <b style={{ fontSize: 13 }}>{o.attempt === 2 ? 'Nova tentativa' : outputs.filter(x => x.attempt === 1).length > 1 ? `Opção ${i + 1}` : 'Resultado'}</b>
+                      <button type="button" className="spn-ghost" onClick={() => downloadImage(o.url)}>Baixar</button>
+                      <button type="button" className="spn-cta" style={{ width: 'auto', marginLeft: 'auto' }} onClick={() => chooseResult(o)}>Usar esta</button>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+              <div style={S.row}>
+                <button type="button" className="spn-ghost" disabled={editing || !plan} onClick={() => runEdit(2)}>
+                  {editing ? 'Tentando de novo…' : `Tentar de novo${plan?.nodes ? ` · ${plan.nodes} nodes` : ''}`}
+                </button>
+                <button type="button" className="spn-ghost" onClick={() => setOutputs([])}>Voltar ao pedido</button>
+                <span style={S.hint}>Escolha uma para continuar editando a partir dela.</span>
+              </div>
+            </section>
+          ) : (
+            <div className="spn-glass" style={S.stage}>
+              {baseUrl ? (
+                <div style={S.frame}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img ref={imgRef} src={baseUrl} alt="Imagem a editar" style={S.img} onLoad={redraw}
+                    crossOrigin={baseUrl.startsWith('blob:') ? undefined : 'anonymous'} />
+                  <canvas ref={viewRef} aria-hidden="true"
+                    style={{ ...S.overlay, cursor: tool === 'none' ? 'default' : 'crosshair', pointerEvents: tool === 'none' ? 'none' : 'auto' }}
+                    onPointerDown={e => { drawingRef.current = true; (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId); paintAt(e) }}
+                    onPointerMove={e => { if (drawingRef.current) paintAt(e) }}
+                    onPointerUp={() => { drawingRef.current = false; if (plan) setPlan(null) }} />
+                  {(preparing || planning || editing) && (
+                    <div style={S.busy} role="status">
+                      {preparing ? 'Preparando a imagem…' : planning ? 'Lendo o pedido e achando a área…' : `Editando${plan && plan.options > 1 ? ' duas opções' : ''}…`}
+                    </div>
+                  )}
+                  {size && !busy && (
+                    <div className="spn-glass" style={S.tools} role="toolbar" aria-label="Marcar à mão">
+                      <button type="button" style={{ ...S.tool, ...(tool === 'brush' ? S.toolOn : null) }} aria-pressed={tool === 'brush'}
+                        onClick={() => setTool(t => (t === 'brush' ? 'none' : 'brush'))}>Pincel</button>
+                      <button type="button" style={{ ...S.tool, ...(tool === 'eraser' ? S.toolOn : null) }} aria-pressed={tool === 'eraser'}
+                        onClick={() => setTool(t => (t === 'eraser' ? 'none' : 'eraser'))}>Borracha</button>
+                      {(drawn || plan?.maskUrl) && (
+                        <button type="button" style={S.tool} onClick={resetSelection}>Limpar</button>
+                      )}
+                    </div>
+                  )}
+                  {plan && !busy && (
+                    <div className="spn-glass" role="status" style={S.reading}>
+                      <span aria-hidden="true" style={S.dot} />
+                      <span style={{ fontSize: 14 }}>{plan.resumo}</span>
+                      <button type="button" className="spn-ghost" onClick={() => { resetSelection(); setTool('brush') }}>Não é isso</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button type="button" style={S.drop} onClick={() => fileRef.current?.click()}>
+                  <b>Envie a imagem que você quer editar</b>
+                  <span>Um render, uma foto ou um print. JPG, PNG ou WebP.</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {!hasResults && (
+            <form className="spn-glass" style={S.composer} aria-label="Pedido de edição" onSubmit={e => { e.preventDefault(); if (plan) runEdit(1); else handlePlan() }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {SHORTCUTS.map(s => (
+                  <button key={s} type="button" className="spn-pill" onClick={() => onInstruction(s)}>{s.replace(/ $/, '')}</button>
+                ))}
+              </div>
+              {sample && (
+                <div style={S.sample}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={sample.url} alt="Amostra anexada" style={S.sampleImg} />
+                  <span style={{ display: 'grid', gap: 2 }}>
+                    <span style={{ fontSize: 13 }}>{sample.name}</span>
+                    <span style={S.hint}>entra igual: cor, desenho e textura</span>
+                  </span>
+                  <button type="button" className="spn-ghost" aria-label="Tirar a amostra" onClick={() => { setSample(null); setPlan(null) }}>×</button>
+                </div>
+              )}
+              <label htmlFor="edit3-pedido" style={S.srOnly}>O que você quer mudar?</label>
+              <textarea id="edit3-pedido" className="spn-textarea" rows={2} maxLength={500} value={instruction}
+                placeholder="Diga o que mudar. Ex.: tira o quadro da parede" disabled={busy}
+                onChange={e => onInstruction(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!ctaDisabled) { if (plan) runEdit(1); else handlePlan() } } }} />
+              {error && <div className="spn-error" role="alert">{error}</div>}
+              {notice && <div className="spn-hint" role="status">{notice}</div>}
+              <div style={S.row}>
+                <button type="button" className="spn-ghost" disabled={busy || uploadingSample} onClick={() => sampleRef.current?.click()}>
+                  {uploadingSample ? 'Enviando amostra…' : 'Anexar amostra'}
+                </button>
+                <span style={S.hint}>
+                  {plan
+                    ? (plan.nodes ? 'Área errada? Use o pincel. Nada é cobrado até você editar.' : 'Esta edição é grátis.')
+                    : 'O preço aparece quando a IA entende o pedido.'}
+                </span>
+                <button type="submit" className="spn-cta" style={{ width: 'auto', marginLeft: 'auto' }} disabled={ctaDisabled}>
+                  {ctaLabel}{plan && !editing ? ` · ${plan.nodes ? `${plan.nodes} nodes` : 'grátis'}` : ''}
+                </button>
+              </div>
+            </form>
+          )}
+          {hasResults && error && <div className="spn-error" role="alert">{error}</div>}
+        </main>
+
+        <aside className="spn-glass" aria-label="Versões desta imagem" style={S.aside}>
+          <h2 style={S.asideTitle}>Versões desta imagem</h2>
+          {versions.length === 0 && <p style={S.hint}>Cada resultado que você escolher entra aqui e vira a base da próxima edição.</p>}
+          {versions.map((v, i) => (
+            <button key={v.url} type="button" style={{ ...S.version, ...(v.url === baseUrl ? S.versionOn : null) }}
+              disabled={busy} onClick={() => { setBaseUrl(v.url); setOutputs([]); resetSelection() }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={v.url} alt="" style={S.versionImg} />
+              <span style={{ display: 'grid', gap: 2, textAlign: 'left' }}>
+                <span style={{ fontSize: 13 }}>{i === 0 ? 'Original' : v.label}</span>
+                <span style={S.hint}>{v.url === baseUrl ? 'base atual' : 'voltar para esta'}</span>
+              </span>
+            </button>
+          ))}
+        </aside>
+      </div>
+
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+        onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = '' }} />
+      <input ref={sampleRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+        onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(f); e.target.value = '' }} />
+    </div>
+  )
+}
+
+const S: Record<string, React.CSSProperties> = {
+  page: { display: 'flex', flexDirection: 'column', gap: 14, padding: '18px 24px 24px', minHeight: '100%', boxSizing: 'border-box' },
+  header: { display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
+  title: { margin: 0, fontSize: 20, fontWeight: 600, letterSpacing: '-0.01em' },
+  muted: { fontSize: 13, color: 'var(--color-text-tertiary)' },
+  hint: { fontSize: 12.5, color: 'var(--color-text-tertiary)' },
+  body: { display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' },
+  main: { flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 },
+  stage: { position: 'relative', borderRadius: 'var(--r-card)', padding: 10, minHeight: 420, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  frame: { position: 'relative', display: 'inline-block', maxWidth: '100%' },
+  img: { display: 'block', maxWidth: '100%', maxHeight: '62vh', borderRadius: 12 },
+  overlay: { position: 'absolute', inset: 0, width: '100%', height: '100%', borderRadius: 12, touchAction: 'none' },
+  busy: { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 13, borderRadius: 12 },
+  tools: { position: 'absolute', left: 12, top: 12, display: 'flex', gap: 4, padding: 4, borderRadius: 14 },
+  tool: { minHeight: 40, padding: '0 12px', borderRadius: 10, border: 0, background: 'transparent', color: 'var(--color-text-secondary)', fontFamily: 'inherit', fontSize: 13, cursor: 'pointer' },
+  toolOn: { background: 'rgba(255,255,255,0.14)', color: 'var(--color-text-primary)' },
+  reading: { position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 12, padding: '8px 8px 8px 14px', borderRadius: 14, maxWidth: 'calc(100% - 40px)', flexWrap: 'wrap' },
+  dot: { width: 10, height: 10, borderRadius: 3, background: '#9CC3FF', boxShadow: '0 0 0 3px rgba(156,195,255,.25)', flexShrink: 0 },
+  drop: { width: '100%', minHeight: 380, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px dashed var(--glass-line-strong)', borderRadius: 12, background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 },
+  composer: { borderRadius: 'var(--r-card)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 },
+  row: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  sample: { display: 'flex', alignItems: 'center', gap: 10, padding: 6, borderRadius: 12, background: 'rgba(255,255,255,0.07)', alignSelf: 'flex-start' },
+  sampleImg: { width: 44, height: 44, objectFit: 'cover', borderRadius: 8 },
+  srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 },
+  card: { margin: 0, borderRadius: 'var(--r-card)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10 },
+  cardImg: { width: '100%', borderRadius: 12, display: 'block' },
+  aside: { flex: '1 1 220px', maxWidth: 300, borderRadius: 'var(--r-card)', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 },
+  asideTitle: { margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)' },
+  version: { display: 'flex', gap: 10, alignItems: 'center', padding: 8, borderRadius: 12, border: '0.5px solid var(--glass-line)', background: 'transparent', color: 'inherit', cursor: 'pointer', fontFamily: 'inherit' },
+  versionOn: { background: 'rgba(255,255,255,0.08)', borderColor: 'var(--glass-line-strong)' },
+  versionImg: { width: 72, height: 44, objectFit: 'cover', borderRadius: 8 },
+}
