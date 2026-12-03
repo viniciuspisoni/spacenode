@@ -156,6 +156,115 @@ export function removalMask(mask: Uint8Array, w: number, h: number, padFrac = 0.
   return out
 }
 
+/**
+ * Separa a seleção em áreas distantes (as duas cadeiras de um escritório).
+ *
+ * Um recorte só, em volta de tudo, pega o que está entre elas (a estante) e o
+ * motor se perde: inventa livros na cadeira, redesenha a outra (03/12). Cada
+ * área separada vai num recorte próprio.
+ *
+ * Partes vizinhas do mesmo objeto (encosto e cabeceira) ficam juntas: o vão
+ * entre as caixas, dividido pelo lado maior da parte MENOR, até `near` (0,5).
+ * Acima de `maxAreas`, junta as mais próximas. Migalhas (< `minFrac` da
+ * imagem) vão para a área mais perto.
+ */
+export function splitAreas(
+  mask: Uint8Array, w: number, h: number,
+  opts: { maxAreas?: number; near?: number; minFrac?: number } = {},
+): Uint8Array[] {
+  const maxAreas = opts.maxAreas ?? 3
+  const near = opts.near ?? 0.5
+  const minFrac = opts.minFrac ?? 0.0005
+
+  // Rotula numa grade reduzida (≤ ~1 MP): rápido e ignora frestas de 1 px.
+  const s = Math.max(1, Math.ceil(Math.sqrt((w * h) / 1_000_000)))
+  const gw = Math.ceil(w / s), gh = Math.ceil(h / s)
+  const grid = new Uint8Array(gw * gh)
+  for (let y = 0; y < h; y++) {
+    const gy = ((y / s) | 0) * gw
+    for (let x = 0; x < w; x++) if (mask[y * w + x] > 127) grid[gy + ((x / s) | 0)] = 1
+  }
+
+  type Box = { x0: number; y0: number; x1: number; y1: number; n: number }
+  const label = new Int32Array(gw * gh).fill(-1)
+  const boxes: Box[] = []
+  const stack: number[] = []
+  for (let i = 0; i < grid.length; i++) {
+    if (!grid[i] || label[i] >= 0) continue
+    const id = boxes.length
+    const b: Box = { x0: gw, y0: gh, x1: -1, y1: -1, n: 0 }
+    label[i] = id; stack.push(i)
+    while (stack.length) {
+      const c = stack.pop()!
+      const cx = c % gw, cy = (c / gw) | 0
+      b.n++
+      if (cx < b.x0) b.x0 = cx; if (cx > b.x1) b.x1 = cx
+      if (cy < b.y0) b.y0 = cy; if (cy > b.y1) b.y1 = cy
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue
+        const n = ny * gw + nx
+        if (grid[n] && label[n] < 0) { label[n] = id; stack.push(n) }
+      }
+    }
+    boxes.push(b)
+  }
+  if (boxes.length <= 1) return [mask]
+
+  // Grupos: cada componente começa no seu; junta enquanto valer a regra.
+  const group = boxes.map((_, i) => i)
+  const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i])))
+  const gbox = boxes.map(b => ({ ...b }))
+  const side = (b: Box) => Math.max(b.x1 - b.x0 + 1, b.y1 - b.y0 + 1)
+  const merged = (a: Box, b: Box): Box => ({
+    x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), n: a.n + b.n,
+  })
+  const join = (a: number, b: number) => { const ra = find(a), rb = find(b); gbox[ra] = merged(gbox[ra], gbox[rb]); group[rb] = ra }
+  const roots = () => [...new Set(group.map((_, i) => find(i)))]
+  // Vão entre as caixas relativo ao tamanho da parte menor (0 = encostadas).
+  const cost = (a: number, b: number) => {
+    const A = gbox[a], B = gbox[b]
+    const dx = Math.max(0, Math.max(A.x0, B.x0) - Math.min(A.x1, B.x1) - 1)
+    const dy = Math.max(0, Math.max(A.y0, B.y0) - Math.min(A.y1, B.y1) - 1)
+    return Math.max(dx, dy) / Math.min(side(A), side(B))
+  }
+  const minCells = (minFrac * w * h) / (s * s)
+
+  // 1) Migalhas vão para o grupo de menor custo.
+  for (const r of roots()) {
+    if (gbox[r].n >= minCells) continue
+    const others = roots().filter(o => o !== r && gbox[o].n >= minCells)
+    if (!others.length) continue
+    join(others.reduce((best, o) => (cost(r, o) < cost(r, best) ? o : best)), r)
+  }
+  // 2) Partes vizinhas se juntam; 3) acima do teto, junta as mais próximas.
+  for (;;) {
+    const rs = roots()
+    let best: [number, number, number] | null = null
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+      const c = cost(rs[i], rs[j])
+      if (!best || c < best[2]) best = [rs[i], rs[j], c]
+    }
+    if (!best || (best[2] > near && rs.length <= maxAreas)) break
+    join(best[0], best[1])
+  }
+
+  const rs = roots()
+  if (rs.length <= 1) return [mask]
+  const index = new Map(rs.map((r, i) => [r, i]))
+  const out = rs.map(() => new Uint8Array(w * h))
+  for (let y = 0; y < h; y++) {
+    const gy = ((y / s) | 0) * gw
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x
+      if (mask[p] <= 127) continue
+      const l = label[gy + ((x / s) | 0)]
+      if (l >= 0) out[index.get(find(l))!][p] = 255
+    }
+  }
+  return out
+}
+
 /** Menor espessura da caixa da máscara, em px (rodapé, perfil, fita). */
 export function thinness(mask: Uint8Array, w: number, h: number): number {
   const b = bboxOf(mask, w, h)

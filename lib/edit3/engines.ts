@@ -113,6 +113,26 @@ const maiUsd = (out: { width: number; height: number }, extra = 0) =>
 
 const featherFor = (kind: Edit3Kind) => (kind === 'inserir' || kind === 'amostra' || kind === 'remover' ? 3 : 1.5)
 
+/**
+ * Uma opção feita área por área: cada área separada num recorte próprio, uma
+ * depois da outra, sobre o resultado da anterior. Com uma área só, é o mesmo
+ * que runEdit3Option.
+ */
+export async function runEdit3Areas(input: Edit3RunInput, areas: Uint8Array[]): Promise<Edit3RunOutput> {
+  if (areas.length <= 1) return runEdit3Option(input)
+  let base = input.base
+  let usd = 0
+  const ids: string[] = []
+  let last: Edit3RunOutput | null = null
+  for (const mask of areas) {
+    last = await runEdit3Option({ ...input, base, mask })
+    base = last.png
+    usd += last.usd
+    if (last.requestId) ids.push(last.requestId)
+  }
+  return { ...last!, png: base, usd, requestId: ids.join(',') || null, region: null }
+}
+
 /** Uma opção. */
 export async function runEdit3Option(input: Edit3RunInput): Promise<Edit3RunOutput> {
   const { kind, engine, base, w, h, mask } = input

@@ -32,6 +32,8 @@ interface Plan {
   label: string
   nodes: number
   options: number
+  /** Áreas separadas (Móvel): cada uma no seu recorte, 1 resultado. */
+  areas?: number
   resumo: string
   maskUrl: string | null
   paintHex: string | null
@@ -407,7 +409,10 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
                   {plan && !busy && (
                     <div className="spn-glass" role="status" style={S.reading}>
                       <span aria-hidden="true" style={S.dot} />
-                      <span style={{ fontSize: 14 }}>{plan.resumo}</span>
+                      <span style={{ fontSize: 14 }}>
+                        {plan.resumo}
+                        {(plan.areas ?? 1) > 1 && <span style={{ display: 'block', fontSize: 12.5, opacity: 0.75 }}>{plan.areas} áreas separadas: edito uma de cada vez e devolvo 1 resultado.</span>}
+                      </span>
                       <button type="button" className="spn-ghost" onClick={() => { resetSelection(); setTool('brush') }}>Não é isso</button>
                     </div>
                   )}

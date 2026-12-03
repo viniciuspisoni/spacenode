@@ -24,10 +24,10 @@ import { uploadToStorage } from '@/lib/ai/image-provider'
 import { fetchStorageBuffer } from '@/lib/storage/fetch'
 import { canUseEdit3 } from '@/lib/edit3/access'
 import {
-  EDIT3_KINDS, EDIT3_MASK_AREA, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA, edit3Shares, isEdit3Kind,
+  EDIT3_KINDS, EDIT3_MASK_AREA, EDIT3_MAX_AREAS, edit3SplitsAreas, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA, edit3Shares, isEdit3Kind,
 } from '@/lib/edit3/config'
-import { Edit3EngineError, runEdit3Option } from '@/lib/edit3/engines'
-import { hexRgb, maskFromImage } from '@/lib/edit3/region'
+import { Edit3EngineError, runEdit3Areas } from '@/lib/edit3/engines'
+import { hexRgb, maskFromImage, splitAreas } from '@/lib/edit3/region'
 import { ownedUrl } from '@/lib/edit3/urls'
 
 // O bucket recusa objeto acima de 15 MB, e um PNG de 4096 px com textura
@@ -103,8 +103,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Não foi possível ler a imagem ou a área. Confira de novo.' }, { status: 400 })
   }
 
+  // Áreas separadas (duas cadeiras): um recorte por área, 1 opção, mesmo preço.
+  const areas = mask && edit3SplitsAreas(kind, engine) ? splitAreas(mask, w, h, { maxAreas: EDIT3_MAX_AREAS }) : (mask ? [mask] : [])
   const nodes = spec.nodes
-  const shares = edit3Shares(kind)
+  const shares = edit3Shares(kind, areas.length)
 
   // ── Débito ────────────────────────────────────────────────────────────────
   if (nodes > 0) {
@@ -119,10 +121,10 @@ export async function POST(req: NextRequest) {
   const runOption = async (share: number): Promise<OptionResult> => {
     const started = Date.now()
     try {
-      const out = await runEdit3Option({
+      const out = await runEdit3Areas({
         kind, engine, base, w, h, baseUrl: inputUrl, mask, instruction, paintHex, sampleUrl,
         darker: body.darker === true,
-      })
+      }, areas)
       const file = await fitForStorage(out.png)
       const url = await uploadToStorage(file.buffer, file.mime, user.id, EDIT3_RESULT_AREA)
       const ms = Date.now() - started
@@ -146,7 +148,7 @@ export async function POST(req: NextRequest) {
         completed_at: new Date().toISOString(),
       }).select('id').single()
       if (insertError) console.error('[edit3] insert em edit_v3_jobs falhou (imagem entregue sem Histórico):', insertError.code, insertError.message)
-      console.log(`[edit3] ok user=${user.id} kind=${kind} motor=${engine} tentativa=${attempt} usd=${out.usd.toFixed(4)} nodes=${share} ms=${ms}`)
+      console.log(`[edit3] ok user=${user.id} kind=${kind} motor=${engine} tentativa=${attempt} areas=${Math.max(1, areas.length)} usd=${out.usd.toFixed(4)} nodes=${share} ms=${ms}`)
       return { ok: true, url, jobId: row?.id ?? null, error: null, ms }
     } catch (err) {
       const message = String((err as Error)?.message ?? err).slice(0, 300)

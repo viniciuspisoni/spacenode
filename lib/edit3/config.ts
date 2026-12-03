@@ -104,8 +104,25 @@ export function edit3Nodes(kind: Edit3Kind): number {
 }
 
 /** Parte de cada opção (soma = total; a sobra vai para a 1ª). */
-export function edit3Shares(kind: Edit3Kind): number[] {
-  const { nodes, options } = EDIT3_KINDS[kind]
+/**
+ * Áreas separadas (duas cadeiras) vão cada uma no seu recorte. Só no Móvel com
+ * o Flash: a US$ 0,0135 por área, 3 áreas + leitura e seleção ≈ US$ 0,047,
+ * dentro da margem de 80% dos 10 nodes. Nos motores mais caros (Seedream, Bria,
+ * FLUX.2) a seleção segue num recorte só.
+ */
+export const EDIT3_MAX_AREAS = 3
+export function edit3SplitsAreas(kind: Edit3Kind, engine: Edit3Engine): boolean {
+  return kind === 'movel' && engine === 'flash'
+}
+
+/** Com várias áreas: 1 opção (cada área editada uma vez), mesmo preço. */
+export function edit3Options(kind: Edit3Kind, areas = 1): number {
+  return areas > 1 ? 1 : EDIT3_KINDS[kind].options
+}
+
+export function edit3Shares(kind: Edit3Kind, areas = 1): number[] {
+  const { nodes } = EDIT3_KINDS[kind]
+  const options = edit3Options(kind, areas)
   const base = Math.floor(nodes / options)
   return Array.from({ length: options }, (_, i) => base + (i === 0 ? nodes - base * options : 0))
 }

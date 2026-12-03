@@ -17,10 +17,11 @@ import { fetchStorageBuffer } from '@/lib/storage/fetch'
 import { uploadToStorage } from '@/lib/ai/image-provider'
 import { canUseEdit3 } from '@/lib/edit3/access'
 import {
-  EDIT3_KINDS, EDIT3_MASK_AREA, EDIT3_MIN_SELECTION, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA,
+  EDIT3_KINDS, EDIT3_MASK_AREA, EDIT3_MAX_AREAS, EDIT3_MIN_SELECTION, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA,
+  edit3Options, edit3SplitsAreas,
 } from '@/lib/edit3/config'
 import { kindFor, readEdit3, type Edit3Reading } from '@/lib/edit3/interpret'
-import { coverage, maskFromImage, maskPng } from '@/lib/edit3/region'
+import { coverage, maskFromImage, maskPng, splitAreas } from '@/lib/edit3/region'
 import { Edit3SelectionEmpty, applyKindRules, selectByBox, selectByText, type Edit3Selection } from '@/lib/edit3/segment'
 import { ownedUrl } from '@/lib/edit3/urls'
 
@@ -105,9 +106,11 @@ export async function POST(req: NextRequest) {
   // ── 4. Máscara final ────────────────────────────────────────────────────────
   let maskUrl: string | null = null
   let cov = 0
+  let areas = 1
   if (selection) {
     const finalMask = applyKindRules(kind, selection.mask, w, h)
     cov = coverage(finalMask)
+    if (edit3SplitsAreas(kind, spec.engine)) areas = splitAreas(finalMask, w, h, { maxAreas: EDIT3_MAX_AREAS }).length
     try {
       maskUrl = await uploadToStorage(await maskPng(finalMask, w, h), 'image/png', user.id, EDIT3_MASK_AREA)
     } catch (err) {
@@ -116,13 +119,14 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  console.log(`[edit3/plan] user=${user.id} tipo=${reading.tipo} kind=${kind} via=${selection?.via ?? '-'} cobertura=${(cov * 100).toFixed(1)}%`)
+  console.log(`[edit3/plan] user=${user.id} tipo=${reading.tipo} kind=${kind} via=${selection?.via ?? '-'} cobertura=${(cov * 100).toFixed(1)}% areas=${areas}`)
 
   return NextResponse.json({
     kind,
     label: spec.label,
     nodes: spec.nodes,
-    options: spec.options,
+    options: edit3Options(kind, areas),
+    areas,
     resumo: reading.resumo,
     maskUrl,
     coverage: cov,

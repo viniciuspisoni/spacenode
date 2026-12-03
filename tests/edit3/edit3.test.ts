@@ -1,9 +1,9 @@
 // Editar 3.0 — lógica pura (sem rede): preço, leitura, roteamento e região.
 import { describe, expect, it } from 'vitest'
-import { EDIT3_KINDS, edit3Nodes, edit3Shares, type Edit3Kind } from '@/lib/edit3/config'
+import { EDIT3_KINDS, EDIT3_MAX_AREAS, edit3Nodes, edit3Options, edit3Shares, edit3SplitsAreas, type Edit3Kind } from '@/lib/edit3/config'
 import { kindFor, parseEdit3Reading } from '@/lib/edit3/interpret'
 import { applyKindRules } from '@/lib/edit3/segment'
-import { bboxOf, boxMask, coverage, fitAspect, outputSize, planCrop, recolorInMask, recompose, removalMask } from '@/lib/edit3/region'
+import { bboxOf, boxMask, coverage, fitAspect, outputSize, planCrop, recolorInMask, recompose, removalMask, splitAreas } from '@/lib/edit3/region'
 
 describe('preço (tabela fechada pelo dono em 02/12)', () => {
   it('cada tipo custa o combinado', () => {
@@ -113,5 +113,44 @@ describe('região', () => {
     const out = await sharp(await recolorInMask(base, new Uint8Array([255, 255, 255, 0]), '#804020')).raw().toBuffer()
     expect(Array.from(out.subarray(9, 12))).toEqual([50, 60, 70])
     expect(Array.from(out.subarray(3, 6))).toEqual([128, 64, 32])
+  })
+})
+
+describe('áreas separadas (duas cadeiras, 03/12)', () => {
+  const W = 400, H = 200
+  const rect = (m: Uint8Array, x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = y0; y < y1; y++) m.fill(255, y * W + x0, y * W + x1)
+    return m
+  }
+  it('dois objetos longe um do outro viram duas áreas', () => {
+    const m = rect(rect(new Uint8Array(W * H), 20, 60, 70, 160), 320, 60, 370, 160)
+    const areas = splitAreas(m, W, H)
+    expect(areas).toHaveLength(2)
+    expect(areas.map(a => coverage(a)).reduce((x, y) => x + y)).toBeCloseTo(coverage(m), 6)
+  })
+  it('encosto e cabeceira da mesma cadeira ficam juntos', () => {
+    const m = rect(rect(new Uint8Array(W * H), 100, 30, 160, 60), 95, 70, 165, 170)
+    expect(splitAreas(m, W, H)).toHaveLength(1)
+  })
+  it('migalha não vira área própria', () => {
+    const m = rect(rect(new Uint8Array(W * H), 100, 40, 200, 160), 390, 5, 392, 7)
+    expect(splitAreas(m, W, H)).toHaveLength(1)
+  })
+  it('acima do teto junta as mais próximas', () => {
+    const m = new Uint8Array(W * H)
+    for (const x of [10, 90, 170, 250, 330]) rect(m, x, 80, x + 30, 120)
+    expect(splitAreas(m, W, H, { maxAreas: EDIT3_MAX_AREAS })).toHaveLength(EDIT3_MAX_AREAS)
+  })
+  it('só o Móvel com Flash separa; várias áreas = 1 opção pelo mesmo preço', () => {
+    expect(edit3SplitsAreas('movel', 'flash')).toBe(true)
+    expect(edit3SplitsAreas('piso', 'seedreamArk')).toBe(false)
+    expect(edit3SplitsAreas('amostra', 'flux2pro')).toBe(false)
+    expect(edit3Options('movel', 2)).toBe(1)
+    expect(edit3Shares('movel', 2)).toEqual([EDIT3_KINDS.movel.nodes])
+    expect(edit3Shares('movel')).toHaveLength(2)
+  })
+  it('3 áreas de Flash cabem na margem de 80% dos 10 nodes', () => {
+    const usd = EDIT3_MAX_AREAS * 0.0135 + 0.006
+    expect(1 - usd / (EDIT3_KINDS.movel.nodes * 0.02588)).toBeGreaterThan(0.8)
   })
 })
