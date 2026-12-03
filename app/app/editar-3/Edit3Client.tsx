@@ -48,7 +48,7 @@ function downloadImage(url: string) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Edit3Client({ initialCredits }: { initialCredits: number }) {
+export default function Edit3Client({ initialCredits, initialSource = null }: { initialCredits: number; initialSource?: string | null }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const sampleRef = useRef<HTMLInputElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
@@ -171,17 +171,23 @@ export default function Edit3Client({ initialCredits }: { initialCredits: number
   }
 
   // ── Imagem ────────────────────────────────────────────────────────────────
-  const handleFile = async (file: File) => {
+  const handleFile = (file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
-    setError(null); setNotice(null); setOutputs([]); resetSelection(); setVersions([])
-    setPreparing(true); setBaseUrl(URL.createObjectURL(file)); setSize(null)
-    try {
+    return prepareSource(URL.createObjectURL(file), async () => {
       // Arquivo grande (render 4K em PNG): reduz no navegador até 4096 px, o
       // mesmo teto do servidor. Sem isso o upload passa do limite da área.
       const ready = await shrinkImageFile(file, { maxSide: 4096, maxBytes: 14 * 1024 * 1024 })
       const { key } = await uploadDirect(ready, 'render-source', {}, { confirm: false })
+      return { sourceKey: key }
+    })
+  }
+
+  async function prepareSource(preview: string, body: () => Promise<{ sourceKey: string } | { sourceUrl: string }>) {
+    setError(null); setNotice(null); setOutputs([]); resetSelection(); setVersions([])
+    setPreparing(true); setBaseUrl(preview); setSize(null)
+    try {
       const res = await fetch('/api/edit3/prepare', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceKey: key }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await body()),
       })
       const data = await res.json().catch(() => null)
       if (!res.ok || !data?.inputUrl) throw new Error(data?.error ?? 'Não foi possível preparar a imagem.')
@@ -195,6 +201,16 @@ export default function Edit3Client({ initialCredits }: { initialCredits: number
       setPreparing(false)
     }
   }
+
+  // Imagem vinda do Histórico (?source=): o servidor baixa, confere o dono e
+  // hospeda na área do Editar 3.0, como um upload.
+  const loadedSourceRef = useRef(false)
+  useEffect(() => {
+    if (!initialSource || loadedSourceRef.current) return
+    loadedSourceRef.current = true
+    void prepareSource(initialSource, async () => ({ sourceUrl: initialSource }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSource])
 
   const handleSample = async (file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('A amostra deve ser JPG, PNG ou WebP.'); return }
@@ -310,7 +326,8 @@ export default function Edit3Client({ initialCredits }: { initialCredits: number
                 {outputs.map((o, i) => (
                   <figure key={o.url} className="spn-glass" style={S.card}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={showOriginal ? baseUrl ?? o.url : o.url} alt={`Resultado ${i + 1}`} style={S.cardImg} />
+                    <img src={showOriginal ? baseUrl ?? o.url : o.url} alt={`Resultado ${i + 1}`}
+                      style={outputs.length > 1 ? { ...S.cardImg, ...S.cardImgPair } : S.cardImg} />
                     <figcaption style={S.row}>
                       <b style={{ fontSize: 13 }}>{o.attempt === 2 ? 'Nova tentativa' : outputs.filter(x => x.attempt === 1).length > 1 ? `Opção ${i + 1}` : 'Resultado'}</b>
                       <button type="button" className="spn-ghost" onClick={() => downloadImage(o.url)}>Baixar</button>
@@ -466,7 +483,10 @@ const S: Record<string, React.CSSProperties> = {
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 },
   card: { margin: 0, borderRadius: 'var(--r-card)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10 },
-  cardImg: { width: '100%', borderRadius: 12, display: 'block' },
+  // Mesmo teto de altura do palco: sem ele, um resultado sozinho ocupava a
+  // largura toda e passava da tela. contain mantém a proporção dentro do teto.
+  cardImg: { width: '100%', height: 'auto', maxHeight: '62vh', objectFit: 'contain', borderRadius: 12, display: 'block' },
+  cardImgPair: { maxHeight: '46vh' },
   aside: { flex: '1 1 220px', maxWidth: 300, borderRadius: 'var(--r-card)', padding: 14, display: 'flex', flexDirection: 'column', gap: 10 },
   asideTitle: { margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)' },
   version: { display: 'flex', gap: 10, alignItems: 'center', padding: 8, borderRadius: 12, border: '0.5px solid var(--glass-line)', background: 'transparent', color: 'inherit', cursor: 'pointer', fontFamily: 'inherit' },
