@@ -9,6 +9,7 @@ import { POST_RESULT_VERSION } from '@/lib/onboarding/post-result'
 import { getPlanDisplayName } from '@/lib/plan-display'
 import { supportWhatsAppUrl } from '@/lib/support'
 import { EXTRA_NODE_PACKS, type ExtraPackSize } from '@/lib/extra-nodes'
+import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
 import { RowIcon, Segmented, SettingGroup, SettingRow, Sheet, summarize } from '@/components/app/glass'
 import {
   NODES_POLICY_COPY,
@@ -53,6 +54,11 @@ export interface CurrentContract {
   amount: number
   billing: BillingCycle
   grandfathered: boolean
+  /** Quem cobra. Anual do Asaas não tem portal: mostra até quando vale. */
+  provider?: 'stripe' | 'asaas'
+  /** Fim do contrato anual do Asaas (ISO). */
+  endsAt?: string
+  installments?: number
 }
 
 interface BillingClientProps {
@@ -83,8 +89,19 @@ type CheckoutPayload =
   | { type: 'plan';  id: PaidPlanId; billing: BillingCycle; resume?: boolean }
   | { type: 'extra'; id: ExtraPackSize }
 
+/** O anual aparece quando o Stripe o vende ou quando o Asaas está ligado. */
+const ANNUAL_ON_SALE = ANNUAL_BILLING_ENABLED || ASAAS_CHECKOUT_ENABLED
+
+/** Com o Asaas ligado, anual e nodes extras saem por ele (Pix ou cartão,
+ *  anual em até 12x). O mensal continua no Stripe. */
+function checkoutEndpoint(payload: CheckoutPayload): string {
+  if (!ASAAS_CHECKOUT_ENABLED) return '/api/stripe/checkout'
+  if (payload.type === 'extra') return '/api/asaas/checkout'
+  return payload.billing === 'annual' ? '/api/asaas/checkout' : '/api/stripe/checkout'
+}
+
 async function startCheckout(payload: CheckoutPayload): Promise<{ url?: string; error?: string }> {
-  const res = await fetch('/api/stripe/checkout', {
+  const res = await fetch(checkoutEndpoint(payload), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -186,7 +203,14 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
     if (r.error) { setError(r.error); setLoading(null); return }
     if (r.url) window.location.assign(r.url)
   }
-  const canManage = plan !== 'free' && !pooled
+  // O anual do Asaas não tem portal (nem renovação automática): a linha do
+  // plano mostra até quando ele vale, e mudanças passam pelo suporte.
+  const asaasContract = currentContract?.provider === 'asaas' ? currentContract : null
+  const canManage = plan !== 'free' && !pooled && !asaasContract
+  // Assinante do mensal olhando o anual: o card do plano atual vira opção de
+  // compra (a rota do Asaas só abre com a renovação do mensal desligada).
+  const canGoAnnual = billing === 'annual' && ASAAS_CHECKOUT_ENABLED && !pooled &&
+    currentContract?.provider === 'stripe' && currentContract.billing === 'monthly'
   // Só no mensal: o desconto é da primeira mensalidade.
   const showOffer = Boolean(offerEligible) && billing === 'monthly' && isLaunchOfferOpen()
   // Cancelou e ainda tem saldo acumulado: a contagem regressiva da janela.
@@ -326,7 +350,7 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
           <div style={{ display: 'flex', gap: 12, marginBottom: 18, alignItems: 'center', flexWrap: 'wrap' }}>
             {/* Mensal/anual reconfigura todo preço abaixo: é o eixo da tela e
                 fica na superfície, como segmentado. */}
-            {ANNUAL_BILLING_ENABLED && (
+            {ANNUAL_ON_SALE && (
               <Segmented
                 label="Ciclo de cobrança"
                 value={billing}
@@ -351,6 +375,12 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
               >
                 {loading === 'portal' ? 'Abrindo…' : 'Gerenciar assinatura →'}
               </button>
+            )}
+            {asaasContract?.endsAt && (
+              <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>
+                Anual pago até {new Date(asaasContract.endsAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
+                {asaasContract.installments && asaasContract.installments > 1 ? ` · ${asaasContract.installments}x no cartão` : ''}
+              </span>
             )}
           </div>
           {showOffer && (
@@ -394,7 +424,10 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
             gap: 12, alignItems: 'stretch',
           }}>
             {SELLABLE_PLANS.map(p => {
-              const current = p.id === plan
+              const isCurrentPlan = p.id === plan
+              // "Atual" como estado (sem botão), salvo quando dá para passar
+              // este mesmo plano para o anual.
+              const current = isCurrentPlan && !canGoAnnual
               const price = billing === 'annual' ? p.annualMonthlyPrice : p.monthlyPrice
               return (
                 <div key={p.id} id={`plan-${p.id}`} className="spn-glass" style={{
@@ -405,7 +438,7 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                   display: 'flex', flexDirection: 'column',
                 }}>
                   <div className="spn-field-label">
-                    {p.name}{current && <span style={{ color: 'var(--color-accent)', marginLeft: 6 }}>· atual</span>}
+                    {p.name}{isCurrentPlan && <span style={{ color: 'var(--color-accent)', marginLeft: 6 }}>· {current ? 'atual' : 'seu plano no mensal'}</span>}
                   </div>
                   {highlightedPlan === p.id && <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>Escolhido no seu resultado</p>}
                   <div style={{ fontSize: 28, fontWeight: 500, color: 'var(--color-text-primary)', letterSpacing: '-0.04em', marginBottom: 2, fontVariantNumeric: 'tabular-nums' }}>
@@ -431,8 +464,10 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                     </div>
                   )}
                   {billing === 'annual' && !current && (
-                    <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 12 }}>
-                      R$ {formatBRL(p.annualTotal)} cobrado uma vez por ano
+                    <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 12, lineHeight: 1.5 }}>
+                      {ASAAS_CHECKOUT_ENABLED
+                        ? <>R$ {formatBRL(p.annualTotal)} à vista no Pix ou em até 12x de R$ {formatBRL(p.annualTotal / 12)} no cartão, sem juros</>
+                        : <>R$ {formatBRL(p.annualTotal)} cobrado uma vez por ano</>}
                     </div>
                   )}
                   <p style={{ fontSize: 11, color: 'var(--color-text-tertiary)', lineHeight: 1.5, flex: 1, margin: '8px 0 16px' }}>
@@ -455,7 +490,9 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                       disabled={loading !== null}
                       style={{ opacity: loading && loading !== `plan-${p.id}` ? 0.5 : undefined }}
                     >
-                      {loading === `plan-${p.id}` ? 'redirecionando…' : `assinar ${p.name.toLowerCase()}`}
+                      {loading === `plan-${p.id}`
+                        ? 'redirecionando…'
+                        : isCurrentPlan ? 'passar para o anual' : `assinar ${p.name.toLowerCase()}`}
                     </button>
                   )}
                 </div>
@@ -506,6 +543,7 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
                     </div>
                     <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 14 }}>
                       Sem validade · R$ {pack.pricePerNode.toFixed(3)}/node
+                      {ASAAS_CHECKOUT_ENABLED && <><br />Pix ou cartão</>}
                     </div>
                     {/* Secundário ao plano: o avulso é a saída de quem já
                         assina, não a decisão principal desta tela. */}
@@ -530,7 +568,9 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
         {error && <div className="spn-error" style={{ marginTop: 16 }}>{error}</div>}
 
         <p style={{ marginTop: 32, textAlign: 'center', fontSize: 11, color: 'var(--color-text-quaternary)', lineHeight: 1.7 }}>
-          Cobranças seguras pelo Stripe. Cancele quando quiser.
+          {ASAAS_CHECKOUT_ENABLED
+            ? 'Mensal no cartão, pelo Stripe: cancele quando quiser. Anual e nodes extras no Pix ou no cartão, pelo Asaas.'
+            : 'Cobranças seguras pelo Stripe. Cancele quando quiser.'}
         </p>
       </div>
 
