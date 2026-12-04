@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import UpscaleCompare from '@/components/app/UpscaleCompare'
+import InsufficientNodesCta from '@/components/app/InsufficientNodesCta'
 import { RetocarImportModal } from '@/components/spaces/RetocarImportModal'
 import { Segmented } from '@/components/app/glass'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
@@ -103,6 +104,39 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
     try { loadFile(await urlToFile(picked.url)) } catch { setError('Não foi possível importar a imagem do histórico.') } finally { setImporting(false) }
   }
 
+  // Colar (Ctrl+V / ⌘V) em qualquer lugar da tela: o print vai direto da área
+  // de transferência, sem salvar arquivo. Campo de texto com foco fica de fora.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (loading) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      const item = Array.from(e.clipboardData?.items ?? []).find(i => i.kind === 'file' && i.type.startsWith('image/'))
+      const f = item?.getAsFile()
+      if (!f) return
+      e.preventDefault()
+      loadFile(f)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [loading])
+
+  // Soltar um arquivo em qualquer ponto do palco, com ou sem imagem carregada.
+  const dropHandlers = {
+    onDragOver: (e: React.DragEvent) => {
+      if (loading || !e.dataTransfer.types.includes('Files')) return
+      e.preventDefault(); setDragging(true)
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault(); setDragging(false)
+      const f = e.dataTransfer.files[0]
+      if (f && !loading) loadFile(f)
+    },
+  }
+
   const resetImage = () => {
     setFile(null); setPreview(null); setDims(null); setResult(null); setError(null)
     if (fileRef.current) fileRef.current.value = ''
@@ -112,6 +146,9 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
   const fits = dims ? fitsUpscale3(dims) : true
   const noneFits = dims !== null && !fits
   const canSubmit = !!file && !!dims && fits && credits >= nodes && !loading && !importing
+  // Sem saldo, o botão vira caminho para comprar (nada de botão morto). Não há
+  // escala mais barata para oferecer: 2× e 4× custam o mesmo.
+  const noNodes = !!file && fits && credits < nodes && !loading
 
   const handleSubmit = async () => {
     if (!file || !canSubmit) return
@@ -252,21 +289,25 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
 
         <div className="spn-dock spn-glass spn-glass--chrome">
           {error && <div className="spn-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
-          <div className="spn-cost">
-            <div className="spn-cost-figures">
-              <div className="spn-cost-main">{nodes} nodes</div>
-              <div className="spn-cost-sub" style={file && credits < nodes ? { color: 'var(--color-error)' } : undefined}>
-                {file ? `Saldo: ${credits} nodes` : 'envie uma imagem para começar'}
+          {noNodes ? (
+            <InsufficientNodesCta needed={nodes} available={credits} />
+          ) : (
+            <div className="spn-cost">
+              <div className="spn-cost-figures">
+                <div className="spn-cost-main">{nodes} nodes</div>
+                <div className="spn-cost-sub">
+                  {file ? `Saldo: ${credits} nodes` : 'envie uma imagem para começar'}
+                </div>
               </div>
+              <button type="button" className="spn-cta" onClick={handleSubmit} disabled={!canSubmit}>
+                {loading ? `Ampliando · ${elapsedS}s` : 'Ampliar'}
+              </button>
             </div>
-            <button type="button" className="spn-cta" onClick={handleSubmit} disabled={!canSubmit}>
-              {loading ? `Ampliando · ${elapsedS}s` : file && credits < nodes ? 'Sem nodes' : 'Ampliar'}
-            </button>
-          </div>
+          )}
         </div>
       </div>
 
-      <div className="spn-glass spn-render-stage" style={S.stage}>
+      <div className="spn-glass spn-render-stage" style={{ ...S.stage, ...(dragging && preview ? S.stageOn : null) }} {...dropHandlers}>
         <div style={S.stageBody}>
           <div style={S.topbar}>
             <span style={S.pageTitle}>{result ? 'RESULTADO' : 'IMAGEM'}</span>
@@ -309,19 +350,22 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
             <div style={S.frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={preview} alt="Imagem a ampliar" style={S.img} />
-              {loading && <div style={S.overlay} role="status">Ampliando… {elapsedS}s</div>}
+              {loading && (
+                <div style={S.overlay} role="status">
+                  <span>Ampliando… {elapsedS}s</span>
+                  <span style={{ fontSize: 11, opacity: 0.7 }}>costuma levar até 1 minuto</span>
+                </div>
+              )}
             </div>
           ) : (
             <button
               type="button"
               style={{ ...S.drop, ...(dragging ? S.dropOn : null) }}
               onClick={() => fileRef.current?.click()}
-              onDragOver={e => { e.preventDefault(); setDragging(true) }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={e => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) loadFile(f) }}
             >
               <b>{importing ? 'Carregando a imagem…' : 'Envie a imagem que quer ampliar'}</b>
-              <span>Render, foto ou planta · JPG, PNG ou WebP até 15 MB</span>
+              <span>Arraste aqui, clique para escolher ou cole (Ctrl+V / ⌘V)</span>
+              <span style={{ fontSize: 11.5, color: 'var(--color-text-tertiary)' }}>Render, foto ou planta · JPG, PNG ou WebP até 15 MB</span>
             </button>
           )}
 
@@ -357,7 +401,8 @@ const S: Record<string, React.CSSProperties> = {
   stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
   frame: { position: 'relative', flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   img: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 10 },
-  overlay: { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 13, borderRadius: 10, fontVariantNumeric: 'tabular-nums' },
+  overlay: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 13, borderRadius: 10, fontVariantNumeric: 'tabular-nums' },
+  stageOn: { outline: '1px dashed var(--color-border-focus)', outlineOffset: -6 },
   drop: { flex: 1, minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px dashed var(--glass-line-strong)', borderRadius: 12, background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 },
   dropOn: { borderColor: 'var(--color-border-focus)', background: 'var(--color-chip-hover)' },
   metaRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },

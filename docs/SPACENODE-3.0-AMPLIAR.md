@@ -18,6 +18,16 @@ como o do Editar.
   avisa quando isso acontece. Acima de 4096 px, as duas ficam desabilitadas.
 - Sem objetivo, modo, "Aprimorar" ou "Realçar". O servidor reconhece planta e
   desenho técnico sozinho e troca o motor por dentro, pelo mesmo preço.
+- A imagem entra de quatro jeitos: clique, arrastar para qualquer ponto do
+  palco (também por cima de uma imagem já carregada, para trocar), colar com
+  Ctrl+V / ⌘V (o print vai direto da área de transferência) ou importar do
+  Histórico.
+- Sem saldo, o botão vira o bloco de "Faltam X nodes" com o caminho para os
+  planos (`InsufficientNodesCta`), em vez de um "Sem nodes" apagado. Não há
+  escala mais barata para oferecer: 2× e 4× custam o mesmo.
+- Enquanto amplia, a tela avisa que costuma levar até 1 minuto. Depois, o
+  comparador mostra "Carregando a imagem em tamanho real…" até o arquivo
+  chegar: um 8K em PNG leva segundos até em localhost.
 - O clássico continua em `/app/upscale?classico=1` (e o plugin do SketchUp
   segue em `/api/upscale`).
 
@@ -89,6 +99,23 @@ imagens para o Bria. Nenhuma saída com moldura na borda. O 8K em PNG pesa de
 33 a 60 MB conforme a textura da cena: baixa bem no computador, demora no
 celular. Entregar em JPEG (o Bria tem `output_type: 'jpeg'`) é a alavanca se
 isso incomodar.
+
+## Formato da saída: PNG ou JPEG (em aberto, 04/12/2026)
+
+Hoje sai PNG, como no clássico (`lib/upscale/MEDICOES.md` §1: o JPEG padrão
+do fal perdia cor e nitidez). Medição sem custo sobre as saídas do smoke,
+recomprimindo o PNG do Bria com sharp (mozjpeg, cor cheia 4:4:4):
+
+| saída | PNG | JPEG q92 | JPEG q95 | PSNR q95 | ΔE76 médio q95 |
+|---|---|---|---|---|---|
+| render 8192×4608 | 37,9 MB | 3,6 MB | 5,2 MB | 47,4 dB | 0,74 |
+| retrato 6552×8192 | 57,7 MB | 5,5 MB | 8,1 MB | 46,8 dB | 0,77 |
+| print 8192×4608 | 31,8 MB | 3,2 MB | 4,6 MB | 47,6 dB | 0,55 |
+| render 4096×2304 | 10,8 MB | 1,2 MB | 1,7 MB | 46,4 dB | 0,79 |
+
+O JPEG q95 fica com ~14% do tamanho e a diferença não se vê (ΔE abaixo de 1),
+mas não é zero. Custaria ~3–4 s de codificação por 8K (medido nesta máquina;
+na Vercel pode ser mais). Planta seguiria em PNG: o JPEG borra traço fino. Decisão do dono.
 
 ## Para ligar
 
