@@ -131,6 +131,13 @@ deve ser mais rápido e a codificação, talvez mais lenta: conferir
 `encode_ms` no `upscale_meta`). PSNR contra o PNG do smoke anterior: 46,8 dB.
 No recorte em tamanho real (torneira, pano, bancada) os dois não se distinguem.
 
+Teste do dono (04/12, 2× de um render 2048×954): o storage do fal devolveu
+502 na re-hospedagem do JPEG e a reserva entregou o PNG de 11,6 MB. O mesmo
+arquivo, refeito logo depois, deu JPEG de 2,75 MB em 1,1 s e subiu 4 de 4
+vezes. Desde então todo upload no fal (origem e entrega) repete até 3 vezes
+em erro passageiro (5xx, 408, 429, rede), e o `upscale_meta` grava
+`upload_tries` e `encode_error` (o motivo, quando cai no PNG).
+
 ## Para ligar
 
 1. `UPSCALE3_ENABLED=1` na Vercel (Production) + redeploy. Abre só para a

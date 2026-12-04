@@ -5,7 +5,7 @@ import { RENDER3_USD_PER_NODE_CAP, RENDER3_USD_REVENUE_PER_NODE } from '@/lib/re
 import sharp from 'sharp'
 import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Attempts, upscale3Format } from '@/lib/upscale3/config'
 import { canUseUpscale3, upscale3FlagOn } from '@/lib/upscale3/access'
-import { encodeDelivery, sizeFix } from '@/lib/upscale3/engines'
+import { UPSCALE3_UPLOAD_RETRY_MS, encodeDelivery, isRetryableUpload, sizeFix, uploadWithRetry } from '@/lib/upscale3/engines'
 import {
   UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, availableFactors, defaultFactor, engineInput,
   engineMaxInputSide, fitsUpscale3, isUpscale3Factor, outputDims, reducedBeforeUpscale, resolutionTag,
@@ -179,6 +179,49 @@ describe('formato da entrega', () => {
     const jpg = await encodeDelivery(clear, { width: 16, height: 16 }, false, 'jpeg')
     const { channels } = await sharp(jpg).stats()
     expect(channels[0].mean).toBeGreaterThan(250)
+  })
+})
+
+describe('upload no fal', () => {
+  const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status })
+  // Upload falso: falha com os erros da fila e depois devolve a URL.
+  const flaky = (errors: unknown[]) => {
+    let calls = 0
+    const upload = async () => {
+      calls++
+      const err = errors.shift()
+      if (err) throw err
+      return 'https://fal.media/ok.jpg'
+    }
+    return { upload, calls: () => calls }
+  }
+
+  it('3 tentativas no total', () => {
+    expect(UPSCALE3_UPLOAD_RETRY_MS).toHaveLength(2)
+  })
+
+  it('o 502 passageiro do teste do dono é repetido e sobe na terceira', async () => {
+    const f = flaky([httpError(502), httpError(502)])
+    await expect(uploadWithRetry(f.upload, [0, 0])).resolves.toEqual({ url: 'https://fal.media/ok.jpg', tries: 3 })
+    expect(f.calls()).toBe(3)
+  })
+
+  it('desiste depois da terceira falha e devolve o último erro', async () => {
+    const f = flaky([httpError(502), httpError(503), httpError(500)])
+    await expect(uploadWithRetry(f.upload, [0, 0])).rejects.toThrow('HTTP 500')
+    expect(f.calls()).toBe(3)
+  })
+
+  it('erro de cliente não repete', async () => {
+    const f = flaky([httpError(401)])
+    await expect(uploadWithRetry(f.upload, [0, 0])).rejects.toThrow('HTTP 401')
+    expect(f.calls()).toBe(1)
+  })
+
+  it('o que conta como passageiro', () => {
+    for (const status of [500, 502, 503, 504, 408, 429]) expect(isRetryableUpload(httpError(status))).toBe(true)
+    for (const status of [400, 401, 403, 404, 413]) expect(isRetryableUpload(httpError(status))).toBe(false)
+    expect(isRetryableUpload(new TypeError('fetch failed'))).toBe(true)
   })
 })
 

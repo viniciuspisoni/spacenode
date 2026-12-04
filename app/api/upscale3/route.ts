@@ -11,13 +11,13 @@
 //   4. débito de UPSCALE3_NODES (preço único, 2× ou 4×)
 //   5. motor (com o Bria de reserva) → conferência do tamanho → JPEG q95 para
 //      foto/render/print, PNG para desenho técnico → Histórico
-//   6. falha depois do débito = estorno total
+//   6. falha depois do débito = estorno total. Os uploads no fal repetem até
+//      3 vezes em erro passageiro antes de contar como falha
 //
 // O Ampliar clássico (/api/upscale) segue intacto: o plugin do SketchUp e
 // /app/upscale?classico=1 continuam nele.
 
 import { NextRequest, NextResponse, after } from 'next/server'
-import { fal } from '@fal-ai/client'
 import sharp from 'sharp'
 import { trackSecondTool } from '@/lib/analytics/activation'
 import { getRequestUser } from '@/lib/auth/request-user'
@@ -31,15 +31,14 @@ import { classifySource, type SourceStats } from '@/lib/upscale/classify-source'
 import type { SourceKind } from '@/lib/upscale/types'
 import { canUseUpscale3 } from '@/lib/upscale3/access'
 import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Format } from '@/lib/upscale3/config'
-import { runUpscale3, Upscale3Error } from '@/lib/upscale3/engines'
+import { runUpscale3, Upscale3Error, uploadToFal } from '@/lib/upscale3/engines'
 import {
   UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, engineInput, fitsUpscale3, isUpscale3Factor,
   resultDims,
 } from '@/lib/upscale3/scale'
 
+// O fal é configurado em lib/upscale3/engines, que faz todos os uploads e chamadas.
 export const maxDuration = 300
-
-fal.config({ credentials: process.env.FAL_KEY })
 
 const px = (n: number) => n.toLocaleString('pt-BR')
 
@@ -140,7 +139,7 @@ export async function POST(req: NextRequest) {
   try {
     const baseName = sourceKey.split('/').pop() ?? 'origem.jpg'
     const fileName = mime === 'image/png' ? baseName.replace(/\.[^.]+$/, '') + '.png' : baseName
-    const inputUrl = await fal.storage.upload(new File([new Uint8Array(buffer)], fileName, { type: mime }))
+    const { url: inputUrl } = await uploadToFal(new File([new Uint8Array(buffer)], fileName, { type: mime }))
 
     const out = await runUpscale3({ imageUrl: inputUrl, input: work, factor, engine, format })
     const ms = Date.now() - started
@@ -185,6 +184,8 @@ export async function POST(req: NextRequest) {
         output_bytes: out.bytes,
         master_png_bytes: out.masterBytes,
         encode_ms: out.encodeMs,
+        upload_tries: out.uploadTries,
+        encode_error: out.encodeError,
         source_normalized: normalized,
         source_kind: sourceKind,
         source_stats: sourceStats,

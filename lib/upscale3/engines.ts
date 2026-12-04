@@ -12,7 +12,8 @@
 //   • formato da entrega (config.upscale3Format): foto, render e print saem
 //     em JPEG q95 recomprimido aqui; desenho técnico fica no PNG do motor.
 //   • a saída fica no CDN do fal, como no Ampliar clássico: um 8K passa dos
-//     15 MB do bucket do SpaceNode em PNG.
+//     15 MB do bucket do SpaceNode em PNG. Todo upload no storage do fal passa
+//     por uploadToFal, que repete em erro passageiro (502 no teste do dono).
 
 import { fal } from '@fal-ai/client'
 import sharp from 'sharp'
@@ -50,6 +51,10 @@ export interface Upscale3Output {
   masterBytes: number
   /** Tempo de ajuste + recompressão + re-hospedagem; 0 quando a saída do motor vai direto. */
   encodeMs: number
+  /** Tentativas de re-hospedagem no fal (0 quando a saída do motor vai direto). */
+  uploadTries: number
+  /** Por que a recompressão caiu no PNG do motor; null quando não caiu. */
+  encodeError: string | null
   /** A saída veio fora do tamanho exato e foi ajustada (SeedVR2). */
   resized: boolean
   estUsd: number
@@ -80,6 +85,42 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 interface FalImageOutput {
   image?: { url?: string }
   images?: { url?: string }[]
+}
+
+/** Espera antes de cada nova tentativa de upload: 3 tentativas no total. */
+export const UPSCALE3_UPLOAD_RETRY_MS = [700, 2000] as const
+
+const errorText = (err: unknown) => String((err as Error)?.message ?? err)
+
+/** 5xx, 408, 429 e erro sem status (rede) passam; os outros 4xx não mudam repetindo. */
+export function isRetryableUpload(err: unknown): boolean {
+  const status = (err as { status?: unknown })?.status
+  return typeof status !== 'number' || status >= 500 || status === 408 || status === 429
+}
+
+/**
+ * Repete um upload que falhou por erro passageiro. No teste do dono (04/12)
+ * o storage do fal devolveu 502 numa re-hospedagem, e o mesmo arquivo subiu 4
+ * de 4 vezes logo depois.
+ */
+export async function uploadWithRetry(
+  upload: () => Promise<string>,
+  delaysMs: readonly number[] = UPSCALE3_UPLOAD_RETRY_MS,
+): Promise<{ url: string; tries: number }> {
+  for (let i = 0; ; i++) {
+    try {
+      return { url: await upload(), tries: i + 1 }
+    } catch (err) {
+      if (i >= delaysMs.length || !isRetryableUpload(err)) throw err
+      console.warn(`[upscale3] upload no fal falhou (tentativa ${i + 1}), repetindo:`, errorText(err).slice(0, 160))
+      await new Promise(resolve => setTimeout(resolve, delaysMs[i]))
+    }
+  }
+}
+
+/** Sobe um arquivo no storage do fal, com as novas tentativas de uploadWithRetry. */
+export function uploadToFal(file: File) {
+  return uploadWithRetry(() => fal.storage.upload(file))
 }
 
 async function callEngine(id: Upscale3EngineId, imageUrl: string, factor: Upscale3Factor, estUsd: number) {
@@ -118,24 +159,29 @@ async function finish(url: string, want: Upscale3Dims, format: Upscale3Format) {
   const got = { width: meta.width ?? 0, height: meta.height ?? 0 }
   const fix = sizeFix(got, want)
   if (fix === 'reject') throw new Error(`saída ${got.width}×${got.height}, pedido ${want.width}×${want.height}`)
-  const asIs = { url, width: got.width, height: got.height, bytes: buf.byteLength, format: 'png' as const, masterBytes: buf.byteLength, encodeMs: 0, resized: false }
+  const asIs = {
+    url, width: got.width, height: got.height, bytes: buf.byteLength, format: 'png' as const,
+    masterBytes: buf.byteLength, encodeMs: 0, uploadTries: 0, encodeError: null, resized: false,
+  }
   if (fix === null && format === 'png') return asIs
 
   const started = Date.now()
   try {
     const out = await encodeDelivery(buf, want, fix === 'stretch', format)
     const [ext, type] = format === 'jpeg' ? ['jpg', 'image/jpeg'] : ['png', 'image/png']
-    const rehosted = await fal.storage.upload(new File([new Uint8Array(out)], `ampliada.${ext}`, { type }))
+    const rehosted = await uploadToFal(new File([new Uint8Array(out)], `ampliada.${ext}`, { type }))
     return {
-      url: rehosted, width: want.width, height: want.height, bytes: out.byteLength, format,
-      masterBytes: buf.byteLength, encodeMs: Date.now() - started, resized: fix === 'stretch',
+      url: rehosted.url, width: want.width, height: want.height, bytes: out.byteLength, format,
+      masterBytes: buf.byteLength, encodeMs: Date.now() - started, uploadTries: rehosted.tries,
+      encodeError: null, resized: fix === 'stretch',
     }
   } catch (err) {
     // Ampliação pronta e no tamanho certo: uma falha só na recompressão entrega
-    // o PNG do motor em vez de estornar o pedido.
+    // o PNG do motor em vez de estornar o pedido. O motivo vai para o Histórico.
     if (fix === null) {
-      console.warn('[upscale3] recompressão falhou, entrega o PNG do motor:', String((err as Error)?.message ?? err).slice(0, 200))
-      return asIs
+      const reason = errorText(err).slice(0, 200)
+      console.warn('[upscale3] recompressão falhou, entrega o PNG do motor:', reason)
+      return { ...asIs, encodeMs: Date.now() - started, encodeError: reason }
     }
     throw err
   }
@@ -163,7 +209,7 @@ export async function runUpscale3(req: {
       attempts.push({ engine: id, ok: true, ms: Date.now() - started, requestId, error: null })
       return { engine: id, endpoint: spec.endpoint, requestId, estUsd, attempts, ...done }
     } catch (err) {
-      const message = String((err as Error)?.message ?? err).slice(0, 300)
+      const message = errorText(err).slice(0, 300)
       console.error(`[upscale3] motor ${id} falhou:`, message)
       attempts.push({ engine: id, ok: false, ms: Date.now() - started, requestId, error: message })
     }
