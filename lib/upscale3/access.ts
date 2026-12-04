@@ -1,23 +1,23 @@
 // Ampliar 3.0 · acesso. SERVER-ONLY.
 //
-// Escondido até o lançamento, como o Renderizar e o Editar 3.0. Dois portões,
-// os dois obrigatórios:
-//   1. UPSCALE3_ENABLED=1 — flag privada de servidor, desligada por padrão.
-//   2. equipe interna (INTERNAL_STAFF_EMAILS ou profiles.role admin/support/owner).
+// Aberto a todo usuário logado desde 04/12/2026 (dono: "abra o Ampliar 3.0
+// para todos"), atrás de uma única chave, UPSCALE3_ENABLED=1 (flag privada de
+// servidor, desligada por padrão). Desligar a chave tira o 3.0 do ar sem deploy
+// de código: a página some, /api/upscale3 responde 404 e o menu Ampliar e o
+// botão "Ampliar" do Histórico voltam a abrir o clássico.
+// Até então havia um 2º portão (só equipe interna), como no Renderizar 3.0.
 // Checado na página /app/ampliar-3, no redirecionamento de /app/upscale e na
 // rota /api/upscale3 antes de upload, débito ou qualquer chamada paga.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { isInternalStaff } from '@/lib/auth/privileged'
 
 export function upscale3FlagOn(): boolean {
   return process.env.UPSCALE3_ENABLED === '1'
 }
 
 export async function canUseUpscale3(
-  admin: SupabaseClient,
+  _admin: SupabaseClient,
   user: { id: string; email?: string | null } | null | undefined,
 ): Promise<boolean> {
-  if (!upscale3FlagOn() || !user?.id) return false
-  return isInternalStaff(admin, user)
+  return upscale3FlagOn() && !!user?.id
 }

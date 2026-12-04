@@ -1,10 +1,11 @@
-// POST /api/upscale3 — Ampliar 3.0. Interno (lib/upscale3/access) até o lançamento.
+// POST /api/upscale3 — Ampliar 3.0. Aberto a todo usuário logado enquanto
+// UPSCALE3_ENABLED=1 (lib/upscale3/access).
 //
 // Corpo JSON: { sourceKey, factor: 2 | 4 }. A imagem sobe DIRETO pro Storage
 // (uploadDirect, área upscale-source); o binário não passa pela Vercel.
 //
 // Fluxo, na ordem:
-//   1. portão (flag + equipe) e validação — tudo antes de cobrar
+//   1. portão (flag + usuário logado) e validação — tudo antes de cobrar
 //   2. medidas REAIS no servidor (sharp) + orientação EXIF; entrada até 4096 px.
 //      No 4×, acima de 2048 px a imagem é reduzida antes, para sair com 8192 px
 //   3. classe da origem: desenho técnico puro → SeedVR2, o resto → Bria

@@ -240,15 +240,28 @@ describe('acesso', () => {
     else process.env.UPSCALE3_ENABLED = prev
   })
 
-  it('sem a flag ninguém entra, nem a equipe (e o banco nem é consultado)', async () => {
+  // O banco nunca é consultado: desde 04/12 não há portão de equipe.
+  const noDb = new Proxy({}, { get: () => { throw new Error('não devia consultar') } }) as never
+
+  it('sem a flag ninguém entra', async () => {
     delete process.env.UPSCALE3_ENABLED
     expect(upscale3FlagOn()).toBe(false)
-    const admin = new Proxy({}, { get: () => { throw new Error('não devia consultar') } })
-    expect(await canUseUpscale3(admin as never, { id: 'u1', email: 'x@y.z' })).toBe(false)
+    expect(await canUseUpscale3(noDb, { id: 'u1', email: 'x@y.z' })).toBe(false)
+  })
+
+  it('flag com valor diferente de "1" não liga', async () => {
+    process.env.UPSCALE3_ENABLED = 'true'
+    expect(await canUseUpscale3(noDb, { id: 'u1', email: 'x@y.z' })).toBe(false)
+  })
+
+  it('com a flag, todo usuário logado entra, de fora da equipe também', async () => {
+    process.env.UPSCALE3_ENABLED = '1'
+    expect(await canUseUpscale3(noDb, { id: 'u1', email: 'cliente@exemplo.com' })).toBe(true)
+    expect(await canUseUpscale3(noDb, { id: 'u2' })).toBe(true)
   })
 
   it('com a flag, sem usuário não entra', async () => {
     process.env.UPSCALE3_ENABLED = '1'
-    expect(await canUseUpscale3({} as never, null)).toBe(false)
+    expect(await canUseUpscale3(noDb, null)).toBe(false)
   })
 })

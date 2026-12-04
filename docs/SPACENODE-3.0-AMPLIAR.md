@@ -138,11 +138,19 @@ vezes. Desde então todo upload no fal (origem e entrega) repete até 3 vezes
 em erro passageiro (5xx, 408, 429, rede), e o `upscale_meta` grava
 `upload_tries` e `encode_error` (o motivo, quando cai no PNG).
 
-## Para ligar
+## No ar
 
-1. `UPSCALE3_ENABLED=1` na Vercel (Production) + redeploy. Abre só para a
-   equipe interna; o menu Ampliar e o botão "Ampliar" do Histórico passam a
-   levar a equipe ao 3.0.
-2. Smoke logado: um render 2K em 2× e 4×, um print e uma planta.
-3. No lançamento para todos, tirar o portão de equipe em `lib/upscale3/access.ts`
-   (como a PR #370 fez com o Renderizar 3.0).
+1. 04/12: `UPSCALE3_ENABLED=1` na Vercel (Production), aberto só para a equipe
+   (PR #402; reenvio no fal na #404).
+2. 04/12: smoke em produção, 2× de 1376×768 → 2752×1536 em JPEG de 0,88 MB
+   (PNG do motor: 5,4 MB), 8,1 s no total, 2,4 s de recompressão + envio na
+   Vercel, 10 nodes, sem reserva.
+3. 04/12: **aberto a todo usuário logado** (dono: "abra o Ampliar 3.0 para
+   todos"). O portão de equipe saiu de `lib/upscale3/access.ts`, como a PR #370
+   faz com o Renderizar 3.0. O menu Ampliar e o botão "Ampliar" do Histórico
+   levam todos ao 3.0; o clássico segue em `/app/upscale?classico=1` e o plugin
+   do SketchUp, em `/api/upscale`.
+
+Para tirar do ar sem deploy: apagar `UPSCALE3_ENABLED` na Vercel (Production) e
+redeployar. A página some, `/api/upscale3` responde 404 e o menu volta ao
+clássico.
