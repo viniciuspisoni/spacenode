@@ -79,12 +79,15 @@ const brl = (value: number) => `R$ ${value.toLocaleString('pt-BR', { maximumFrac
 // sem logo: evita guia de marca de cada uma e mantém a página tipográfica.
 // `v3: true` = entra com o 3.0. O dono decidiu em 30/11/2026 manter Anthropic
 // e Microsoft na lista; a página só vai ao ar junto com o 3.0, quando as duas
-// já rodam no Renderizar.
+// já rodam no Renderizar. A Meta (SAM 3, a seleção do Editar 3.0, PR #376) entrou
+// em 04/12/2026 por decisão do dono, já na página no ar, pelo mesmo critério:
+// faz parte do 3.0. O SAM 2 dos módulos antigos não conta.
 const COMPANIES = [
   { name: 'Google', models: 'Gemini · Nano Banana · Veo', role: 'Lê a cena, gera imagens e dá movimento aos ambientes.' },
   { name: 'OpenAI', models: 'GPT Image', role: 'Gera visualizações novas a partir do seu projeto.' },
   { name: 'Anthropic', models: 'Claude', role: 'Lê o print antes do render: paredes, materiais, luz.', v3: true },
   { name: 'Microsoft', models: 'MAI-Image', role: 'O motor de render fotorrealista do 3.0.', v3: true },
+  { name: 'Meta', models: 'SAM 3', role: 'Seleciona no render exatamente o que você quer mudar: o piso, a parede, a planta.', v3: true },
   { name: 'ByteDance', models: 'Seedream · Seedance', role: 'Cria e edita imagens fiéis ao desenho e as transforma em vídeo.' },
   { name: 'Kling AI', models: 'Kling', role: 'Transforma uma imagem do projeto em vídeo.' },
   { name: 'Topaz Labs', models: 'Topaz', role: 'Amplia e recupera detalhes até a impressão.' },
