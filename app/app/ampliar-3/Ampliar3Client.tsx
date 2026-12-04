@@ -32,6 +32,8 @@ interface Result {
   width: number
   height: number
   bytes: number | null
+  /** Foto/render/print em JPEG q95; desenho técnico em PNG (lib/upscale3/config). */
+  format: 'png' | 'jpeg'
   factor: Upscale3Factor
   lineArt: boolean
 }
@@ -39,7 +41,9 @@ interface Result {
 const px = (n: number) => n.toLocaleString('pt-BR')
 
 function fileSize(bytes: number): string {
-  return bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return bytes < 1024 * 1024
+    ? `${px(Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
 }
 
 export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
@@ -171,6 +175,7 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
         width: Number(data.width) || 0,
         height: Number(data.height) || 0,
         bytes: typeof data.bytes === 'number' ? data.bytes : null,
+        format: data.format === 'jpeg' ? 'jpeg' : 'png',
         factor,
         lineArt: data.sourceKind === 'line-art',
       })
@@ -188,7 +193,7 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
   const handleDownload = async () => {
     if (!result || downloading) return
     setDownloading(true)
-    const name = `spacenode-ampliada-${result.width}x${result.height}.png`
+    const name = `spacenode-ampliada-${result.width}x${result.height}.${result.format === 'jpeg' ? 'jpg' : 'png'}`
     try {
       const res = await fetch(result.url)
       if (!res.ok) throw new Error(String(res.status))
@@ -337,6 +342,7 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
               <div style={S.metaRow}>
                 <span className="spn-hint" style={{ marginTop: 0 }}>
                   {px(result.width)} × {px(result.height)} px · {resultTag ?? `${result.factor}×`}
+                  {` · ${result.format === 'jpeg' ? 'JPG' : 'PNG'}`}
                   {result.bytes ? ` · ${fileSize(result.bytes)}` : ''}
                   {result.lineArt ? ' · desenho técnico' : ''}
                 </span>

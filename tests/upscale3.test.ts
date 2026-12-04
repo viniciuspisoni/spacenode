@@ -2,9 +2,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { RENDER3_USD_PER_NODE_CAP, RENDER3_USD_REVENUE_PER_NODE } from '@/lib/render3/config'
-import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Attempts } from '@/lib/upscale3/config'
+import sharp from 'sharp'
+import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Attempts, upscale3Format } from '@/lib/upscale3/config'
 import { canUseUpscale3, upscale3FlagOn } from '@/lib/upscale3/access'
-import { sizeFix } from '@/lib/upscale3/engines'
+import { encodeDelivery, sizeFix } from '@/lib/upscale3/engines'
 import {
   UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, availableFactors, defaultFactor, engineInput,
   engineMaxInputSide, fitsUpscale3, isUpscale3Factor, outputDims, reducedBeforeUpscale, resolutionTag,
@@ -138,6 +139,46 @@ describe('conferência do tamanho da saída', () => {
     expect(sizeFix({ width: 4000, height: 2832 }, { width: 4000, height: 2828 })).toBe('stretch')
     // o Recraft parava em 4096 px: isso não é arredondamento
     expect(sizeFix({ width: 4096, height: 2304 }, { width: 8192, height: 4608 })).toBe('reject')
+  })
+})
+
+describe('formato da entrega', () => {
+  // Imagem com textura (ruído), para o JPEG não ser trivial.
+  const noisy = (w: number, h: number) => {
+    const raw = Buffer.alloc(w * h * 3)
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 2654435761) >>> 24
+    return sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer()
+  }
+
+  it('foto, render e print em JPEG; desenho técnico em PNG', () => {
+    expect(upscale3Format('image')).toBe('jpeg')
+    expect(upscale3Format('line-art')).toBe('png')
+  })
+
+  // O ganho de tamanho foi medido nas saídas reais do smoke (doc); padrão
+  // sintético não serve para isso.
+  it('JPEG com cor cheia (4:4:4), no tamanho exato', async () => {
+    const png = await noisy(320, 200)
+    const jpg = await encodeDelivery(png, { width: 320, height: 200 }, false, 'jpeg')
+    const meta = await sharp(jpg).metadata()
+    expect(meta.format).toBe('jpeg')
+    expect(meta.chromaSubsampling).toBe('4:4:4')
+    expect([meta.width, meta.height]).toEqual([320, 200])
+  })
+
+  it('o ajuste do SeedVR2 estica e continua PNG', async () => {
+    const png = await noisy(320, 208)
+    const out = await encodeDelivery(png, { width: 320, height: 200 }, true, 'png')
+    const meta = await sharp(out).metadata()
+    expect(meta.format).toBe('png')
+    expect([meta.width, meta.height]).toEqual([320, 200])
+  })
+
+  it('transparência vira branco no JPEG, não preto', async () => {
+    const clear = await sharp({ create: { width: 16, height: 16, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
+    const jpg = await encodeDelivery(clear, { width: 16, height: 16 }, false, 'jpeg')
+    const { channels } = await sharp(jpg).stats()
+    expect(channels[0].mean).toBeGreaterThan(250)
   })
 })
 

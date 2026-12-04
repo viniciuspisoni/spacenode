@@ -9,14 +9,16 @@
 //     bench mediu como o certo. Uma diferença maior que 3% não é
 //     arredondamento: o pedido falha e o usuário é estornado, em vez de
 //     receber uma imagem esticada com cara de ampliada.
-//   • a saída fica no CDN do fal, como no Ampliar clássico: um 4× em PNG passa
-//     fácil dos 15 MB do bucket do SpaceNode.
+//   • formato da entrega (config.upscale3Format): foto, render e print saem
+//     em JPEG q95 recomprimido aqui; desenho técnico fica no PNG do motor.
+//   • a saída fica no CDN do fal, como no Ampliar clássico: um 8K passa dos
+//     15 MB do bucket do SpaceNode em PNG.
 
 import { fal } from '@fal-ai/client'
 import sharp from 'sharp'
 import { observeApiCall } from '@/lib/costs/observe'
 import { fetchStorageBuffer } from '@/lib/storage/fetch'
-import { UPSCALE3_ENGINES, upscale3Attempts, type Upscale3EngineId } from './config'
+import { UPSCALE3_ENGINES, UPSCALE3_JPEG, upscale3Attempts, type Upscale3EngineId, type Upscale3Format } from './config'
 import { outputDims, type Upscale3Dims, type Upscale3Factor } from './scale'
 
 fal.config({ credentials: process.env.FAL_KEY })
@@ -42,6 +44,12 @@ export interface Upscale3Output {
   width: number
   height: number
   bytes: number
+  /** Formato entregue (pode ser PNG num pedido JPEG, se a recompressão falhar). */
+  format: Upscale3Format
+  /** Tamanho do PNG que o motor devolveu, antes da recompressão. */
+  masterBytes: number
+  /** Tempo de ajuste + recompressão + re-hospedagem; 0 quando a saída do motor vai direto. */
+  encodeMs: number
   /** A saída veio fora do tamanho exato e foi ajustada (SeedVR2). */
   resized: boolean
   estUsd: number
@@ -90,21 +98,47 @@ async function callEngine(id: Upscale3EngineId, imageUrl: string, factor: Upscal
   return { url, requestId: result.requestId ?? null }
 }
 
-/** Baixa a saída, confere o tamanho e, se for o caso, ajusta e re-hospeda no fal. */
-async function finish(url: string, want: Upscale3Dims) {
+/**
+ * O arquivo entregue: estica ao tamanho pedido quando `stretch` e codifica no
+ * formato da entrega. JPEG com os parâmetros da medição; transparência (que o
+ * Bria não devolve, preserve_alpha false) cairia em branco, não em preto.
+ */
+export async function encodeDelivery(buf: Buffer, want: Upscale3Dims, stretch: boolean, format: Upscale3Format): Promise<Buffer> {
+  let img = sharp(buf)
+  if (stretch) img = img.resize(want.width, want.height, { fit: 'fill', kernel: 'lanczos3' })
+  return format === 'jpeg'
+    ? img.flatten({ background: '#ffffff' }).jpeg(UPSCALE3_JPEG).toBuffer()
+    : img.png().toBuffer()
+}
+
+/** Baixa a saída, confere o tamanho e, se for o caso, ajusta/recomprime e re-hospeda no fal. */
+async function finish(url: string, want: Upscale3Dims, format: Upscale3Format) {
   const buf = await fetchStorageBuffer(url)
   const meta = await sharp(buf).metadata()
   const got = { width: meta.width ?? 0, height: meta.height ?? 0 }
   const fix = sizeFix(got, want)
-  if (fix === null) return { url, width: got.width, height: got.height, bytes: buf.byteLength, resized: false }
   if (fix === 'reject') throw new Error(`saída ${got.width}×${got.height}, pedido ${want.width}×${want.height}`)
+  const asIs = { url, width: got.width, height: got.height, bytes: buf.byteLength, format: 'png' as const, masterBytes: buf.byteLength, encodeMs: 0, resized: false }
+  if (fix === null && format === 'png') return asIs
 
-  const png = await sharp(buf)
-    .resize(want.width, want.height, { fit: 'fill', kernel: 'lanczos3' })
-    .png()
-    .toBuffer()
-  const rehosted = await fal.storage.upload(new File([new Uint8Array(png)], 'ampliada.png', { type: 'image/png' }))
-  return { url: rehosted, width: want.width, height: want.height, bytes: png.byteLength, resized: true }
+  const started = Date.now()
+  try {
+    const out = await encodeDelivery(buf, want, fix === 'stretch', format)
+    const [ext, type] = format === 'jpeg' ? ['jpg', 'image/jpeg'] : ['png', 'image/png']
+    const rehosted = await fal.storage.upload(new File([new Uint8Array(out)], `ampliada.${ext}`, { type }))
+    return {
+      url: rehosted, width: want.width, height: want.height, bytes: out.byteLength, format,
+      masterBytes: buf.byteLength, encodeMs: Date.now() - started, resized: fix === 'stretch',
+    }
+  } catch (err) {
+    // Ampliação pronta e no tamanho certo: uma falha só na recompressão entrega
+    // o PNG do motor em vez de estornar o pedido.
+    if (fix === null) {
+      console.warn('[upscale3] recompressão falhou, entrega o PNG do motor:', String((err as Error)?.message ?? err).slice(0, 200))
+      return asIs
+    }
+    throw err
+  }
 }
 
 export async function runUpscale3(req: {
@@ -112,6 +146,7 @@ export async function runUpscale3(req: {
   input: Upscale3Dims
   factor: Upscale3Factor
   engine: Upscale3EngineId
+  format: Upscale3Format
 }): Promise<Upscale3Output> {
   const want = outputDims(req.input, req.factor)
   const attempts: Upscale3Attempt[] = []
@@ -124,7 +159,7 @@ export async function runUpscale3(req: {
     try {
       const out = await callEngine(id, req.imageUrl, req.factor, estUsd)
       requestId = out.requestId
-      const done = await finish(out.url, want)
+      const done = await finish(out.url, want, req.format)
       attempts.push({ engine: id, ok: true, ms: Date.now() - started, requestId, error: null })
       return { engine: id, endpoint: spec.endpoint, requestId, estUsd, attempts, ...done }
     } catch (err) {

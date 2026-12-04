@@ -50,7 +50,7 @@ export default function UpscaleCompare({
 }: UpscaleCompareProps) {
   const [zoom, setZoom] = useState<Zoom>('fit')
   const [pos,  setPos]  = useState(50)
-  // Um 8K em PNG leva segundos para chegar: sem aviso, o lado "depois" fica
+  // Um 8K leva segundos para chegar: sem aviso, o lado "depois" fica
   // vazio ou pintado pela metade e parece falha. Guardado pela URL, não por
   // flag, para um resultado novo voltar a mostrar o aviso sozinho.
   const [loadedAfter, setLoadedAfter] = useState<string | null>(null)

@@ -16,6 +16,9 @@ como o do Editar.
   renders em retrato do 3.0 a 8K (Antares 1856×2320 → 6552×8192). Perde ~12%
   da resolução de origem antes de ampliar (decisão do dono, 04/12). A tela
   avisa quando isso acontece. Acima de 4096 px, as duas ficam desabilitadas.
+- Foto, render e print saem em **JPEG q95** (o retrato 8K pesa 8,1 MB, não
+  57,7 MB); planta e desenho técnico saem em **PNG**. A tela mostra o formato e
+  o tamanho do arquivo. Ver "Formato da saída".
 - Sem objetivo, modo, "Aprimorar" ou "Realçar". O servidor reconhece planta e
   desenho técnico sozinho e troca o motor por dentro, pelo mesmo preço.
 - A imagem entra de quatro jeitos: clique, arrastar para qualquer ponto do
@@ -27,7 +30,7 @@ como o do Editar.
   escala mais barata para oferecer: 2× e 4× custam o mesmo.
 - Enquanto amplia, a tela avisa que costuma levar até 1 minuto. Depois, o
   comparador mostra "Carregando a imagem em tamanho real…" até o arquivo
-  chegar: um 8K em PNG leva segundos até em localhost.
+  chegar: um 8K leva segundos até em localhost.
 - O clássico continua em `/app/upscale?classico=1` (e o plugin do SketchUp
   segue em `/api/upscale`).
 
@@ -95,16 +98,21 @@ Pelo código desta PR (`runUpscale3`, sem banco), com entradas do bench:
 | retrato Antares 1856×2320, 4× | Bria (reduzido a 1638×2048) | 6552×8192 exato | 25 s | 60,5 MB |
 
 A classe da origem mandou as 2 plantas do bench para o SeedVR2 e as outras 10
-imagens para o Bria. Nenhuma saída com moldura na borda. O 8K em PNG pesa de
-33 a 60 MB conforme a textura da cena: baixa bem no computador, demora no
-celular. Entregar em JPEG (o Bria tem `output_type: 'jpeg'`) é a alavanca se
-isso incomodar.
+imagens para o Bria. Nenhuma saída com moldura na borda. Esses arquivos são o
+PNG do motor; o 8K em PNG pesa de 33 a 60 MB, o que levou à entrega em JPEG
+(abaixo).
 
-## Formato da saída: PNG ou JPEG (em aberto, 04/12/2026)
+## Formato da saída: JPEG q95 para foto, PNG para planta (dono, 04/12/2026)
 
-Hoje sai PNG, como no clássico (`lib/upscale/MEDICOES.md` §1: o JPEG padrão
-do fal perdia cor e nitidez). Medição sem custo sobre as saídas do smoke,
-recomprimindo o PNG do Bria com sharp (mozjpeg, cor cheia 4:4:4):
+Os motores devolvem PNG. Foto, render e print são recomprimidos no servidor em
+JPEG q95, cor cheia (4:4:4), mozjpeg (`UPSCALE3_JPEG` em `lib/upscale3/config`).
+Desenho técnico fica em PNG: o JPEG borra traço fino. Vale pela classe da
+origem: planta que cai no Bria continua PNG. A recompressão é nossa, e não o
+`output_type: 'jpeg'` do Bria, porque o JPEG padrão do fornecedor perdia cor
+(`lib/upscale/MEDICOES.md` §1). Se só a recompressão falhar, entrega o PNG do
+motor em vez de estornar.
+
+Medição que decidiu, sem custo, sobre as saídas do smoke:
 
 | saída | PNG | JPEG q92 | JPEG q95 | PSNR q95 | ΔE76 médio q95 |
 |---|---|---|---|---|---|
@@ -114,8 +122,14 @@ recomprimindo o PNG do Bria com sharp (mozjpeg, cor cheia 4:4:4):
 | render 4096×2304 | 10,8 MB | 1,2 MB | 1,7 MB | 46,4 dB | 0,79 |
 
 O JPEG q95 fica com ~14% do tamanho e a diferença não se vê (ΔE abaixo de 1),
-mas não é zero. Custaria ~3–4 s de codificação por 8K (medido nesta máquina;
-na Vercel pode ser mais). Planta seguiria em PNG: o JPEG borra traço fino. Decisão do dono.
+mas não é zero.
+
+Smoke pago pelo caminho final (US$ 0,04): retrato do Antares em 4× →
+6552×8192 em JPEG 4:4:4, **8,1 MB** (PNG do motor: 57,7 MB), 24,7 s no total,
+7,8 s de recompressão + re-hospedagem medidos daqui (na Vercel o envio ao fal
+deve ser mais rápido e a codificação, talvez mais lenta: conferir
+`encode_ms` no `upscale_meta`). PSNR contra o PNG do smoke anterior: 46,8 dB.
+No recorte em tamanho real (torneira, pano, bancada) os dois não se distinguem.
 
 ## Para ligar
 

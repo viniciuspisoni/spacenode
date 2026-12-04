@@ -69,6 +69,27 @@ export function chooseUpscale3Engine(kind: SourceKind, input: Upscale3Dims, fact
   return nodesForUsd(cost) <= UPSCALE3_NODES ? 'traco' : 'fiel'
 }
 
+export type Upscale3Format = 'png' | 'jpeg'
+
+/**
+ * Formato da entrega. Decisão do dono, 04/12/2026, sobre a medição nas saídas
+ * do smoke (docs/SPACENODE-3.0-AMPLIAR.md, "Formato da saída"): foto, render e
+ * print saem em JPEG q95 com cor cheia (4:4:4), ~14% do PNG (retrato 8K:
+ * 57,7 → 8,1 MB), PSNR ~47 dB, ΔE médio abaixo de 1. Desenho técnico segue em
+ * PNG: o JPEG borra traço fino. Vale pela classe da origem, não pelo motor:
+ * planta que cai no Bria (grande demais ou reserva) continua PNG.
+ */
+export function upscale3Format(kind: SourceKind): Upscale3Format {
+  return kind === 'line-art' ? 'png' : 'jpeg'
+}
+
+/**
+ * Os motores devolvem PNG e a recompressão é nossa, para a qualidade não
+ * depender do encoder do fornecedor (lib/upscale/MEDICOES.md §1: o JPEG padrão
+ * do fal perdia cor e nitidez). Mesmos parâmetros da medição.
+ */
+export const UPSCALE3_JPEG = { quality: 95, chromaSubsampling: '4:4:4', mozjpeg: true } as const
+
 /** Ordem de tentativa: o escolhido e, se ele falhar, o Bria. */
 export function upscale3Attempts(engine: Upscale3EngineId): Upscale3EngineId[] {
   return engine === 'fiel' ? ['fiel'] : [engine, 'fiel']

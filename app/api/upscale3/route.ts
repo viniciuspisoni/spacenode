@@ -9,7 +9,8 @@
 //      No 4×, acima de 2048 px a imagem é reduzida antes, para sair com 8192 px
 //   3. classe da origem: desenho técnico puro → SeedVR2, o resto → Bria
 //   4. débito de UPSCALE3_NODES (preço único, 2× ou 4×)
-//   5. motor (com o Bria de reserva) → conferência do tamanho → Histórico
+//   5. motor (com o Bria de reserva) → conferência do tamanho → JPEG q95 para
+//      foto/render/print, PNG para desenho técnico → Histórico
 //   6. falha depois do débito = estorno total
 //
 // O Ampliar clássico (/api/upscale) segue intacto: o plugin do SketchUp e
@@ -29,7 +30,7 @@ import { normalizeSource, type NormalizeNote } from '@/lib/upscale/normalize-sou
 import { classifySource, type SourceStats } from '@/lib/upscale/classify-source'
 import type { SourceKind } from '@/lib/upscale/types'
 import { canUseUpscale3 } from '@/lib/upscale3/access'
-import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine } from '@/lib/upscale3/config'
+import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Format } from '@/lib/upscale3/config'
 import { runUpscale3, Upscale3Error } from '@/lib/upscale3/engines'
 import {
   UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, engineInput, fitsUpscale3, isUpscale3Factor,
@@ -96,6 +97,7 @@ export async function POST(req: NextRequest) {
     console.warn('[upscale3] classificação falhou (segue como imagem):', (err as Error).message)
   }
   const engine = chooseUpscale3Engine(sourceKind, input, factor)
+  const format = upscale3Format(sourceKind)
   const nodes = UPSCALE3_NODES
 
   // No 4× acima de 2048 px: reduz antes, para a saída caber exato nos 8192 px
@@ -140,10 +142,11 @@ export async function POST(req: NextRequest) {
     const fileName = mime === 'image/png' ? baseName.replace(/\.[^.]+$/, '') + '.png' : baseName
     const inputUrl = await fal.storage.upload(new File([new Uint8Array(buffer)], fileName, { type: mime }))
 
-    const out = await runUpscale3({ imageUrl: inputUrl, input: work, factor, engine })
+    const out = await runUpscale3({ imageUrl: inputUrl, input: work, factor, engine, format })
     const ms = Date.now() - started
     const spec = UPSCALE3_ENGINES[out.engine]
-    console.log('[upscale3] %s %d× %dx%d → %dx%d kind=%s em %d ms', out.engine, factor, width, height, out.width, out.height, sourceKind, ms)
+    console.log('[upscale3] %s %d× %dx%d → %dx%d %s kind=%s em %d ms (recompressão %d ms)',
+      out.engine, factor, width, height, out.width, out.height, out.format, sourceKind, ms, out.encodeMs)
 
     // Histórico: mesmo formato do Ampliar clássico (ambient 'upscale', style
     // 'upscale:<id>', lighting = escala), com o detalhe em upscale_meta.
@@ -177,8 +180,11 @@ export async function POST(req: NextRequest) {
         resized_to_target: out.resized,
         achieved_factor: Math.round((out.width / width) * 100) / 100,
         effective_factor: factor,
-        output_format: 'png',
+        output_format: out.format,
+        planned_format: format,
         output_bytes: out.bytes,
+        master_png_bytes: out.masterBytes,
+        encode_ms: out.encodeMs,
         source_normalized: normalized,
         source_kind: sourceKind,
         source_stats: sourceStats,
@@ -199,6 +205,7 @@ export async function POST(req: NextRequest) {
       width: out.width,
       height: out.height,
       bytes: out.bytes,
+      format: out.format,
       factor,
       sourceKind,
       nodesCharged: nodes,
