@@ -108,6 +108,16 @@ const PAIR_SHOTS = PAIRS.map(key => SHOTS.find(s => s.key === key)).filter((s): 
 // o recorte "-retrato" (945 × 1181, a partir de x=937, no ponto de foco de 58%) tem a
 // mesma nitidez com um terço do peso. Recortes gerados com sharp a partir dos originais.
 const PORTRAIT = '(max-aspect-ratio: 4/5)'
+
+/** Render e o print que o gerou, no mesmo enquadramento, cada um com o recorte em retrato. */
+interface CurtainPair {
+  render: string
+  renderPortrait: string
+  base: string
+  basePortrait: string
+  scene: string
+}
+
 const HERO = {
   render: '/lp3/cozinha-jantar.webp',
   renderPortrait: '/lp3/cozinha-jantar-retrato.webp',
@@ -115,6 +125,35 @@ const HERO = {
   basePortrait: '/lp3/cozinha-jantar-base-retrato.webp',
   scene: 'Cozinha com jantar',
   credit: 'ENNE Arquitetura e Interiores',
+} satisfies CurtainPair & { credit: string }
+
+// O render embaixo e o print por cima, recortado pela cortina: `print` 0 mostra só o
+// render, 1 só o print. A linha branca marca a borda enquanto a cortina anda.
+function Curtain({ pair, print }: { pair: CurtainPair; print: number }) {
+  return (
+    <>
+      <picture>
+        <source media={PORTRAIT} srcSet={pair.renderPortrait} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.heroImg} src={pair.render} alt={`${pair.scene} renderizada na SpaceNode`} loading="lazy" />
+      </picture>
+      <picture>
+        <source media={PORTRAIT} srcSet={pair.basePortrait} />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className={styles.heroImg}
+          src={pair.base}
+          alt={`Print do SketchUp que gerou o render: ${pair.scene.toLowerCase()}`}
+          loading="lazy"
+          style={{ clipPath: `inset(0 ${(1 - print) * 100}% 0 0)` }}
+        />
+      </picture>
+    </>
+  )
+}
+
+function CurtainLine({ print }: { print: number }) {
+  return <div className={styles.heroLine} style={{ left: `${print * 100}%`, opacity: print > 0.001 && print < 0.999 ? 1 : 0 }} />
 }
 
 // Abre com o render pronto, em tela cheia: o primeiro impacto é o resultado.
@@ -160,24 +199,9 @@ function Reveal() {
   return (
     <section ref={ref} className={styles.reveal} aria-label="Do print do SketchUp ao render">
       <div className={styles.heroStage}>
-        <picture>
-          <source media={PORTRAIT} srcSet={HERO.renderPortrait} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.heroImg} src={HERO.render} alt={`${HERO.scene} renderizada na SpaceNode`} loading="lazy" />
-        </picture>
-        <picture>
-          <source media={PORTRAIT} srcSet={HERO.basePortrait} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className={styles.heroImg}
-            src={HERO.base}
-            alt={`Print do SketchUp que gerou o render: ${HERO.scene.toLowerCase()}`}
-            loading="lazy"
-            style={{ clipPath: `inset(0 ${(1 - print) * 100}% 0 0)` }}
-          />
-        </picture>
+        <Curtain pair={HERO} print={print} />
         <div className={styles.heroShade} style={{ opacity: 0.45 }} />
-        <div className={styles.heroLine} style={{ left: `${print * 100}%`, opacity: print > 0.001 && print < 0.999 ? 1 : 0 }} />
+        <CurtainLine print={print} />
 
         <div className={styles.revealHead} style={{ opacity: 1 - headOut, transform: `translateY(${headOut * -24}px)` }}>
           <p className={styles.eyebrow}>Antes do render</p>
@@ -653,33 +677,57 @@ function Faq() {
   )
 }
 
-// Fecho em tela cheia: a fachada da ENNE fecha o percurso que começou na cozinha do hero.
-// Uma ação só, a mesma da capa.
-const CLOSE = SHOTS.find(s => s.key === 'natalia-020')!
+// Fecho (dono, 04/12/2026): a casa ao pôr do sol faz o mesmo percurso da seção Reveal,
+// render → print → render, e termina na ação da capa. Render do dono no Renderizar 3.0
+// (2048×818), ampliado 2× no Ampliar 3.0 e reduzido a 2560 px; o print é o que gerou o
+// render, levado ao mesmo tamanho. Recortes em retrato centrados em 52% da largura
+// (a quina dos vidros e o jantar). Antes era a fachada da ENNE parada, que segue na galeria.
+const CLOSE = {
+  render: '/lp3/casa-por-do-sol.webp',
+  renderPortrait: '/lp3/casa-por-do-sol-retrato.webp',
+  base: '/lp3/casa-por-do-sol-base.webp',
+  basePortrait: '/lp3/casa-por-do-sol-base-retrato.webp',
+  scene: 'Casa ao pôr do sol',
+} satisfies CurtainPair
 
 function Close() {
+  const ref = useRef<HTMLElement>(null)
+  const p = useScrollProgress(ref)
+  // 0–0.1 render parado · 0.1–0.4 o print entra · 0.46–0.76 o render volta · 0.8–0.92 a ação
+  const print = clamp((p - 0.1) / 0.3) - clamp((p - 0.46) / 0.3)
+  const headOut = clamp((p - 0.04) / 0.1)
+  const endIn = clamp((p - 0.8) / 0.12)
+
   return (
-    <section className={styles.close} data-hide-sticky aria-labelledby="lp3-close">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        className={styles.closeImg}
-        src={shotSrc(CLOSE.key)}
-        srcSet={`/lp3/galeria/m/${CLOSE.key}-960.webp 960w, ${shotSrc(CLOSE.key)} ${CLOSE.w}w`}
-        sizes="max(100vw, 213svh)"
-        alt={`${CLOSE.scene}, projeto de ${OFFICES[CLOSE.office]}, renderizada na SpaceNode`}
-        loading="lazy"
-        decoding="async"
-      />
-      <div className={styles.closeShade} />
-      <div className={styles.closeBody}>
-        <h2 id="lp3-close">Renderize<br />o próximo.</h2>
-        <a href={SIGNUP} className={styles.cta} data-cta-position="close">Testar com meu projeto <span aria-hidden="true">→</span></a>
-        <small>{FREE_SIGNUP_NODES} nodes grátis · sem cartão</small>
+    <section ref={ref} className={styles.close} aria-labelledby="lp3-close">
+      <div className={styles.heroStage}>
+        <Curtain pair={CLOSE} print={print} />
+        <div className={styles.heroShade} style={{ opacity: 0.45 }} />
+        <div className={styles.closeShade} style={{ opacity: endIn }} />
+        <CurtainLine print={print} />
+
+        <div className={styles.revealHead} style={{ opacity: 1 - headOut, transform: `translateY(${headOut * -24}px)` }}>
+          <p className={styles.eyebrow}>Antes do render</p>
+          <h2>Esta casa também<br />era um print.</h2>
+        </div>
+
+        {/* Invisível (e fora do Tab) até a cortina terminar: o botão só existe quando aparece. */}
+        <div
+          className={styles.closeEnd}
+          style={{ opacity: endIn, transform: `translateY(${(1 - endIn) * 24}px)`, visibility: endIn > 0.01 ? 'visible' : 'hidden' }}
+        >
+          <h2 id="lp3-close">Renderize<br />o próximo.</h2>
+          <a href={SIGNUP} className={styles.cta} data-cta-position="close">Testar com meu projeto <span aria-hidden="true">→</span></a>
+          <small>{FREE_SIGNUP_NODES} nodes grátis · sem cartão</small>
+        </div>
+
+        <div className={styles.heroMeta}>
+          <span>{print > 0.5 ? 'Print do SketchUp' : 'Render SpaceNode'}</span>
+          <span>{CLOSE.scene}</span>
+        </div>
       </div>
-      <div className={styles.heroMeta}>
-        <span>Render SpaceNode</span>
-        <span>{CLOSE.scene} · {OFFICES[CLOSE.office]}</span>
-      </div>
+      {/* O botão fixo do celular some quando a ação do fecho aparece, não durante a cortina. */}
+      <div className={styles.closeSentinel} data-hide-sticky aria-hidden="true" />
     </section>
   )
 }
