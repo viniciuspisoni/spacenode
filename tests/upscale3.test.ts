@@ -6,8 +6,9 @@ import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Attempt
 import { canUseUpscale3, upscale3FlagOn } from '@/lib/upscale3/access'
 import { sizeFix } from '@/lib/upscale3/engines'
 import {
-  UPSCALE3_MAX_OUTPUT_SIDE, availableFactors, defaultFactor, fitsFactor, isUpscale3Factor,
-  maxInputSideFor, outputDims,
+  UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, availableFactors, defaultFactor, engineInput,
+  engineMaxInputSide, fitsUpscale3, isUpscale3Factor, outputDims, reducedBeforeUpscale, resolutionTag,
+  resultDims,
 } from '@/lib/upscale3/scale'
 import { upscaleEngineLabel } from '@/lib/history/generation-detail'
 import { getUpscaleDisplayLabel } from '@/lib/renderLabels'
@@ -30,15 +31,21 @@ describe('preço', () => {
     expect(chooseUpscale3Engine('line-art', { width: 1600, height: 1131 }, 4)).toBe('traco')
     // 4× de planta quase quadrada de 2K = 67 MP: passaria da margem, segue no Bria
     expect(chooseUpscale3Engine('line-art', { width: 2048, height: 2048 }, 4)).toBe('fiel')
+    // planta de 3000 px em 4×: reduzida a 2048×1365 antes, sai 8192×5460 (45 MP), cabe
+    expect(chooseUpscale3Engine('line-art', { width: 3000, height: 2000 }, 4)).toBe('traco')
+    // planta quadrada de 4096 px em 4×: reduzida a 2048², sai 67 MP, passaria: Bria
+    expect(chooseUpscale3Engine('line-art', { width: 4096, height: 4096 }, 4)).toBe('fiel')
     // render, foto ou classificação falha: Bria
     expect(chooseUpscale3Engine('image', { width: 800, height: 600 }, 2)).toBe('fiel')
 
-    // pior caso aceito pelo SeedVR2 continua acima de 80%
-    for (const side of [1024, 1536, 1800, 2048]) {
-      for (const f of [2, 4] as const) {
-        const d = { width: side, height: Math.round(side * 0.7) }
-        if (!fitsFactor(d, f) || chooseUpscale3Engine('line-art', d, f) !== 'traco') continue
-        expect(margin(UPSCALE3_ENGINES.traco.estUsd(outputDims(d, f)))).toBeGreaterThanOrEqual(0.8)
+    // pior caso aceito pelo SeedVR2 continua acima de 80%, com ou sem redução
+    for (const side of [1024, 1536, 1800, 2048, 2320, 3000, 4096]) {
+      for (const ratio of [0.7, 1, 1.25]) {
+        for (const f of [2, 4] as const) {
+          const d = { width: side, height: Math.round(side * ratio) }
+          if (!fitsUpscale3(d) || chooseUpscale3Engine('line-art', d, f) !== 'traco') continue
+          expect(margin(UPSCALE3_ENGINES.traco.estUsd(resultDims(d, f)))).toBeGreaterThanOrEqual(0.8)
+        }
       }
     }
   })
@@ -57,14 +64,60 @@ describe('preço', () => {
 })
 
 describe('teto de 8192 px', () => {
-  it('4× até 2048 px de entrada; 2× até 4096 px', () => {
+  it('as duas escalas até 4096 px de entrada; acima disso, nenhuma', () => {
     expect(UPSCALE3_MAX_OUTPUT_SIDE).toBe(8192)
-    expect(maxInputSideFor(4)).toBe(2048)
-    expect(maxInputSideFor(2)).toBe(4096)
+    expect(UPSCALE3_MAX_INPUT_SIDE).toBe(4096)
+    expect(engineMaxInputSide(4)).toBe(2048)
+    expect(engineMaxInputSide(2)).toBe(4096)
     expect(availableFactors(render2k)).toEqual([2, 4])
-    expect(availableFactors({ width: 2049, height: 1152 })).toEqual([2])
-    expect(availableFactors({ width: 1280, height: 4096 })).toEqual([2])
+    expect(availableFactors({ width: 2049, height: 1152 })).toEqual([2, 4])
+    expect(availableFactors({ width: 1280, height: 4096 })).toEqual([2, 4])
     expect(availableFactors({ width: 4097, height: 2000 })).toEqual([])
+  })
+
+  it('render 2K horizontal: 2× = 4K e 4× = 8K, sem redução', () => {
+    expect(reducedBeforeUpscale(render2k, 4)).toBe(false)
+    expect(resultDims(render2k, 2)).toEqual({ width: 4096, height: 2304 })
+    expect(resultDims(render2k, 4)).toEqual({ width: 8192, height: 4608 })
+    expect(resolutionTag(resultDims(render2k, 2))).toBe('4K')
+    expect(resolutionTag(resultDims(render2k, 4))).toBe('8K')
+  })
+
+  it('retrato do 3.0 no 4×: reduzido a 2048 px antes, sai 8K', () => {
+    const antares = { width: 1856, height: 2320 }
+    expect(reducedBeforeUpscale(antares, 2)).toBe(false)
+    expect(resultDims(antares, 2)).toEqual({ width: 3712, height: 4640 })
+    expect(resolutionTag(resultDims(antares, 2))).toBe('4K')
+    expect(reducedBeforeUpscale(antares, 4)).toBe(true)
+    expect(engineInput(antares, 4)).toEqual({ width: 1638, height: 2048 })
+    expect(resultDims(antares, 4)).toEqual({ width: 6552, height: 8192 })
+    expect(resolutionTag(resultDims(antares, 4))).toBe('8K')
+    // horizontal largo também: o lado maior manda
+    expect(engineInput({ width: 3500, height: 1969 }, 4)).toEqual({ width: 2048, height: 1152 })
+  })
+
+  it('nenhuma combinação aceita passa de 8192 px nem distorce a proporção', () => {
+    for (let w = 64; w <= 4096; w += 157) {
+      for (let h = 64; h <= 4096; h += 211) {
+        for (const f of [2, 4] as const) {
+          const out = resultDims({ width: w, height: h }, f)
+          expect(Math.max(out.width, out.height)).toBeLessThanOrEqual(8192)
+          const e = engineInput({ width: w, height: h }, f)
+          // proporção mantida até o arredondamento de meio pixel
+          const k = Math.max(e.width, e.height) / Math.max(w, h)
+          expect(Math.abs(e.width - w * k)).toBeLessThanOrEqual(0.5)
+          expect(Math.abs(e.height - h * k)).toBeLessThanOrEqual(0.5)
+          expect(outputDims(e, f)).toEqual(out)
+        }
+      }
+    }
+  })
+
+  it('rótulo pelo lado maior, nos limiares UHD', () => {
+    expect(resolutionTag({ width: 3840, height: 2160 })).toBe('4K')
+    expect(resolutionTag({ width: 2400, height: 3200 })).toBeNull()
+    expect(resolutionTag({ width: 7680, height: 4320 })).toBe('8K')
+    expect(resolutionTag({ width: 4800, height: 6400 })).toBe('4K')
   })
 
   it('escala marcada: 2× quando cabe; nenhuma quando a imagem já é grande demais', () => {

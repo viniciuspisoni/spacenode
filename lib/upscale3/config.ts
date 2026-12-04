@@ -18,7 +18,7 @@
 
 import { nodesForUsd } from '@/lib/render3/config'
 import type { SourceKind } from '@/lib/upscale/types'
-import { outputDims, type Upscale3Dims, type Upscale3Factor } from './scale'
+import { resultDims, type Upscale3Dims, type Upscale3Factor } from './scale'
 
 export type Upscale3EngineId = 'fiel' | 'traco'
 
@@ -60,10 +60,12 @@ export const UPSCALE3_NODES = nodesForUsd(UPSCALE3_ENGINES.fiel.estUsd({ width: 
  * Motor do pedido. Planta vai para o SeedVR2 enquanto o custo dele cabe no
  * preço único; saída maior que isso (~51 MP, um 4× de planta quase quadrada
  * de 2K) segue no Bria, que custa fixo. Assim nenhum pedido fura a margem.
+ * `input` são as medidas da imagem enviada; a redução antes do 4× (scale.ts)
+ * já entra na conta.
  */
 export function chooseUpscale3Engine(kind: SourceKind, input: Upscale3Dims, factor: Upscale3Factor): Upscale3EngineId {
   if (kind !== 'line-art') return 'fiel'
-  const cost = UPSCALE3_ENGINES.traco.estUsd(outputDims(input, factor))
+  const cost = UPSCALE3_ENGINES.traco.estUsd(resultDims(input, factor))
   return nodesForUsd(cost) <= UPSCALE3_NODES ? 'traco' : 'fiel'
 }
 

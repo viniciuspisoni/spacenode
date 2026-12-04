@@ -1,9 +1,11 @@
 'use client'
 
 // Ampliar 3.0 — painel enxuto, no molde do Renderizar 3.0:
-//   • uma escolha só: 2× ou 4×, pelo mesmo preço. A que passaria de 8192 px
-//     aparece apagada, com o motivo, antes do envio.
-//   • o tamanho que sai, em pixels (a língua de quem entrega prancha)
+//   • uma escolha só: 2× ou 4×, pelo mesmo preço. Imagem acima de 4096 px
+//     deixa as duas apagadas, com o motivo, antes do envio. No 4× acima de
+//     2048 px a imagem é reduzida antes, para sair em 8K (lib/upscale3/scale)
+//   • o tamanho que sai, em pixels (a língua de quem entrega prancha), com o
+//     rótulo 4K / 8K quando a saída chega lá
 //   • nada de objetivo, modo ou "Realçar": o motor é um só, e o servidor
 //     reconhece planta e desenho técnico sozinho (lib/upscale3/config)
 //   • link para o Ampliar clássico, que ainda tem o Aprimorar sem ampliar
@@ -17,8 +19,8 @@ import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { errMsg, jsonOrNull } from '@/lib/http/fetch-json'
 import { urlToFile } from '@/lib/http/url-to-file'
 import {
-  UPSCALE3_FACTORS, UPSCALE3_MAX_OUTPUT_SIDE, UPSCALE3_MAX_SOURCE_BYTES,
-  defaultFactor, fitsFactor, maxInputSideFor, outputDims,
+  UPSCALE3_FACTORS, UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, UPSCALE3_MAX_SOURCE_BYTES,
+  engineMaxInputSide, fitsUpscale3, reducedBeforeUpscale, resolutionTag, resultDims,
   type Upscale3Dims, type Upscale3Factor,
 } from '@/lib/upscale3/scale'
 
@@ -79,9 +81,8 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
     const img = new Image()
     img.onload = () => {
       const d = { width: img.naturalWidth, height: img.naturalHeight }
+      // As duas escalas valem juntas (ou nenhuma): a escolhida segue valendo.
       setDims(d)
-      // A escolhida segue valendo se couber nesta imagem; senão, a marcada.
-      setFactor(prev => (fitsFactor(d, prev) ? prev : defaultFactor(d) ?? 2))
     }
     img.src = url
   }
@@ -108,8 +109,8 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
   }
 
   // ── Ampliar ───────────────────────────────────────────────────────────────
-  const fits = dims ? fitsFactor(dims, factor) : true
-  const noneFits = dims !== null && defaultFactor(dims) === null
+  const fits = dims ? fitsUpscale3(dims) : true
+  const noneFits = dims !== null && !fits
   const canSubmit = !!file && !!dims && fits && credits >= nodes && !loading && !importing
 
   const handleSubmit = async () => {
@@ -170,7 +171,10 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
   }
 
   const elapsedS = Math.floor(elapsedMs / 1000)
-  const projected = dims && fits ? outputDims(dims, factor) : null
+  const projected = dims && fits ? resultDims(dims, factor) : null
+  const projectedTag = projected ? resolutionTag(projected) : null
+  const reduced = !!dims && fits && reducedBeforeUpscale(dims, factor)
+  const resultTag = result ? resolutionTag(result) : null
 
   return (
     <div className={`spn-tool spn-render-workspace${result ? ' spn-render-workspace--result' : ''}`}>
@@ -195,15 +199,16 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
                 value={String(factor) as '2' | '4'}
                 onChange={v => setFactor(Number(v) as Upscale3Factor)}
                 items={UPSCALE3_FACTORS.map(f => {
-                  const over = dims ? !fitsFactor(dims, f) : false
-                  const out = dims ? outputDims(dims, f) : null
+                  const over = dims ? !fitsUpscale3(dims) : false
+                  const out = dims ? resultDims(dims, f) : null
+                  const tag = out ? resolutionTag(out) : null
                   return {
                     value: String(f) as '2' | '4',
                     label: `${f}×`,
                     disabled: over || loading,
                     title: over
-                      ? `O ${f}× aceita até ${px(maxInputSideFor(f))} px no lado maior`
-                      : out ? `${px(out.width)} × ${px(out.height)} px` : undefined,
+                      ? `Aceita até ${px(UPSCALE3_MAX_INPUT_SIDE)} px no lado maior`
+                      : out ? `${px(out.width)} × ${px(out.height)} px${tag ? ` · ${tag}` : ''}` : undefined,
                   }
                 })}
               />
@@ -212,13 +217,23 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
             {projected && (
               <div className="spn-glass spn-glass--raised" style={S.outRow}>
                 <span style={{ fontSize: 11.5, color: 'var(--color-text-tertiary)' }}>Resultado</span>
-                <span style={S.outValue}>{px(projected.width)} × {px(projected.height)} px</span>
+                <span style={S.outValue}>
+                  {px(projected.width)} × {px(projected.height)} px
+                  {projectedTag && <span style={S.tag}>{projectedTag}</span>}
+                </span>
               </div>
+            )}
+
+            {reduced && (
+              <p className="spn-hint" style={{ marginTop: -8 }}>
+                No 4×, a imagem é ajustada para {px(engineMaxInputSide(factor))} px no lado maior antes de
+                ampliar, para sair com {px(UPSCALE3_MAX_OUTPUT_SIDE)} px.
+              </p>
             )}
 
             {noneFits ? (
               <p className="spn-hint" style={{ color: 'var(--color-error)' }}>
-                Esta imagem já passa de {px(maxInputSideFor(2))} px no lado maior. O Ampliar entrega
+                Esta imagem já passa de {px(UPSCALE3_MAX_INPUT_SIDE)} px no lado maior. O Ampliar entrega
                 até {px(UPSCALE3_MAX_OUTPUT_SIDE)} px.
               </p>
             ) : (
@@ -280,7 +295,7 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
               />
               <div style={S.metaRow}>
                 <span className="spn-hint" style={{ marginTop: 0 }}>
-                  {px(result.width)} × {px(result.height)} px · {result.factor}×
+                  {px(result.width)} × {px(result.height)} px · {resultTag ?? `${result.factor}×`}
                   {result.bytes ? ` · ${fileSize(result.bytes)}` : ''}
                   {result.lineArt ? ' · desenho técnico' : ''}
                 </span>
@@ -334,7 +349,8 @@ const S: Record<string, React.CSSProperties> = {
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
   switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
   outRow: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 'var(--r-inner)', marginTop: -4 },
-  outValue: { fontSize: 13, fontWeight: 560, color: 'var(--color-text-primary)', fontVariantNumeric: 'tabular-nums' },
+  outValue: { fontSize: 13, fontWeight: 560, color: 'var(--color-text-primary)', fontVariantNumeric: 'tabular-nums', display: 'inline-flex', alignItems: 'baseline', gap: 8 },
+  tag: { fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', padding: '2px 7px', borderRadius: 999, border: '1px solid var(--glass-line-strong)', color: 'var(--color-text-primary)', lineHeight: 1.3 },
   importBtn: { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 },
   linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none' },
   stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },

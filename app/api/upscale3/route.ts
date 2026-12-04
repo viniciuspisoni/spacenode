@@ -5,7 +5,8 @@
 //
 // Fluxo, na ordem:
 //   1. portão (flag + equipe) e validação — tudo antes de cobrar
-//   2. medidas REAIS no servidor (sharp) + orientação EXIF; teto de 8192 px
+//   2. medidas REAIS no servidor (sharp) + orientação EXIF; entrada até 4096 px.
+//      No 4×, acima de 2048 px a imagem é reduzida antes, para sair com 8192 px
 //   3. classe da origem: desenho técnico puro → SeedVR2, o resto → Bria
 //   4. débito de UPSCALE3_NODES (preço único, 2× ou 4×)
 //   5. motor (com o Bria de reserva) → conferência do tamanho → Histórico
@@ -16,6 +17,7 @@
 
 import { NextRequest, NextResponse, after } from 'next/server'
 import { fal } from '@fal-ai/client'
+import sharp from 'sharp'
 import { trackSecondTool } from '@/lib/analytics/activation'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -30,7 +32,8 @@ import { canUseUpscale3 } from '@/lib/upscale3/access'
 import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine } from '@/lib/upscale3/config'
 import { runUpscale3, Upscale3Error } from '@/lib/upscale3/engines'
 import {
-  UPSCALE3_MAX_OUTPUT_SIDE, fitsFactor, isUpscale3Factor, maxInputSideFor, outputDims,
+  UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, engineInput, fitsUpscale3, isUpscale3Factor,
+  resultDims,
 } from '@/lib/upscale3/scale'
 
 export const maxDuration = 300
@@ -74,13 +77,11 @@ export async function POST(req: NextRequest) {
   }
 
   const input = { width, height }
-  if (!fitsFactor(input, factor)) {
-    const max = maxInputSideFor(factor)
+  if (!fitsUpscale3(input)) {
     return NextResponse.json({
       code: 'output_too_large',
-      error: `Em ${factor}× esta imagem passaria de ${px(UPSCALE3_MAX_OUTPUT_SIDE)} px. ` +
-        (factor === 4 && fitsFactor(input, 2) ? 'Escolha 2×. ' : '') +
-        `O ${factor}× aceita até ${px(max)} px no lado maior. Nenhum node foi cobrado.`,
+      error: `Esta imagem já tem ${px(Math.max(width, height))} px no lado maior. O Ampliar aceita até ` +
+        `${px(UPSCALE3_MAX_INPUT_SIDE)} px e entrega até ${px(UPSCALE3_MAX_OUTPUT_SIDE)} px. Nenhum node foi cobrado.`,
     }, { status: 400 })
   }
 
@@ -96,6 +97,21 @@ export async function POST(req: NextRequest) {
   }
   const engine = chooseUpscale3Engine(sourceKind, input, factor)
   const nodes = UPSCALE3_NODES
+
+  // No 4× acima de 2048 px: reduz antes, para a saída caber exato nos 8192 px
+  // (é o que leva os renders em retrato do 3.0 a 8K). PNG para não somar perda
+  // de JPEG. Antes do débito: se falhar, nada foi cobrado.
+  const work = engineInput(input, factor)
+  const reduced = work.width !== width || work.height !== height
+  if (reduced) {
+    try {
+      buffer = await sharp(buffer).resize(work.width, work.height, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer()
+      mime = 'image/png'
+    } catch (err) {
+      console.warn('[upscale3] redução antes do 4× falhou:', (err as Error).message)
+      return NextResponse.json({ error: 'Não conseguimos preparar esta imagem. Tente 2× ou envie outra.' }, { status: 400 })
+    }
+  }
 
   // ── Débito ────────────────────────────────────────────────────────────────
   const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
@@ -124,7 +140,7 @@ export async function POST(req: NextRequest) {
     const fileName = mime === 'image/png' ? baseName.replace(/\.[^.]+$/, '') + '.png' : baseName
     const inputUrl = await fal.storage.upload(new File([new Uint8Array(buffer)], fileName, { type: mime }))
 
-    const out = await runUpscale3({ imageUrl: inputUrl, input, factor, engine })
+    const out = await runUpscale3({ imageUrl: inputUrl, input: work, factor, engine })
     const ms = Date.now() - started
     const spec = UPSCALE3_ENGINES[out.engine]
     console.log('[upscale3] %s %d× %dx%d → %dx%d kind=%s em %d ms', out.engine, factor, width, height, out.width, out.height, sourceKind, ms)
@@ -154,8 +170,10 @@ export async function POST(req: NextRequest) {
         attempts: out.attempts,
         est_usd: out.estUsd,
         input_dimensions: input,
+        engine_input_dimensions: work,
+        reduced_before_upscale: reduced,
         output_dimensions: { width: out.width, height: out.height },
-        target_dimensions: outputDims(input, factor),
+        target_dimensions: resultDims(input, factor),
         resized_to_target: out.resized,
         achieved_factor: Math.round((out.width / width) * 100) / 100,
         effective_factor: factor,

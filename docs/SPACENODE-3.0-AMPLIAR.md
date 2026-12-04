@@ -8,8 +8,14 @@ como o do Editar.
 ## O que mudou para o usuário
 
 - Uma escolha só: **2× ou 4×, 10 nodes os dois**. Hoje o clássico cobra 10 / 20.
-- A escala que passaria de **8192 px** no lado maior aparece desabilitada, com
-  o motivo (4× até 2048 px de entrada; 2× até 4096 px).
+- Saída até **8192 px** no lado maior, com o rótulo **4K** / **8K** na tela
+  (limiares UHD pelo lado maior: 3840 e 7680 px). Um render 2K horizontal sai
+  4096×2304 (4K) no 2× e 8192×4608 (8K) no 4×.
+- As duas escalas aceitam até 4096 px de entrada. No 4×, acima de 2048 px a
+  imagem é **reduzida antes para 2048 px** e sai com 8192 px: é o que leva os
+  renders em retrato do 3.0 a 8K (Antares 1856×2320 → 6552×8192). Perde ~12%
+  da resolução de origem antes de ampliar (decisão do dono, 04/12). A tela
+  avisa quando isso acontece. Acima de 4096 px, as duas ficam desabilitadas.
 - Sem objetivo, modo, "Aprimorar" ou "Realçar". O servidor reconhece planta e
   desenho técnico sozinho e troca o motor por dentro, pelo mesmo preço.
 - O clássico continua em `/app/upscale?classico=1` (e o plugin do SketchUp
@@ -66,7 +72,7 @@ Limites conhecidos: Bria até 8192 px de saída e `desired_increase` tem que ir
 número (string devolve 422); Recraft para em 4096 px e recusa entrada acima de
 ~4 MP; Seedream na ModelArk tem teto de 8.294.400 px.
 
-## Smoke dos motores (04/12/2026, ~US$ 0,13)
+## Smoke dos motores (04/12/2026, ~US$ 0,17)
 
 Pelo código desta PR (`runUpscale3`, sem banco), com entradas do bench:
 
@@ -76,9 +82,13 @@ Pelo código desta PR (`runUpscale3`, sem banco), com entradas do bench:
 | render 2048×1152, 2× | Bria | 4096×2304 exato | 16 s | 11,3 MB |
 | print 4096×2304, 2× | Bria | 8192×4608 exato | 22 s | 33,4 MB |
 | planta 1000×750, 4× | SeedVR2 | 4000×3008 → 4000×3000 ajustado | 48 s | 3,1 MB |
+| retrato Antares 1856×2320, 4× | Bria (reduzido a 1638×2048) | 6552×8192 exato | 25 s | 60,5 MB |
 
 A classe da origem mandou as 2 plantas do bench para o SeedVR2 e as outras 10
-imagens para o Bria. Nenhuma saída com moldura na borda.
+imagens para o Bria. Nenhuma saída com moldura na borda. O 8K em PNG pesa de
+33 a 60 MB conforme a textura da cena: baixa bem no computador, demora no
+celular. Entregar em JPEG (o Bria tem `output_type: 'jpeg'`) é a alavanca se
+isso incomodar.
 
 ## Para ligar
 
