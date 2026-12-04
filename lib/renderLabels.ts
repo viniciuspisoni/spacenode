@@ -46,6 +46,9 @@ const UPSCALE_PROVIDER_LABELS: Record<string, string> = {
   'upscale:nafnet-denoise':    'Limpar Ruído',
   'upscale:nafnet-deblur':     'Corrigir Desfoque',
   'upscale:photo-restoration': 'Restaurar Imagem',
+  // Ampliar 3.0 (lib/upscale3)
+  'upscale:ampliar3':          'Ampliar 3.0',
+  'upscale:ampliar3-traco':    'Ampliar 3.0 · desenho técnico',
 
   // Legado — mantido para histórico antigo continuar legível
   'fal-ai/clarity-upscaler':   'Alta definição',

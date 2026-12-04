@@ -226,6 +226,9 @@ const UPSCALE_ENGINE_LABELS: Record<string, string> = {
   'nafnet-denoise':    'NAFNet',
   'nafnet-deblur':     'NAFNet',
   'photo-restoration': 'Restauração',
+  // Ampliar 3.0 (lib/upscale3): nome do produto, não do fornecedor.
+  'ampliar3':          'Ampliar 3.0',
+  'ampliar3-traco':    'Ampliar 3.0 · desenho técnico',
 }
 
 export function upscaleEngineLabel(style: string | null | undefined): string | null {

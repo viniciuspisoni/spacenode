@@ -1,0 +1,205 @@
+// POST /api/upscale3 — Ampliar 3.0. Interno (lib/upscale3/access) até o lançamento.
+//
+// Corpo JSON: { sourceKey, factor: 2 | 4 }. A imagem sobe DIRETO pro Storage
+// (uploadDirect, área upscale-source); o binário não passa pela Vercel.
+//
+// Fluxo, na ordem:
+//   1. portão (flag + equipe) e validação — tudo antes de cobrar
+//   2. medidas REAIS no servidor (sharp) + orientação EXIF; teto de 8192 px
+//   3. classe da origem: desenho técnico puro → SeedVR2, o resto → Bria
+//   4. débito de UPSCALE3_NODES (preço único, 2× ou 4×)
+//   5. motor (com o Bria de reserva) → conferência do tamanho → Histórico
+//   6. falha depois do débito = estorno total
+//
+// O Ampliar clássico (/api/upscale) segue intacto: o plugin do SketchUp e
+// /app/upscale?classico=1 continuam nele.
+
+import { NextRequest, NextResponse, after } from 'next/server'
+import { fal } from '@fal-ai/client'
+import { trackSecondTool } from '@/lib/analytics/activation'
+import { getRequestUser } from '@/lib/auth/request-user'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getPayerId } from '@/lib/workspaces/context'
+import { refundNodes } from '@/lib/billing/refund-nodes'
+import { DIRECT_UPLOAD_AREAS, downloadDirectUpload } from '@/lib/storage/direct-upload'
+// Server-only (sharp): direto do arquivo, nunca via lib/upscale/index.
+import { normalizeSource, type NormalizeNote } from '@/lib/upscale/normalize-source'
+import { classifySource, type SourceStats } from '@/lib/upscale/classify-source'
+import type { SourceKind } from '@/lib/upscale/types'
+import { canUseUpscale3 } from '@/lib/upscale3/access'
+import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine } from '@/lib/upscale3/config'
+import { runUpscale3, Upscale3Error } from '@/lib/upscale3/engines'
+import {
+  UPSCALE3_MAX_OUTPUT_SIDE, fitsFactor, isUpscale3Factor, maxInputSideFor, outputDims,
+} from '@/lib/upscale3/scale'
+
+export const maxDuration = 300
+
+fal.config({ credentials: process.env.FAL_KEY })
+
+const px = (n: number) => n.toLocaleString('pt-BR')
+
+export async function POST(req: NextRequest) {
+  const { user } = await getRequestUser(req)
+  if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  const admin = createAdminClient()
+  if (!(await canUseUpscale3(admin, user))) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
+  if (!process.env.FAL_KEY) return NextResponse.json({ error: 'Ampliar indisponível agora.' }, { status: 503 })
+
+  // ── Validação (antes de qualquer débito) ──────────────────────────────────
+  const body = await req.json().catch(() => null) as Record<string, unknown> | null
+  const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey : ''
+  const factor = body?.factor
+  if (!sourceKey) return NextResponse.json({ error: 'Envie a imagem.' }, { status: 400 })
+  if (!isUpscale3Factor(factor)) return NextResponse.json({ error: 'Escala inválida.' }, { status: 400 })
+
+  const src = await downloadDirectUpload(admin, DIRECT_UPLOAD_AREAS['upscale-source'], user.id, {}, sourceKey)
+  if (!src.ok) return NextResponse.json({ error: src.message }, { status: src.status })
+
+  // Medidas do servidor, nunca as do cliente: o teto depende delas. A
+  // orientação EXIF é aplicada aqui (a saída é PNG, sem tag de orientação).
+  let buffer: Buffer, mime: string, normalized: NormalizeNote
+  let width: number, height: number
+  try {
+    const norm = await normalizeSource(src.buffer, src.mime)
+    if (!norm.width || !norm.height) throw new Error('sem dimensões')
+    buffer = norm.buffer
+    mime = norm.mime
+    width = norm.width
+    height = norm.height
+    normalized = norm.note
+  } catch (err) {
+    console.warn('[upscale3] leitura da origem falhou:', (err as Error).message)
+    return NextResponse.json({ error: 'Não conseguimos ler esta imagem. Envie um JPG, PNG ou WebP.' }, { status: 400 })
+  }
+
+  const input = { width, height }
+  if (!fitsFactor(input, factor)) {
+    const max = maxInputSideFor(factor)
+    return NextResponse.json({
+      code: 'output_too_large',
+      error: `Em ${factor}× esta imagem passaria de ${px(UPSCALE3_MAX_OUTPUT_SIDE)} px. ` +
+        (factor === 4 && fitsFactor(input, 2) ? 'Escolha 2×. ' : '') +
+        `O ${factor}× aceita até ${px(max)} px no lado maior. Nenhum node foi cobrado.`,
+    }, { status: 400 })
+  }
+
+  // Classe da origem: best-effort, 40–90 ms de CPU. Falha = 'image' (Bria).
+  let sourceKind: SourceKind = 'image'
+  let sourceStats: SourceStats | null = null
+  try {
+    const c = await classifySource(buffer)
+    sourceKind = c.kind
+    sourceStats = c.stats
+  } catch (err) {
+    console.warn('[upscale3] classificação falhou (segue como imagem):', (err as Error).message)
+  }
+  const engine = chooseUpscale3Engine(sourceKind, input, factor)
+  const nodes = UPSCALE3_NODES
+
+  // ── Débito ────────────────────────────────────────────────────────────────
+  const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
+  if (debitError) {
+    if (debitError.code === 'P0001') {
+      return NextResponse.json({ code: 'insufficient_balance', error: `Nodes insuficientes. Necessários: ${nodes}.`, required: nodes }, { status: 402 })
+    }
+    console.error('[upscale3] débito falhou:', debitError)
+    return NextResponse.json({ error: 'Erro ao processar saldo.' }, { status: 500 })
+  }
+
+  // Só informativo: uma falha aqui não pode virar estorno de imagem entregue.
+  const balanceNow = async () => {
+    try {
+      const payerId = (await getPayerId(admin, user.id)) ?? user.id
+      const { data } = await admin.from('user_node_balance').select('total_balance').eq('user_id', payerId).single()
+      return (data?.total_balance as number | undefined) ?? null
+    } catch {
+      return null
+    }
+  }
+
+  const started = Date.now()
+  try {
+    const baseName = sourceKey.split('/').pop() ?? 'origem.jpg'
+    const fileName = mime === 'image/png' ? baseName.replace(/\.[^.]+$/, '') + '.png' : baseName
+    const inputUrl = await fal.storage.upload(new File([new Uint8Array(buffer)], fileName, { type: mime }))
+
+    const out = await runUpscale3({ imageUrl: inputUrl, input, factor, engine })
+    const ms = Date.now() - started
+    const spec = UPSCALE3_ENGINES[out.engine]
+    console.log('[upscale3] %s %d× %dx%d → %dx%d kind=%s em %d ms', out.engine, factor, width, height, out.width, out.height, sourceKind, ms)
+
+    // Histórico: mesmo formato do Ampliar clássico (ambient 'upscale', style
+    // 'upscale:<id>', lighting = escala), com o detalhe em upscale_meta.
+    const row = {
+      user_id: user.id,
+      input_url: inputUrl,
+      output_url: out.url,
+      prompt: `ampliar 3.0 ${factor}x`,
+      ambient: 'upscale',
+      style: `upscale:${spec.styleKey}`,
+      lighting: `${factor}x`,
+      nodes_charged: nodes,
+      fal_request_id: out.requestId,
+      status: 'completed',
+      completed_at: new Date().toISOString(),
+      upscale_meta: {
+        ampliar3: true,
+        tab: 'resolution',
+        mode_id: 'fidelity',
+        scale: `${factor}x`,
+        engine: out.engine,
+        endpoint: out.endpoint,
+        planned_engine: engine,
+        attempts: out.attempts,
+        est_usd: out.estUsd,
+        input_dimensions: input,
+        output_dimensions: { width: out.width, height: out.height },
+        target_dimensions: outputDims(input, factor),
+        resized_to_target: out.resized,
+        achieved_factor: Math.round((out.width / width) * 100) / 100,
+        effective_factor: factor,
+        output_format: 'png',
+        output_bytes: out.bytes,
+        source_normalized: normalized,
+        source_kind: sourceKind,
+        source_stats: sourceStats,
+        fallback_used: out.engine !== engine,
+        total_duration_ms: ms,
+      },
+    }
+    const ins = await admin.from('renders').insert({ ...row, duration_ms: ms } as never)
+    if (ins.error && (ins.error.code === 'PGRST204' || ins.error.code === '42703')) {
+      await admin.from('renders').insert(row as never)
+    } else if (ins.error) {
+      console.error('[upscale3] insert em renders falhou (imagem entregue sem Histórico):', ins.error.code, ins.error.message)
+    }
+
+    after(() => trackSecondTool(admin, req, user.id, 'ampliar'))
+    return NextResponse.json({
+      url: out.url,
+      width: out.width,
+      height: out.height,
+      bytes: out.bytes,
+      factor,
+      sourceKind,
+      nodesCharged: nodes,
+      durationMs: ms,
+      totalBalance: await balanceNow(),
+    })
+  } catch (err) {
+    const attempts = err instanceof Upscale3Error ? err.attempts : []
+    console.error('[upscale3] falhou:', String((err as Error)?.message ?? err).slice(0, 300), JSON.stringify(attempts))
+    const refunded = await refundNodes(admin, user.id, nodes, { module: 'upscale3', jobTable: 'renders' })
+    const timeout = /timeout/i.test(String((err as Error)?.message ?? ''))
+    return NextResponse.json({
+      code: timeout ? 'provider_timeout' : 'provider_failed',
+      error: (timeout
+        ? 'O motor demorou demais para responder, normalmente é pico de uso. Tente de novo em alguns minutos.'
+        : 'Não conseguimos ampliar esta imagem agora. Tente de novo.') +
+        (refunded ? ` Seus ${nodes} nodes foram devolvidos.` : ''),
+      refunded: refunded ? nodes : 0,
+      totalBalance: await balanceNow(),
+    }, { status: timeout ? 504 : 502 })
+  }
+}

@@ -1,0 +1,90 @@
+# SpaceNode 3.0 — Ampliar
+
+Decisão do dono em 04/12/2026, depois do bench pago de 03/12 (~US$ 4,8 de
+US$ 8 aprovados). Código em `lib/upscale3`, rota `/api/upscale3`, tela
+`/app/ampliar-3`. O bench (`tests/bench3/ampliar`) ficou fora do repositório,
+como o do Editar.
+
+## O que mudou para o usuário
+
+- Uma escolha só: **2× ou 4×, 10 nodes os dois**. Hoje o clássico cobra 10 / 20.
+- A escala que passaria de **8192 px** no lado maior aparece desabilitada, com
+  o motivo (4× até 2048 px de entrada; 2× até 4096 px).
+- Sem objetivo, modo, "Aprimorar" ou "Realçar". O servidor reconhece planta e
+  desenho técnico sozinho e troca o motor por dentro, pelo mesmo preço.
+- O clássico continua em `/app/upscale?classico=1` (e o plugin do SketchUp
+  segue em `/api/upscale`).
+
+## Motores
+
+| Uso | Motor | Custo | Por quê |
+|---|---|---|---|
+| tudo | Bria Increase Resolution (`bria/increase-resolution`) | US$ 0,04 fixo, ~10 s | Melhor fiel nas medidas e nos rótulos |
+| desenho técnico puro | SeedVR2 (`fal-ai/seedvr/upscale/image`) | US$ 0,001/MP de saída, ~30 s | 2/2 nas plantas; o Bria deixa degraus nas diagonais |
+
+- Planta só vai ao SeedVR2 enquanto o custo cabe nos 10 nodes (saída até
+  ~51 MP). Acima disso segue no Bria.
+- Se o SeedVR2 falhar, o Bria tenta. Falha final = estorno total.
+- A saída é conferida: o SeedVR2 arredonda as medidas para múltiplos de 16 e a
+  imagem é esticada de volta ao tamanho exato. Diferença acima de 3% falha e
+  estorna, em vez de entregar uma imagem esticada.
+
+Margem pela régua do Renderizar 3.0 (Essence anual, US$ 0,02588/node, mínimo
+80%, de 5 em 5): Bria a 10 nodes = **~85%**; SeedVR2 no limite = ~80%.
+
+## Bench (03/12/2026)
+
+12 casos: 4 renders 3.0, 3 prints do SketchUp, 3 degradados com verdade de
+campo (WhatsApp, JPEG ruim, reduzida), 2 plantas sintéticas. 9 motores, 111
+saídas. Medidas na mediana:
+
+| motor | PSNR verdade | F1 bordas | consistência dB | ΔE | aceite (Codex) |
+|---|---|---|---|---|---|
+| Topaz V2 (produção hoje) | 27,7 | 0,66 | 36,2 | 0,89 | **0/15** |
+| Topaz V3 | 25,7 | 0,68 | 29,7 | 0,89 | 4/15 |
+| **Bria SR** | **30,6** | **0,78** | **37,0** | **0,60** | **5/14** |
+| SeedVR2 | 30,1 | 0,65 | 32,6 | 1,12 | 2/15 |
+| Recraft Crisp | 27,7 | 0,67 | 37,1 | 1,46 | 1/7 |
+| Real-ESRGAN | 27,3 | 0,64 | 35,2 | 1,72 | 4/15 |
+| SeedVR2 ruído 0,35 | 29,3 | 0,64 | 31,0 | 1,34 | 2/15 |
+| Bria Creative | 20,2 | 0,79 | 20,8 | 5,52 | 0/6 |
+| Seedream 5.5 4K | — | — | 20,7 | 10,31 | 0/3 |
+
+Por tipo, nos rótulos cegos do Codex (juiz de IA, uma nota por imagem):
+
+- **Render 3.0:** Bria 4/6, os outros no máximo 1/6.
+- **Print do SketchUp:** Topaz V3 3/4, mas ele pinta uma moldura escura de
+  ~6 px em toda a borda (luminância 67–73 contra 120–150, medida em 3 casos).
+  Real-ESRGAN 2/4, com desvio de cor. Bria 1/4.
+- **Planta:** SeedVR2 2/2, Bria 0/2.
+- **Foto muito comprimida:** ninguém de forma confiável. O Bria acentua os
+  blocos do JPEG em manchas verdes, magenta e rosadas. Fica em aberto.
+- **Realce** (Bria Creative, Seedream 5.5): 0 aceitos, re-renderizam a imagem.
+- **Topaz V2 (produção):** inventa detalhe (riscos, nervuras, veios) em 9 de 15.
+
+Limites conhecidos: Bria até 8192 px de saída e `desired_increase` tem que ir
+número (string devolve 422); Recraft para em 4096 px e recusa entrada acima de
+~4 MP; Seedream na ModelArk tem teto de 8.294.400 px.
+
+## Smoke dos motores (04/12/2026, ~US$ 0,13)
+
+Pelo código desta PR (`runUpscale3`, sem banco), com entradas do bench:
+
+| caso | motor | saída | tempo | arquivo |
+|---|---|---|---|---|
+| render 2048×1152, 4× | Bria | 8192×4608 exato | 27 s | 39,8 MB |
+| render 2048×1152, 2× | Bria | 4096×2304 exato | 16 s | 11,3 MB |
+| print 4096×2304, 2× | Bria | 8192×4608 exato | 22 s | 33,4 MB |
+| planta 1000×750, 4× | SeedVR2 | 4000×3008 → 4000×3000 ajustado | 48 s | 3,1 MB |
+
+A classe da origem mandou as 2 plantas do bench para o SeedVR2 e as outras 10
+imagens para o Bria. Nenhuma saída com moldura na borda.
+
+## Para ligar
+
+1. `UPSCALE3_ENABLED=1` na Vercel (Production) + redeploy. Abre só para a
+   equipe interna; o menu Ampliar e o botão "Ampliar" do Histórico passam a
+   levar a equipe ao 3.0.
+2. Smoke logado: um render 2K em 2× e 4×, um print e uma planta.
+3. No lançamento para todos, tirar o portão de equipe em `lib/upscale3/access.ts`
+   (como a PR #370 fez com o Renderizar 3.0).
