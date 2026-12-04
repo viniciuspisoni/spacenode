@@ -352,35 +352,37 @@
 .galleryItem small { color: var(--mute); font-size: 13px; }
 
 /* ── Fecho ───────────────────────────────────────── */
-/* Fecho: render em tela cheia, título sobre o céu escurecido, uma ação. */
-.close {
-  position: relative;
-  min-height: 100vh;
-  min-height: 100svh;
-  overflow: hidden;
-}
-.closeImg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 70%;
-}
+/* Fecho: a casa ao pôr do sol com a cortina do Reveal (palco fixo, .heroStage) e, no
+   fim do percurso, o título e uma ação sobre a imagem escurecida. Sem overflow: hidden
+   aqui, que soltaria o palco fixo. */
+.close { position: relative; height: 320vh; }
+.close .heroImg { object-position: 50% 70%; }
 .closeShade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.62) 22%, rgba(0, 0, 0, 0.28) 55%, rgba(0, 0, 0, 0.55) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.45) 40%, rgba(0, 0, 0, 0.45) 70%, rgba(0, 0, 0, 0.7) 100%);
+  pointer-events: none;
 }
-.closeBody {
-  position: relative;
+.closeEnd {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  padding: clamp(120px, 20vh, 200px) 20px 120px;
+  padding: 0 20px;
 }
-.close h2 {
+/* Faixa final da seção: só ela esconde o botão fixo do celular. */
+.closeSentinel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40vh;
+  pointer-events: none;
+}
+.closeEnd h2 {
   margin: 0 0 48px;
   text-shadow: 0 2px 40px rgba(0, 0, 0, 0.35);
   font-size: clamp(64px, 12vw, 200px);
@@ -403,7 +405,7 @@
 }
 .cta:hover { transform: scale(1.04); }
 .cta:focus-visible, .navLinks a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-.close small { margin-top: 16px; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
+.closeEnd small { margin-top: 16px; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
 /* Convite depois dos comparadores. */
 .galleryCta { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: clamp(40px, 6vw, 64px); }
 .galleryCta small { font-size: 13px; color: var(--mute); }
@@ -730,7 +732,8 @@
   .filmBtnIcon { width: 32px; padding: 0; }
   /* A cena é bem larga (2,17:1): no celular o recorte vai para a ilha e a mesa. */
   .hero .heroImg, .reveal .heroImg { object-position: 58% 80%; }
-  .reveal { height: 280vh; }
+  .reveal, .close { height: 280vh; }
+  .close .heroImg { object-position: 50% 78%; }
   .heroMeta span:last-child { display: none; }
   .navLinks a:first-child { display: none; }
   .stepsGrid { grid-template-columns: 1fr; }
