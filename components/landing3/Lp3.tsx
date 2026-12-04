@@ -7,6 +7,8 @@ import { BeforeAfter } from '@/components/landing/BeforeAfter'
 import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SELLABLE_PLANS, type BillingCycle } from '@/lib/plans'
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
+import { track } from '@/lib/analytics/client'
+import LpViewPing from '@/components/marketing/LpViewPing'
 import styles from './Lp3.module.css'
 import { clamp, useInView, useScrollProgress } from './hooks'
 import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, shotSrcSet, type Office, type Shot } from './galeria'
@@ -586,7 +588,7 @@ function Plans() {
   const [billing, setBilling] = useState<BillingCycle>(ANNUAL_BILLING_ENABLED ? 'annual' : 'monthly')
   const annual = billing === 'annual'
   return (
-    <section className={styles.plans} aria-labelledby="lp3-plans" data-hide-sticky>
+    <section className={styles.plans} aria-labelledby="lp3-plans" data-hide-sticky data-cta-position="plans">
       <p className={styles.eyebrow}>Planos</p>
       <h2 id="lp3-plans">
         {ANNUAL_BILLING_ENABLED
@@ -712,10 +714,30 @@ function StickyCta() {
   )
 }
 
+// Mesma medição da landing principal (app/page.tsx): visita pelo coletor first-party e
+// clique em todo link de cadastro, com a posição do botão lida do data-cta-position
+// mais próximo. Os botões de plano mandam junto o plano e o ciclo.
+const LP_SLUG = 'spacenode-3-launch'
+
+function trackSignupClick(event: React.MouseEvent) {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  const link = target.closest<HTMLAnchorElement>('a[href]')
+  if (!link) return
+  const destination = new URL(link.href)
+  if (destination.origin !== window.location.origin || destination.pathname !== '/login' || destination.searchParams.get('mode') !== 'signup') return
+  track('cta_clicked', {
+    lp: LP_SLUG,
+    cta: link.closest('[data-cta-position]')?.getAttribute('data-cta-position') ?? 'navigation',
+    ...(destination.searchParams.get('plan') ? { plan: destination.searchParams.get('plan'), billing: destination.searchParams.get('billing') } : {}),
+  })
+}
+
 export function Lp3() {
   return (
-    <main className={styles.page}>
+    <main className={styles.page} onClick={trackSignupClick}>
       <ForceDarkScope />
+      <LpViewPing slug={LP_SLUG} />
       <header className={styles.nav}>
         <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={34} /></a>
         <nav className={styles.navLinks}>

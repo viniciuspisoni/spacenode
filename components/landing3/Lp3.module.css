@@ -308,10 +308,10 @@
 .companyInfo { opacity: 0.55; transition: opacity 0.3s; }
 .company:hover .companyInfo, .companyActive .companyInfo { opacity: 1; }
 .companyName {
-  font-size: clamp(40px, 7.4vw, 112px);
+  font-size: clamp(32px, 5.2vw, 76px);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.05em;
 }
 .companyInfo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
 .companyInfo strong { font-weight: 500; color: var(--ink); }
