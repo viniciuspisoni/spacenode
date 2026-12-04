@@ -6,8 +6,8 @@ import { canUseUpscale3 } from '@/lib/upscale3/access'
 import { UPSCALE3_NODES } from '@/lib/upscale3/config'
 import Ampliar3Client from './Ampliar3Client'
 
-// Ampliar 3.0 — fechado até o lançamento (UPSCALE3_ENABLED + equipe).
-// Para todo o resto a página não existe.
+// Ampliar 3.0 — aberto a todo usuário logado enquanto UPSCALE3_ENABLED=1
+// (lib/upscale3/access). Com a chave desligada, a página não existe.
 export default async function Ampliar3Page({
   searchParams,
 }: {
