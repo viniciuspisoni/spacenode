@@ -234,3 +234,13 @@ describe('pacotes', () => {
     close(dimsOf(bounds(mesh.positions)).width, 0.8)
   })
 })
+
+describe('mensagem de falha na tela', () => {
+  it('mostra só as frases escritas por nós; a crua do provedor vira a genérica', async () => {
+    const { userFailureMessage } = await import('@/lib/blocos3d3/view')
+    expect(userFailureMessage('A geração passou do tempo limite')).toBe('A geração passou do tempo limite')
+    expect(userFailureMessage('A geração não devolveu um modelo 3D')).toBe('A geração não devolveu um modelo 3D')
+    expect(userFailureMessage('Unprocessable Entity: image could not be decoded')).toBe('A geração falhou')
+    expect(userFailureMessage(null)).toBe('A geração falhou')
+  })
+})

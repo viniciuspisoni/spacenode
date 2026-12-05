@@ -44,6 +44,14 @@ que espera aprovação de custo.
   3.0, `/app/blocos-3d` redireciona para o 3.0 (e um job v3 aberto pelo
   Histórico vai direto para `/app/blocos-3d-3?job=`).
 - A tela nunca cita o motor nem o custo em US$ (regra do 3.0).
+- A tela segue a identidade do 3.0 (a mesma do Dashboard e do Histórico):
+  título grande, palco à esquerda, painel com seções numeradas à direita,
+  downloads numa lista com hairline e a pílula para gerar e para "Baixar tudo".
+  Estilos em `app/app/blocos-3d-3/Blocos3D.module.css`, escuro e claro.
+- No visualizador, a roda do mouse rola a página; o zoom fica no Ctrl/⌘ + roda
+  (e na pinça do trackpad).
+- Falha: a tela só mostra as frases escritas por nós (`userFailureMessage` em
+  `lib/blocos3d3/view.ts`); a mensagem crua do provedor fica no banco.
 
 ## O bloco canônico
 

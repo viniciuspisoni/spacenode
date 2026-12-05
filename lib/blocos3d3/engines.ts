@@ -96,7 +96,7 @@ export async function pollBlock(endpoint: string, requestId: string): Promise<Bl
   try {
     const { data } = await fal.queue.result(endpoint, { requestId })
     const { glbUrl, previewUrl } = extractBlockOutputs(data)
-    if (!glbUrl) return { status: 'failed', message: 'O motor não devolveu um modelo 3D' }
+    if (!glbUrl) return { status: 'failed', message: 'A geração não devolveu um modelo 3D' }
     return { status: 'succeeded', glbUrl, previewUrl }
   } catch (err) {
     const e = err as { status?: number; body?: { detail?: unknown }; message?: string }
