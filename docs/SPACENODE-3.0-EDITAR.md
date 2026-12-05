@@ -301,6 +301,35 @@ Critério: a seleção está certa quando cobre a superfície ou o objeto inteir
 - **Caixa do Gemini → SAM 2:** acerta pouco.
 - **Clique → SAM 2:** com um ponto só, pega peça em vez da superfície. Fica como ferramenta de correção, a testar com o SAM 3 em modo ponto sem o texto padrão.
 
+### Bench do clique com SAM 3 (04/12, US$ 0,23)
+
+Pendência da rodada acima: o clique com SAM 2 pega uma peça só, e faltava testar o SAM 3 por clique. Mesmos 20 pedidos e mesmos cliques simulados (`cases.ts`), métodos novos em `tests/bench3/editar/selecao.test.ts` (`click3`, `click3t`, `click3f`) e folhas lado a lado em `data/editar/selecao-sheet/` (fase `sheet`).
+
+Achado de montagem: o `fal-ai/sam-3/image` aceita `prompt: ''`, ou seja, só o ponto, sem o texto padrão "wheel". Cada clique vai com `object_id` próprio.
+
+Leitura do Claude, mesmo critério da rodada acima:
+
+| Método | Certas | US$ | Onde errou |
+| --- | ---: | ---: | --- |
+| SAM 3 por texto (referência, 01/12) | 20/20 | 0,005 | — |
+| **Clique + alvo em texto → SAM 3, só o que contém o clique** | **20/20** | 0,005 | em e12 e e13 fica só a parte clicada (a parede ao lado da coifa, o piso da cozinha); o resto pede mais um clique |
+| Clique + alvo em texto → SAM 3 | 18/20 | 0,005 | e17 pegou também a planta da estante; e19 pegou o reflexo do quadro no espelho |
+| Clique → SAM 2 | 4/20 limpas, mais 4 com pontos soltos pequenos | ~0,004 | uma peça só (ladrilho, listra do tapete, metade do quadro), vaso no lugar do rodapé |
+| Clique → SAM 3, sem texto | 2/20 limpas, mais 4 com pontos soltos pequenos | 0,005 | o mesmo "uma peça só" do SAM 2 (e02, e05, e06, e17, e19), com mais pontos soltos na parede |
+
+Tempo: 5–10 s com o fal aquecido; a primeira chamada fria levou ~40 s.
+
+**Conclusão:**
+- O ponto sozinho não resolve, nem com o SAM 3: em superfície com desenho ele escolhe uma peça.
+- O que resolve é **juntar o clique com o alvo que a IA já escreve a partir do pedido**: o texto diz *o que* é ("potted plant", "floor") e o clique diz *qual*. O filtro é grátis: das máscaras que o SAM 3 devolve, ficam as que cobrem algum clique (folga de 1% do lado menor). Se nenhuma cobre, ficam todas.
+- O e11 mostra a folga do método: os dois cliques caíram no vaso e na lixeira, não no rodapé, e mesmo assim saiu o rodapé, porque o texto manda.
+
+**Implementado em 04/12 (nesta PR):** "clique para ajustar" no lugar do pincel como primeira opção. Quando a seleção automática pega coisa demais (duas plantas) ou de menos (falta o piso da cozinha), a pessoa clica no que quer, e a mesma chamada de US$ 0,005 refaz a seleção.
+- `selectByClick` em `lib/edit3/segment.ts`: `point_prompts` em px, o filtro acima (`keepClicked`) e a reserva alvo → substantivo simples → só o ponto.
+- Na rota `plan`, a ordem é: área desenhada > caixa do inserir > clique > texto. O clique não vale para inserir, porque o objeto ainda não existe.
+- Na tela, "Não é isso" liga o **Clicar**, e cada clique confere de novo. Mais cliques somam mais objetos, e o pincel continua lá.
+- Testes sem rede em `tests/edit3/click.test.ts`. Falta o smoke logado, por exemplo "pintar a parede do fundo" + um clique na parede certa.
+
 ### Rodada 3: a cadeia de seleção do 3.0 na edição (01/12, ~US$ 0,80)
 
 Fluxo: alvo escrito pelo Haiku → SAM 3 → reserva (EVF-SAM2, usada só no e14) → regras por tipo (remover com retângulo e 4% de folga, peça fina com 6 px a mais, cor sem casamento de cor pela borda) → motor. Rodou nos 20 pedidos com alvo. Leitura do Claude, com o critério "entregaria ao cliente". Ficam pendentes os rótulos do dono (`labels-r3.html`).
