@@ -368,8 +368,11 @@ export const KB_ENTRIES: KBEntry[] = [
     faq: true,
     build: () => ({
       text:
-        'O insumo é uma imagem: exporte um print do seu modelo (SketchUp, Revit, o que você usa) e envie no Renderizar — não há plugin ou importação direta de arquivo 3D. ' +
+        'No SketchUp (2021 ou superior), use a extensão oficial da SpaceNode: ela captura a vista atual e o render volta na mesma janela, sem exportar nada. ' +
+        'Instale pela página da extensão (no SketchUp: Window → Extension Manager → Install Extension) e clique em Conectar na barra da SpaceNode. ' +
+        'Nos outros programas (Revit e afins), o insumo é uma imagem: exporte um print do modelo e envie no Renderizar; não há importação direta de arquivo 3D. ' +
         'O motor preserva geometria, perspectiva e proporções do seu projeto; você controla estilo e materiais pela direção criativa.',
+      actions: [{ type: 'navigate', label: 'Ver a extensão do SketchUp', href: '/sketchup' }],
     }),
   },
 

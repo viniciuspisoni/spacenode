@@ -11,3 +11,15 @@
 export function isNodiEnabled(): boolean {
   return process.env.NODI_ENABLED === '1'
 }
+
+/** Respostas com IA por usuário por dia na ajuda (/api/nodi/ask) quando há
+ *  provedor ligado. Passou do teto, a ajuda volta a responder só pela base
+ *  (sem erro para o usuário). NODI_AI_DAILY_CAP troca; 0 desliga a IA. */
+export const NODI_AI_DAILY_CAP_DEFAULT = 40
+
+export function nodiAiDailyCap(): number {
+  const raw = process.env.NODI_AI_DAILY_CAP?.trim()
+  if (!raw) return NODI_AI_DAILY_CAP_DEFAULT
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 0 ? n : NODI_AI_DAILY_CAP_DEFAULT
+}

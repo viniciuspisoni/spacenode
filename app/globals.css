@@ -2089,6 +2089,14 @@ html.light .spn-theme-seg {
   border: 0.5px solid var(--color-border-strong);
   background: var(--color-preview-bg);
 }
+/* Mais de uma opção (Rigel 3.0): lado a lado, numeradas */
+.spn-nodi-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+}
+.spn-nodi-results__item { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.spn-nodi-results__item figcaption { font-size: 11px; color: var(--color-text-secondary); }
 
 /* Mobile: vira folha inferior, sem cobrir a tela toda */
 @media (max-width: 640px) {
