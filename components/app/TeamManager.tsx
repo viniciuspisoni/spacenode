@@ -13,12 +13,20 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { RowIcon, SettingGroup, SettingRow, Sheet, summarize } from '@/components/app/glass'
 
-export type ManagerMember = { userId: string; name: string; role: 'owner' | 'admin' | 'member'; isSelf: boolean }
+export type ManagerMember = {
+  userId: string; name: string; role: 'owner' | 'admin' | 'member'; isSelf: boolean
+  /** Teto mensal de nodes (null = sem teto) e quanto já foi usado no mês. */
+  cap: number | null; monthNodes: number
+}
 export type ManagerInvite = { id: string; email: string; role: string; expiresAt: string }
 
 interface Props {
   members: ManagerMember[]
   invites: ManagerInvite[]
+  /** Assentos do plano do dono (dono + convidados). */
+  seatLimit: number
+  /** Studio: o dono pode fixar cota mensal de nodes por membro. */
+  quotasEnabled: boolean
 }
 
 const rowLine: React.CSSProperties = {
@@ -26,8 +34,10 @@ const rowLine: React.CSSProperties = {
   gap: 12, padding: '11px 0', borderBottom: '0.5px solid var(--glass-line)',
 }
 
-export function TeamManager({ members, invites }: Props) {
+export function TeamManager({ members, invites, seatLimit, quotasEnabled }: Props) {
   const router = useRouter()
+  const seatsUsed = members.length + invites.length
+  const atCap = seatsUsed >= seatLimit
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [busy, setBusy] = useState(false)
@@ -83,22 +93,41 @@ export function TeamManager({ members, invites }: Props) {
     <div style={{ marginBottom: 26, display: 'grid', gap: 12 }}>
       {/* Convidar — a ação pela qual o gestor abriu esta tela. */}
       <div className="spn-glass" style={{ borderRadius: 'var(--r-card)', padding: '20px 22px' }}>
-        <div className="spn-field-label">Convidar membro</div>
-        <form onSubmit={createInvite} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <input
-            type="email" required placeholder="email@pessoa.com" value={email}
-            onChange={(e) => setEmail(e.target.value)} className="spn-input"
-            style={{ flex: 1, minWidth: 180, width: 'auto' }}
-          />
-          <select value={role} onChange={(e) => setRole(e.target.value as 'member' | 'admin')}
-            className="spn-input" style={{ flex: '0 0 120px', width: 'auto' }}>
-            <option value="member">membro</option>
-            <option value="admin">admin</option>
-          </select>
-          <button type="submit" className="spn-cta" disabled={busy} style={{ width: 'auto', minHeight: 38 }}>
-            {busy ? 'Gerando…' : 'Gerar link'}
-          </button>
-        </form>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div className="spn-field-label" style={{ marginBottom: 0 }}>Convidar membro</div>
+          {seatLimit > 1 && (
+            <div style={{ fontSize: 11.5, color: 'var(--color-text-tertiary)', fontVariantNumeric: 'tabular-nums' }}>
+              {seatsUsed} de {seatLimit} assentos
+            </div>
+          )}
+        </div>
+        {atCap ? (
+          <div style={{ fontSize: 12.5, color: 'var(--color-text-tertiary)', lineHeight: 1.6, marginTop: 8 }}>
+            {seatLimit <= 1
+              ? <>O plano atual não inclui o módulo Equipe.{' '}
+                  <a href="/app/billing" style={{ color: 'var(--color-text-primary)', textDecoration: 'underline' }}>Faça upgrade para o Pro</a>{' '}
+                  para convidar gente pro seu workspace.</>
+              : <>Assentos do plano esgotados. Remova alguém ou{' '}
+                  <a href="/app/billing" style={{ color: 'var(--color-text-primary)', textDecoration: 'underline' }}>faça upgrade</a>{' '}
+                  para convidar mais gente.</>}
+          </div>
+        ) : (
+          <form onSubmit={createInvite} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+            <input
+              type="email" required placeholder="email@pessoa.com" value={email}
+              onChange={(e) => setEmail(e.target.value)} className="spn-input"
+              style={{ flex: 1, minWidth: 180, width: 'auto' }}
+            />
+            <select value={role} onChange={(e) => setRole(e.target.value as 'member' | 'admin')}
+              className="spn-input" style={{ flex: '0 0 120px', width: 'auto' }}>
+              <option value="member">membro</option>
+              <option value="admin">admin</option>
+            </select>
+            <button type="submit" className="spn-cta" disabled={busy} style={{ width: 'auto', minHeight: 38 }}>
+              {busy ? 'Gerando…' : 'Gerar link'}
+            </button>
+          </form>
+        )}
 
         {link && (
           <div style={{ marginTop: 14 }}>
@@ -163,10 +192,24 @@ export function TeamManager({ members, invites }: Props) {
 
       <Sheet open={sheet === 'members'} title="Gerenciar membros" onClose={() => setSheet(null)}>
         <div id="equipe-membros">
+          {!quotasEnabled && (
+            <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', padding: '2px 0 10px', lineHeight: 1.5 }}>
+              Cota mensal de nodes por membro está disponível no plano Studio.
+            </div>
+          )}
           {manageable.map((m) => (
             <div key={m.userId} style={rowLine}>
-              <div style={{ fontSize: 13, color: 'var(--color-text-primary)', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {m.name}{m.isSelf && <span style={{ color: 'var(--color-text-tertiary)' }}> · você</span>}
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {m.name}{m.isSelf && <span style={{ color: 'var(--color-text-tertiary)' }}> · você</span>}
+                </div>
+                {(quotasEnabled || m.cap !== null) && (
+                  <QuotaField
+                    key={`${m.userId}:${m.cap ?? 'none'}`}
+                    member={m} editable={quotasEnabled}
+                    onSave={(cap) => post(`/api/workspaces/members/${m.userId}`, { action: 'set_quota', cap })}
+                  />
+                )}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
                 <select
@@ -189,6 +232,50 @@ export function TeamManager({ members, invites }: Props) {
         </div>
         {error && <div className="spn-error" style={{ marginTop: 12 }}>{error}</div>}
       </Sheet>
+    </div>
+  )
+}
+
+function QuotaField({ member, editable, onSave }: {
+  member: ManagerMember
+  editable: boolean
+  onSave: (cap: number | null) => void
+}) {
+  const [value, setValue] = useState(member.cap === null ? '' : String(member.cap))
+
+  function commit() {
+    const trimmed = value.trim()
+    const next = trimmed === '' ? null : Number(trimmed)
+    if (next !== null && (!Number.isInteger(next) || next < 0)) { setValue(member.cap === null ? '' : String(member.cap)); return }
+    if (next !== member.cap) onSave(next)
+  }
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, fontSize: 11.5, color: 'var(--color-text-tertiary)' }}>
+      {editable ? (
+        <>
+          <label htmlFor={`cota-${member.userId}`}>Cota/mês</label>
+          <input
+            id={`cota-${member.userId}`} type="number" min={0} step={10} inputMode="numeric"
+            value={value} placeholder="sem teto"
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+            className="spn-input" style={{ width: 96, height: 30, padding: '0 8px', fontSize: 12 }}
+          />
+          <span>nodes</span>
+        </>
+      ) : (
+        <>
+          <span>Cota {member.cap?.toLocaleString('pt-BR')} nodes/mês</span>
+          <button type="button" onClick={() => onSave(null)} className="spn-ghost" style={{ padding: '2px 8px', fontSize: 11 }}>remover cota</button>
+        </>
+      )}
+      {member.cap !== null && (
+        <span style={{ color: member.monthNodes >= member.cap ? 'var(--color-error)' : undefined }}>
+          · usou {member.monthNodes.toLocaleString('pt-BR')} no mês
+        </span>
+      )}
     </div>
   )
 }
