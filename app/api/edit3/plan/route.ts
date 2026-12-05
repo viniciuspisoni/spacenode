@@ -2,8 +2,9 @@
 //
 // 1. lê o pedido (Gemini, ~US$ 0,001): tipo, alvo, cor, lugar
 // 2. decide o tipo do catálogo (config.ts) — o preço sai daqui, não do modelo
-// 3. acha a área: desenhada pelo usuário > caixa (inserir) > SAM 3 por texto
-//    com reserva; aplica as regras do tipo
+// 3. acha a área: desenhada pelo usuário > caixa (inserir) > clique + texto
+//    (SAM 3, só o que está sob o clique) > SAM 3 por texto com reserva; aplica
+//    as regras do tipo
 // 4. guarda a máscara no bucket (área edit3-mask) e devolve tudo para a tela
 //
 // A seleção custa centavos e fica por nossa conta: quem confere a área antes
@@ -22,7 +23,9 @@ import {
 } from '@/lib/edit3/config'
 import { kindFor, readEdit3, type Edit3Reading } from '@/lib/edit3/interpret'
 import { coverage, maskFromImage, maskPng, splitAreas } from '@/lib/edit3/region'
-import { Edit3SelectionEmpty, applyKindRules, selectByBox, selectByText, type Edit3Selection } from '@/lib/edit3/segment'
+import {
+  Edit3SelectionEmpty, applyKindRules, parseEdit3Clicks, selectByBox, selectByClick, selectByText, type Edit3Selection,
+} from '@/lib/edit3/segment'
 import { ownedUrl } from '@/lib/edit3/urls'
 
 export const maxDuration = 120
@@ -74,6 +77,8 @@ export async function POST(req: NextRequest) {
 
   // ── 3. Área ─────────────────────────────────────────────────────────────────
   let selection: Edit3Selection | null = null
+  // O clique não serve para inserir (o objeto ainda não existe): lá vale a caixa.
+  const clicks = kind === 'inserir' ? [] : parseEdit3Clicks(body.clicks)
   if (spec.needsMask) {
     const drawn = typeof body.maskDataUrl === 'string' ? body.maskDataUrl : null
     try {
@@ -87,6 +92,8 @@ export async function POST(req: NextRequest) {
       } else if (kind === 'inserir') {
         if (!reading.caixa) throw new Edit3SelectionEmpty()
         selection = selectByBox(reading.caixa, w, h)
+      } else if (clicks.length) {
+        selection = await selectByClick(inputUrl, reading.alvoEn, reading.alvoSimplesEn, clicks, w, h)
       } else {
         selection = await selectByText(inputUrl, reading.alvoEn, reading.alvoSimplesEn, w, h)
       }
@@ -94,7 +101,9 @@ export async function POST(req: NextRequest) {
       if (err instanceof Edit3SelectionEmpty) {
         const what = kind === 'inserir' ? 'onde colocar' : (reading.alvoEn ? `“${reading.alvoEn}”` : 'a área')
         return NextResponse.json({
-          error: `Não achei ${what} na imagem. Marque a área com o pincel e confira de novo.`,
+          error: clicks.length && !drawn
+            ? `Não achei ${what} onde você clicou. Clique bem em cima dele ou marque com o pincel.`
+            : `Não achei ${what} na imagem. Marque a área com o pincel e confira de novo.`,
           needsMark: true, kind, resumo: reading.resumo,
         }, { status: 422 })
       }
@@ -119,7 +128,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  console.log(`[edit3/plan] user=${user.id} tipo=${reading.tipo} kind=${kind} via=${selection?.via ?? '-'} cobertura=${(cov * 100).toFixed(1)}% areas=${areas}`)
+  console.log(`[edit3/plan] user=${user.id} tipo=${reading.tipo} kind=${kind} via=${selection?.via ?? '-'} cliques=${clicks.length} cobertura=${(cov * 100).toFixed(1)}% areas=${areas}`)
 
   return NextResponse.json({
     kind,

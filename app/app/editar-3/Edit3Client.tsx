@@ -4,7 +4,9 @@
 //   1. Pedir: a imagem no palco e uma caixa "diga o que mudar", com atalhos
 //      que só preenchem o texto e a amostra opcional
 //   2. Conferir: a IA diz o que entendeu ("Vou …"), a área aparece em azul e o
-//      botão mostra o preço. Errou? "Não é isso" ou o pincel. Nada é cobrado aqui.
+//      botão mostra o preço. Errou? "Não é isso" e um clique no objeto certo
+//      (clique + o alvo do pedido → SAM 3, bench de 04/12) ou o pincel. Nada é
+//      cobrado aqui.
 //   3. Escolher: as opções lado a lado, "Usar esta" vira a nova base e entra
 //      nas versões; "Tentar de novo" custa o mesmo que o pedido
 // Marcar à mão é opcional e fica num canto do palco.
@@ -25,7 +27,10 @@ const SHORTCUTS = [
   'Deixar a imagem mais clara',
 ]
 
-type Tool = 'none' | 'brush' | 'eraser'
+type Tool = 'none' | 'click' | 'brush' | 'eraser'
+type Click = [number, number]
+/** O mesmo teto do servidor (EDIT3_MAX_CLICKS). */
+const MAX_CLICKS = 8
 
 interface Plan {
   kind: string
@@ -74,6 +79,8 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   const [planning, setPlanning] = useState(false)
   const [tool, setTool] = useState<Tool>('none')
   const [drawn, setDrawn] = useState(false)
+  /** Cliques no objeto, de 0 a 1 na imagem. Cada clique confere de novo. */
+  const [clicks, setClicks] = useState<Click[]>([])
 
   const [editing, setEditing] = useState(false)
   const [outputs, setOutputs] = useState<Output[]>([])
@@ -94,13 +101,25 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
     const ctx = view.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, view.width, view.height)
-    if (!mask || outputs.length) return
-    ctx.drawImage(mask, 0, 0, view.width, view.height)
-    ctx.globalCompositeOperation = 'source-in'
-    ctx.fillStyle = SELECT_RGBA
-    ctx.fillRect(0, 0, view.width, view.height)
-    ctx.globalCompositeOperation = 'source-over'
-  }, [outputs.length])
+    if (outputs.length) return
+    if (mask) {
+      ctx.drawImage(mask, 0, 0, view.width, view.height)
+      ctx.globalCompositeOperation = 'source-in'
+      ctx.fillStyle = SELECT_RGBA
+      ctx.fillRect(0, 0, view.width, view.height)
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    // Pontos dos cliques: branco com contorno escuro, visível em qualquer fundo.
+    for (const [x, y] of clicks) {
+      ctx.beginPath()
+      ctx.arc(x * view.width, y * view.height, 6, 0, Math.PI * 2)
+      ctx.fillStyle = '#fff'
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'
+      ctx.stroke()
+    }
+  }, [outputs.length, clicks])
 
   useEffect(() => {
     redraw()
@@ -171,9 +190,24 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   }
 
   const resetSelection = () => {
-    setPlan(null); setDrawn(false); setTool('none')
+    setPlan(null); setDrawn(false); setTool('none'); setClicks([])
     maskRef.current = null
     redraw()
+  }
+
+  /** Clique no objeto: guarda o ponto e confere de novo com ele (grátis). */
+  const addClick = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const view = viewRef.current
+    if (!view || preparing || planning || editing) return
+    const rect = view.getBoundingClientRect()
+    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height))
+    const next = [...clicks, [x, y] as Click].slice(-MAX_CLICKS)
+    setClicks(next)
+    // O clique substitui a marcação à mão: a área sai do clique.
+    setDrawn(false)
+    if (instruction.trim().length < 3) { setNotice('Agora diga o que mudar e confira.'); return }
+    void handlePlan({ clicks: next })
   }
 
   // ── Imagem ────────────────────────────────────────────────────────────────
@@ -234,20 +268,26 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   }
 
   // ── Conferir (grátis) ─────────────────────────────────────────────────────
-  const handlePlan = async () => {
+  /** `fromClick`: veio de um clique agora — a marcação à mão não vale, só os cliques. */
+  const handlePlan = async (fromClick?: { clicks: Click[] }) => {
     if (!baseUrl || !size || planning || instruction.trim().length < 3) return
     setError(null); setNotice(null); setPlanning(true)
     try {
       const res = await fetch('/api/edit3/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inputUrl: baseUrl, instruction, sampleUrl: sample?.url ?? null, maskDataUrl: maskDataUrl() }),
+        body: JSON.stringify({
+          inputUrl: baseUrl, instruction, sampleUrl: sample?.url ?? null,
+          maskDataUrl: fromClick ? null : maskDataUrl(),
+          clicks: fromClick?.clicks ?? clicks,
+        }),
       })
       const data = await res.json().catch(() => null)
       if (!res.ok) {
         if (data?.needsMark) setTool('brush')
         throw new Error(data?.error ?? 'Não consegui conferir o pedido.')
       }
-      setPlan(data as Plan); setDrawn(false); setTool('none')
+      // Clicando, a ferramenta fica ligada: mais um clique soma outro objeto.
+      setPlan(data as Plan); setDrawn(false); setTool(t => (t === 'click' ? 'click' : 'none'))
       if (data.maskUrl) await loadMask(data.maskUrl)
       else { maskRef.current = null; redraw() }
     } catch (e) {
@@ -305,7 +345,8 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
   // ── Render ────────────────────────────────────────────────────────────────
   const hasResults = outputs.length > 0
   const busy = preparing || planning || editing
-  const ctaLabel = editing ? 'Editando…' : planning ? 'Conferindo…' : plan ? 'Editar' : drawn ? 'Conferir com a minha marcação' : 'Conferir'
+  const ctaLabel = editing ? 'Editando…' : planning ? 'Conferindo…' : plan ? 'Editar'
+    : drawn ? 'Conferir com a minha marcação' : clicks.length ? 'Conferir com o clique' : 'Conferir'
   const versionLabel = (url: string) => { const i = versions.findIndex(v => v.url === url); return i === 0 ? 'Original' : versions[i]?.label ?? 'Versão' }
   const comparing = compare.length === 2 && !!size
   const closeCompare = () => { setCompare([]); setPicking(false) }
@@ -387,21 +428,29 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
                     crossOrigin={baseUrl.startsWith('blob:') ? undefined : 'anonymous'} />
                   <canvas ref={viewRef} aria-hidden="true"
                     style={{ ...S.overlay, cursor: tool === 'none' ? 'default' : 'crosshair', pointerEvents: tool === 'none' ? 'none' : 'auto' }}
-                    onPointerDown={e => { drawingRef.current = true; (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId); paintAt(e) }}
+                    onPointerDown={e => {
+                      if (tool === 'click') { addClick(e); return }
+                      // Pincel e borracha mandam na área: os pontos de clique saem.
+                      if (clicks.length) setClicks([])
+                      drawingRef.current = true; (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId); paintAt(e)
+                    }}
                     onPointerMove={e => { if (drawingRef.current) paintAt(e) }}
-                    onPointerUp={() => { drawingRef.current = false; if (plan) setPlan(null) }} />
+                    onPointerUp={() => { if (!drawingRef.current) return; drawingRef.current = false; if (plan) setPlan(null) }} />
                   {(preparing || planning || editing) && (
                     <div style={S.busy} role="status">
                       {preparing ? 'Preparando a imagem…' : planning ? 'Lendo o pedido e achando a área…' : `Editando${plan && plan.options > 1 ? ' duas opções' : ''}…`}
                     </div>
                   )}
                   {size && !busy && (
-                    <div className="spn-glass" style={S.tools} role="toolbar" aria-label="Marcar à mão">
+                    <div className="spn-glass" style={S.tools} role="toolbar" aria-label="Marcar a área">
+                      <button type="button" style={{ ...S.tool, ...(tool === 'click' ? S.toolOn : null) }} aria-pressed={tool === 'click'}
+                        title="Clique no que você quer mudar. Mais de um? Clique em cada um."
+                        onClick={() => setTool(t => (t === 'click' ? 'none' : 'click'))}>Clicar</button>
                       <button type="button" style={{ ...S.tool, ...(tool === 'brush' ? S.toolOn : null) }} aria-pressed={tool === 'brush'}
                         onClick={() => setTool(t => (t === 'brush' ? 'none' : 'brush'))}>Pincel</button>
                       <button type="button" style={{ ...S.tool, ...(tool === 'eraser' ? S.toolOn : null) }} aria-pressed={tool === 'eraser'}
                         onClick={() => setTool(t => (t === 'eraser' ? 'none' : 'eraser'))}>Borracha</button>
-                      {(drawn || plan?.maskUrl) && (
+                      {(drawn || plan?.maskUrl || clicks.length > 0) && (
                         <button type="button" style={S.tool} onClick={resetSelection}>Limpar</button>
                       )}
                     </div>
@@ -413,7 +462,10 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
                         {plan.resumo}
                         {(plan.areas ?? 1) > 1 && <span style={{ display: 'block', fontSize: 12.5, opacity: 0.75 }}>{plan.areas} áreas separadas: edito uma de cada vez e devolvo 1 resultado.</span>}
                       </span>
-                      <button type="button" className="spn-ghost" onClick={() => { resetSelection(); setTool('brush') }}>Não é isso</button>
+                      <button type="button" className="spn-ghost" onClick={() => {
+                        resetSelection(); setTool('click')
+                        setNotice('Clique no que você quer mudar. Mais de um? Clique em cada um. Ou use o pincel.')
+                      }}>Não é isso</button>
                     </div>
                   )}
                 </div>
@@ -457,7 +509,7 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
                 </button>
                 <span style={S.hint}>
                   {plan
-                    ? (plan.nodes ? 'Área errada? Use o pincel. Nada é cobrado até você editar.' : 'Esta edição é grátis.')
+                    ? (plan.nodes ? 'Área errada? Clique no objeto certo ou use o pincel. Nada é cobrado até você editar.' : 'Esta edição é grátis.')
                     : 'O preço aparece quando a IA entende o pedido.'}
                 </span>
                 <button type="submit" className="spn-cta" style={{ width: 'auto', marginLeft: 'auto' }} disabled={ctaDisabled}>
