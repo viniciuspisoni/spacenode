@@ -8,7 +8,7 @@ import { StructuralN, Logo } from '@/components/brand'
 import { AvatarComConsumo } from './AvatarComConsumo'
 import ThemeSelector from './ThemeSelector'
 import GlassIntensityControl from './GlassIntensityControl'
-import type { PlanId } from '@/lib/plans'
+import { hasTeamModule, type PlanId } from '@/lib/plans'
 import {
   IconProjects, IconDashboard, IconHistory,
   IconGenerate, IconSpaces, IconRetocar, IconEnhance, IconVideo, IconFinalizar,
@@ -257,7 +257,8 @@ export default function Sidebar({
               {group.label}
             </div>
 
-            {group.items.map(({ label, href, exact, match, Icon, badge, badgeTone, onClick }) => {
+            {/* Equipe só existe do Pro em diante (planId = plano do pagador, o dono do escritório). */}
+            {group.items.filter(item => item.href !== '/app/equipe' || hasTeamModule(planId)).map(({ label, href, exact, match, Icon, badge, badgeTone, onClick }) => {
               const active = href
                 ? (match ? match(pathname) : exact ? pathname === href : pathname.startsWith(href))
                 : false
