@@ -1,7 +1,7 @@
 // /termos — Termos de Uso da SpaceNode.
 //
 // Conteúdo redigido para refletir o produto real (planos/nodes de
-// lib/plans.ts e lib/extra-nodes.ts, Stripe, workspaces, provedores de IA) e
+// lib/plans.ts e lib/extra-nodes.ts, Stripe e Asaas, workspaces, provedores de IA) e
 // proteger o operador: natureza ilustrativa das imagens (cláusulas 8–9),
 // indenização por conteúdo de terceiros (7), limitação de responsabilidade
 // (14) e arrependimento nos termos do CDC (6).
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 }
 
-const UPDATED_AT = '21 de outubro de 2026'
+const UPDATED_AT = '7 de dezembro de 2026'
 
 export default function TermosPage() {
   return (
@@ -154,8 +154,9 @@ export default function TermosPage() {
       <LegalSection n={6} title="Pagamentos, cancelamento e reembolso">
         <UL>
           <LI>
-            Os pagamentos são processados pela <Strong>Stripe</Strong>. Não armazenamos os dados completos do
-            seu cartão.
+            Os pagamentos são processados pela <Strong>Stripe</Strong>, na assinatura mensal no cartão, e pelo{' '}
+            <Strong>Asaas</Strong>, no plano anual e nos nodes extras, no Pix ou no cartão. Não armazenamos os
+            dados completos do seu cartão.
           </LI>
           <LI>
             Você pode cancelar a assinatura a qualquer momento no painel, sem burocracia. O acesso aos
@@ -164,13 +165,17 @@ export default function TermosPage() {
             conforme a cláusula 5.
           </LI>
           <LI>
-            No plano anual, o cancelamento interrompe a renovação ao fim dos 12 meses contratados; o
-            pagamento antecipado corresponde ao compromisso anual.
+            No <Strong>plano anual</Strong>, o valor do ano é pago de uma vez, no Pix ou no cartão, à vista ou
+            em até 12 parcelas sem juros, e corresponde ao compromisso de 12 meses. O plano anual{' '}
+            <Strong>não renova sozinho</Strong>: ao fim dos 12 meses, para continuar, basta contratar de novo.
+            Passado o prazo de arrependimento, não há reembolso proporcional dos meses não usados, e as
+            parcelas no cartão seguem sendo cobradas normalmente.
           </LI>
           <LI>
             <Strong>Direito de arrependimento:</Strong> em contratações realizadas pela internet, você pode
             desistir em até 7 (sete) dias corridos a contar da contratação, nos termos do art. 49 do Código
-            de Defesa do Consumidor, com reembolso do valor pago.
+            de Defesa do Consumidor, com reembolso do valor pago. No pagamento parcelado, o estorno alcança
+            todas as parcelas.
           </LI>
           <LI>
             Fora das hipóteses previstas em lei ou nestes Termos, os valores pagos não são reembolsáveis —
@@ -178,7 +183,8 @@ export default function TermosPage() {
           </LI>
           <LI>
             Em caso de falha ou estorno de pagamento, os recursos pagos podem ser suspensos até a
-            regularização.
+            regularização. No estorno ou na contestação de uma compra, os nodes concedidos por ela são
+            retirados do saldo.
           </LI>
         </UL>
       </LegalSection>
