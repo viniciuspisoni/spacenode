@@ -59,6 +59,19 @@ export interface Blocos3D3JobRow {
 export const BLOCOS3D3_COLUMNS =
   'id, user_id, status, engine, provider_task_id, input_image_url, model_glb_key, thumbnail_key, options, nodes_cost, charged, refunded, error_message, created_at, completed_at'
 
+// A tela só mostra as frases escritas por nós. A mensagem crua do provedor
+// fica no banco para o diagnóstico: pode vir em inglês e citar o motor.
+const USER_FAILURES = new Set([
+  'Bloco sem geração registrada',
+  'A geração passou do tempo limite',
+  'A geração não devolveu um modelo 3D',
+  'Não deu para montar o bloco a partir do modelo gerado',
+])
+
+export function userFailureMessage(raw: string | null): string {
+  return raw && USER_FAILURES.has(raw) ? raw : 'A geração falhou'
+}
+
 export function isV3(options: unknown): options is Blocos3D3Options {
   return !!options && typeof options === 'object' && (options as { v?: unknown }).v === 3
 }
@@ -98,7 +111,7 @@ export async function toBlocos3D3View(
     phase: status === 'processing' ? (o.phase ?? 'fila') : null,
     createdAt: row.created_at,
     completedAt: row.completed_at,
-    errorMessage: status === 'failed' ? (row.error_message ?? 'A geração falhou') : null,
+    errorMessage: status === 'failed' ? userFailureMessage(row.error_message) : null,
     nodesCost: row.nodes_cost ?? 0,
     sourceUrl,
     previewUrl,

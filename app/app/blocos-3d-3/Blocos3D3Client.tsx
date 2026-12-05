@@ -1,7 +1,8 @@
 'use client'
 
 // Blocos 3D 3.0 — da foto ao bloco que entra no SketchUp, no Archicad e no
-// Revit. No molde do Renderizar e do Ampliar 3.0 (painel + palco):
+// Revit. Na identidade do 3.0 (Dashboard, Histórico, LP): título grande, palco
+// à esquerda, painel com seções numeradas à direita (Blocos3D.module.css):
 //   • fotos: a frente basta; esquerda, trás e direita melhoram as costas e os
 //     lados. Uma foto ou quatro custam o mesmo
 //   • a foto da frente é lida na hora (grátis): nome, categoria BIM e medidas
@@ -14,8 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import InsufficientNodesCta from '@/components/app/InsufficientNodesCta'
-import { Segmented } from '@/components/app/glass'
+import { SELLABLE_PLANS } from '@/lib/plans'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { errMsg, jsonOrNull } from '@/lib/http/fetch-json'
 import { CATEGORIES, predefinedFor, type BlockCategory } from '@/lib/blocos3d3/categories'
@@ -26,6 +26,7 @@ import {
 import type { BlockMesh } from '@/lib/blocos3d3/mesh/types'
 import type { PackageKind } from '@/lib/blocos3d3/export/package'
 import type { BlockView } from './BlockViewer'
+import st from './Blocos3D.module.css'
 
 const BlockViewer = dynamic(() => import('./BlockViewer'), { ssr: false })
 
@@ -45,14 +46,23 @@ const DIMS_SOURCE_LABEL: Record<NonNullable<Blocos3D3JobView['result']>['dimsSou
   nenhuma: 'sem medida de referência',
 }
 
-const DOWNLOADS: { kind: PackageKind; title: string; sub: (info: BlockInfo, ifc: string) => string }[] = [
+// "Tudo" fica fora da lista: é a pílula embaixo dela.
+const DOWNLOADS: { kind: PackageKind; title: string; sub: (ifc: string) => string }[] = [
   { kind: 'sketchup', title: 'SketchUp', sub: () => 'COLLADA para qualquer versão + GLB com PBR (2025 ou mais novo)' },
   { kind: 'bim', title: 'Archicad e Revit', sub: () => 'OBJ com texturas (objeto GDL, família) + IFC 4' },
-  { kind: 'ifc', title: 'IFC 4', sub: (_i, ifc) => ifc },
+  { kind: 'ifc', title: 'IFC 4', sub: ifc => ifc },
   { kind: 'dxf', title: 'Símbolo 2D', sub: () => 'DXF com planta, frente e lateral, em metros' },
   { kind: 'render', title: 'Render', sub: () => 'GLB com mais detalhe: Twinmotion, D5, Enscape, Lumion' },
-  { kind: 'tudo', title: 'Tudo', sub: () => 'Um .zip com todos os formatos e o passo a passo' },
 ]
+
+const VIEWS: { value: BlockView; label: string }[] = [
+  { value: '3d', label: '3D' },
+  { value: 'frente', label: 'Frente' },
+  { value: 'planta', label: 'Planta' },
+  { value: 'lateral', label: 'Lateral' },
+]
+
+const CHEAPEST_PLAN = SELLABLE_PLANS.reduce((min, p) => (p.monthlyPrice < min.monthlyPrice ? p : min), SELLABLE_PLANS[0])
 
 const CATEGORY_ORDER = Object.keys(CATEGORIES) as BlockCategory[]
 
@@ -81,6 +91,10 @@ const dimsFromText = (d: DimsText): DimsCm | null => {
   return Object.keys(out).length ? out : null
 }
 const thousands = (n: number) => n >= 1000 ? `${fmt(Math.round(n / 100) / 10)} mil` : String(n)
+const num = (n: number) => n.toLocaleString('pt-BR')
+const pad2 = (n: number) => String(n).padStart(2, '0')
+// Título em frase terminada em ponto, como a LP ("Lê." "Sem sair do SketchUp.").
+const sentence = (s: string) => `${s.trim().replace(/[.!?…]+$/, '') || 'Bloco'}.`
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -93,6 +107,7 @@ export default function Blocos3D3Client({ initialCredits, nodes, initialJobId }:
 }) {
   const [credits, setCredits] = useState(initialCredits)
   const [error, setError] = useState<string | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
 
   // ── Montagem: fotos e ficha ───────────────────────────────────────────────
   const fileRef = useRef<HTMLInputElement>(null)
@@ -433,282 +448,398 @@ export default function Blocos3D3Client({ initialCredits, nodes, initialJobId }:
   const front = slots.front
   const stageImage = front?.preview ?? job?.sourceUrl ?? null
   const est = info?.estimateCm ?? null
+  const failed = job?.status === 'failed'
+  const dimsLine = shownDims ? `${fmt(cm(shownDims.width))} × ${fmt(cm(shownDims.depth))} × ${fmt(cm(shownDims.height))}` : ''
+  const missing = Math.max(0, nodes - credits)
+
+  const titleMain = done && resultInfo ? sentence(resultInfo.name)
+    : working || submitting ? 'Gerando o bloco.'
+    : 'Da foto ao bloco.'
+  // A fase fica no palco (com o tempo); o título diz qual bloco está sendo feito.
+  const titleSub = done ? 'Pronto para SketchUp, Archicad e Revit.'
+    : submitting ? 'Enviando as fotos.'
+    : working && job ? sentence(job.info.name)
+    : 'Para SketchUp, Archicad e Revit.'
+  const jobIfc = job ? (job.info.predefined && job.info.predefined !== 'NOTDEFINED'
+    ? `${CATEGORIES[job.info.category].ifcClass} · ${job.info.predefined}` : CATEGORIES[job.info.category].ifcClass) : ''
+  const jobDims = job?.dimsCm
+    ? [job.dimsCm.width, job.dimsCm.depth, job.dimsCm.height].map(v => (v ? fmt(v) : '—')).join(' × ') + ' cm'
+    : 'as que o modelo calcular'
+
+  const openRecent = (r: Blocos3D3JobView) => {
+    openJob(r.id, r)
+    pageRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   return (
-    <div className={`spn-tool spn-render-workspace${done ? ' spn-render-workspace--result' : ''}`}>
-      <div className="spn-tool-panel spn-glass">
-        <div className="spn-render-controls">
-          <div className="spn-tool-panel-body" style={S.panelBody}>
-            <div style={S.topbar}>
-              <span style={S.pageTitle}>BLOCOS 3D 3.0</span>
-              <Link href="/app/billing" className="spn-balance spn-glass spn-glass--raised" style={{ textDecoration: 'none' }}>
-                <span className="spn-balance-dot" aria-hidden />
-                <b>{credits}</b> nodes
+    <div ref={pageRef} className={st.page}>
+      <div className={st.wrap}>
+        <header className={`${st.section} ${st.hero}`}>
+          <div className={st.heroTop}>
+            <p className={st.eyebrow}>Blocos 3D 3.0</p>
+            <div className={st.heroLinks}>
+              <Link href="/app/blocos-3d?classico=1" className={st.linkCta}>Versão clássica</Link>
+              <Link href="/app/billing" className={st.balance}>
+                <span className={st.balanceDot} aria-hidden="true" />
+                <b>{num(credits)}</b> nodes
               </Link>
             </div>
-            <Link href="/app/blocos-3d?classico=1" className="spn-pill" style={S.switchPill}>
-              Blocos 3D clássico →
-            </Link>
+          </div>
+          <h1 className={st.title}>
+            {titleMain}
+            <span>{titleSub}</span>
+          </h1>
+        </header>
 
-            {done && resultInfo ? (
+        <section className={`${st.section} ${st.work}`} aria-label="Bloco">
+          {/* ── Palco ── */}
+          <div className={st.stage}>
+            {done && liteGlb && result ? (
               <>
-                <div className="spn-field">
-                  <span className="spn-field-label">Nome do bloco</span>
-                  <input className="spn-input" value={resultInfo.name} maxLength={80}
-                    onChange={e => setResultInfo({ ...resultInfo, name: e.target.value })} />
-                </div>
-                <div className="spn-field">
-                  <span className="spn-field-label">Categoria</span>
-                  <select className="spn-input" value={resultInfo.category}
-                    onChange={e => {
-                      const category = e.target.value as BlockCategory
-                      setResultInfo({ ...resultInfo, category, predefined: predefinedFor(category) })
-                    }}>
-                    {CATEGORY_ORDER.map(c => <option key={c} value={c}>{CATEGORIES[c].label}</option>)}
-                  </select>
-                  <span className="spn-hint" style={{ marginTop: 6 }}>{ifcText} · camada {CATEGORIES[resultInfo.category].layer}</span>
-                </div>
-                <div className="spn-field">
-                  <span className="spn-field-label">Medidas (cm)</span>
-                  <DimsInputs value={adjust} onChange={setAdjust} />
-                  <span className="spn-hint" style={{ marginTop: 6 }}>
-                    Ajuste e baixe de novo: o bloco é reescalado aqui, sem nova geração.
-                  </span>
-                </div>
-                <div className="spn-field">
-                  <span className="spn-field-label">Baixar</span>
-                  <div style={S.downloads}>
-                    {DOWNLOADS.map(d => (
-                      <button key={d.kind} type="button" className="spn-glass spn-glass--raised" style={S.dlRow}
-                        onClick={() => void handleDownload(d.kind)} disabled={!!busyKind || !liteGlb}>
-                        <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                          <span style={S.dlTitle}>{d.title}</span>
-                          <span style={S.dlSub}>{d.sub(resultInfo, ifcText)}</span>
-                        </span>
-                        <span style={S.dlIcon} aria-hidden>{busyKind === d.kind ? '…' : '↓'}</span>
+                <div className={st.stageBar}>
+                  <div className={st.tabs} role="group" aria-label="Vista">
+                    {VIEWS.map(v => (
+                      <button key={v.value} type="button" className={st.tab} aria-pressed={view === v.value}
+                        onClick={() => setView(v.value)}>
+                        {v.label}
                       </button>
                     ))}
                   </div>
+                  <div className={st.stageTools}>
+                    <button type="button" className={st.linkCta} onClick={turnFront}
+                      title="Se a vista Frente não mostra a frente do objeto, gire até mostrar. Vale para todos os arquivos.">
+                      Girar a frente <span aria-hidden="true">↻</span>
+                    </button>
+                    <button type="button" className={st.chip} aria-pressed={showBox} onClick={() => setShowBox(b => !b)}>
+                      Caixa de medidas
+                    </button>
+                  </div>
+                </div>
+                <div className={st.stageBox}>
+                  <div className={st.viewer}>
+                    <BlockViewer glb={liteGlb} scale={viewerScale} turns={turns} view={view} showBox={showBox} />
+                  </div>
+                </div>
+                <div className={st.facts}>
+                  <div className={st.fact}>
+                    <strong>{dimsLine}</strong>
+                    <span>
+                      cm · {target ? 'medidas ajustadas' : DIMS_SOURCE_LABEL[result.dimsSource]}
+                      {turns ? ` · frente girada ${turns * 90}°` : ''}
+                    </span>
+                  </div>
+                  <div className={st.fact}>
+                    <strong>{thousands(result.liteTriangles)}</strong>
+                    <span>triângulos na versão leve, a do projeto</span>
+                  </div>
+                  <div className={st.fact}>
+                    <strong>{thousands(result.detailTriangles)}</strong>
+                    <span>triângulos na versão de render</span>
+                  </div>
+                </div>
+                {result.stretched && !target && (
+                  <p className={st.note}>
+                    As medidas informadas pediram proporções bem diferentes das da foto. Confira o bloco nas vistas.
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className={`${st.stageBox} ${dragging ? st.stageOn : ''}`} {...dropHandlers}>
+                {stageImage || working || submitting || done ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {stageImage && <img className={st.photo} src={stageImage} alt="Foto do objeto" />}
+                    {(working || submitting) && (
+                      <div className={st.overlay} role="status">
+                        <p className={st.eyebrow}>{submitting ? 'Enviando' : PHASE_LABEL[job?.phase ?? 'fila']}</p>
+                        <span className={st.timer}>{mmss(elapsed)}</span>
+                        <small>Costuma levar poucos minutos. Pode sair desta tela: o bloco continua sendo feito.</small>
+                        <div className={st.scan} aria-hidden="true" />
+                      </div>
+                    )}
+                    {done && !liteGlb && !error && (
+                      <div className={st.overlay} role="status">
+                        <p className={st.eyebrow}>Abrindo o bloco…</p>
+                        <div className={st.scan} aria-hidden="true" />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <button type="button" className={st.drop} onClick={() => pick('front')}>
+                    <span className={st.dropPlus} aria-hidden="true">+</span>
+                    <span className={st.dropTitle}>
+                      Envie a foto do objeto.
+                      <span>De frente, inteiro na imagem.</span>
+                    </span>
+                    <span className={st.dropFoot}>
+                      <span className={st.forPointer}><b>Arraste aqui, clique ou cole</b> (Ctrl+V / ⌘V).</span>
+                      <span className={st.forTouch}><b>Toque para escolher ou fotografar.</b></span>
+                      <span>Móvel, louça, luminária, eletro ou planta. Foto de catálogo ou do celular. JPG, PNG ou WebP até 15 MB.</span>
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* ── Painel ── */}
+          <aside className={st.panel}>
+            {done && resultInfo ? (
+              <>
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <span className={st.blockN}>01</span>
+                    <h2 className={st.h2}>O bloco</h2>
+                  </div>
+                  <label className={st.field}>
+                    <span className={st.label}>Nome</span>
+                    <input className={st.input} value={resultInfo.name} maxLength={80}
+                      onChange={e => setResultInfo({ ...resultInfo, name: e.target.value })} />
+                  </label>
+                  <label className={st.field}>
+                    <span className={st.label}>Categoria</span>
+                    <select className={st.select} value={resultInfo.category}
+                      onChange={e => {
+                        const category = e.target.value as BlockCategory
+                        setResultInfo({ ...resultInfo, category, predefined: predefinedFor(category) })
+                      }}>
+                      {CATEGORY_ORDER.map(c => <option key={c} value={c}>{CATEGORIES[c].label}</option>)}
+                    </select>
+                  </label>
+                  <p className={st.hint}>{ifcText} · camada {CATEGORIES[resultInfo.category].layer}</p>
+                </div>
+
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <span className={st.blockN}>02</span>
+                    <h2 className={st.h2}>Medidas<small>cm</small></h2>
+                  </div>
+                  <DimsInputs value={adjust} onChange={setAdjust} />
+                  <p className={st.hint}>Ajuste e baixe de novo: o bloco é reescalado aqui, sem nova geração.</p>
+                </div>
+
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <span className={st.blockN}>03</span>
+                    <h2 className={st.h2}>Baixar</h2>
+                  </div>
+                  <ul className={st.dls}>
+                    {DOWNLOADS.map((d, i) => (
+                      <li key={d.kind}>
+                        <button type="button" className={st.dl} onClick={() => void handleDownload(d.kind)}
+                          disabled={!!busyKind || !liteGlb}>
+                          <span className={st.dlN}>{pad2(i + 1)}</span>
+                          <span className={st.dlText}>
+                            <strong>{d.title}</strong>
+                            <small>{d.sub(ifcText)}</small>
+                          </span>
+                          <span className={st.dlIcon} aria-hidden="true">{busyKind === d.kind ? '…' : '↓'}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className={st.dlAll}>
+                    <button type="button" className={st.cta} onClick={() => void handleDownload('tudo')}
+                      disabled={!!busyKind || !liteGlb}>
+                      {busyKind === 'tudo' ? 'Montando o pacote…' : 'Baixar tudo'} <span aria-hidden="true">↓</span>
+                    </button>
+                    <small>Um .zip com todos os formatos e o passo a passo de cada programa.</small>
+                  </div>
+                </div>
+
+                <div className={st.panelFoot}>
+                  {error && <p className={st.error} role="alert" style={{ width: '100%', margin: 0 }}>{error}</p>}
+                  <button type="button" className={st.ghost} onClick={resetAll}>Novo bloco</button>
+                </div>
+              </>
+            ) : working && job ? (
+              // Gerando: o resumo do pedido (vale também ao reabrir a página no meio).
+              <>
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <h2 className={st.h2}>O pedido</h2>
+                  </div>
+                  <dl className={st.summary}>
+                    <div><dt>Nome</dt><dd>{job.info.name}</dd></div>
+                    <div><dt>Categoria</dt><dd>{CATEGORIES[job.info.category].label}<small>{jobIfc}</small></dd></div>
+                    <div><dt>Fotos</dt><dd>{job.imageCount} {job.imageCount === 1 ? 'foto' : 'fotos'}</dd></div>
+                    <div><dt>Medidas</dt><dd>{jobDims}</dd></div>
+                  </dl>
+                </div>
+                <div className={st.buy}>
+                  {error && <p className={st.error} role="alert">{error}</p>}
+                  <div className={st.buyRow}>
+                    <div className={st.price}>
+                      <strong>{num(job.nodesCost || nodes)}</strong>
+                      <span>nodes<small>já descontados do saldo</small></span>
+                    </div>
+                    <button type="button" className={st.cta} disabled>Gerando · {mmss(elapsed)}</button>
+                  </div>
+                  <p className={st.hint}>Se a geração falhar, os nodes voltam para o saldo.</p>
                 </div>
               </>
             ) : (
               <>
-                <div className="spn-field">
-                  <span className="spn-field-label">Fotos</span>
-                  <div style={S.slots}>
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <span className={st.blockN}>01</span>
+                    <h2 className={st.h2}>Fotos</h2>
+                  </div>
+                  <div className={st.slots}>
                     {VIEW_SLOTS.map((v, i) => {
                       const s = slots[v]
                       const enabled = i === 0 || !!slots[VIEW_SLOTS[i - 1]]
                       return (
-                        <div key={v} style={S.slotWrap}>
-                          <button type="button" style={{ ...S.slot, ...(s ? null : S.slotEmpty), ...(enabled ? null : S.slotOff) }}
+                        <div key={v} className={st.slot}>
+                          <button type="button"
+                            className={`${st.slotBtn} ${s ? st.slotFull : ''} ${enabled ? '' : st.slotOff}`}
                             onClick={() => enabled && !working && pick(v)} disabled={!enabled || working || submitting}
-                            title={enabled ? `Foto: ${VIEW_LABEL[v].toLowerCase()}` : 'Preencha a vista anterior primeiro'}>
+                            title={enabled ? `Foto: ${VIEW_LABEL[v].toLowerCase()}` : 'Preencha a vista anterior primeiro'}
+                            aria-label={`${s ? 'Trocar' : 'Enviar'} a foto: ${VIEW_LABEL[v].toLowerCase()}`}>
                             {s ? (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img src={s.preview} alt={VIEW_LABEL[v]} style={S.slotImg} />
-                            ) : <span style={{ fontSize: 18, lineHeight: 1 }}>+</span>}
-                            {s?.uploading && <span style={S.slotBusy}>…</span>}
+                              <img src={s.preview} alt="" />
+                            ) : <span aria-hidden="true">+</span>}
+                            {s?.uploading && <span className={st.slotBusy}>…</span>}
                           </button>
-                          <span style={S.slotLabel}>
+                          <span className={st.slotLabel}>
                             {VIEW_LABEL[v]}
                             {s && !working && (
-                              <button type="button" style={S.slotX} onClick={() => removeSlot(v)} aria-label={`Tirar ${VIEW_LABEL[v]}`}>×</button>
+                              <button type="button" className={st.slotX} onClick={() => removeSlot(v)}
+                                aria-label={`Tirar ${VIEW_LABEL[v]}`}>×</button>
                             )}
                           </span>
                         </div>
                       )
                     })}
                   </div>
-                  <span className="spn-hint" style={{ marginTop: 6 }}>
+                  <p className={st.hint}>
                     A frente basta. Mais ângulos melhoram as costas e os lados, pelo mesmo preço.
                     {VIEW_SLOTS.some(v => slots[v]?.small) && ' Foto com menos de 512 px sai com menos detalhe.'}
-                  </span>
+                  </p>
                 </div>
 
-                {readingBusy && <p className="spn-hint">Lendo a foto…</p>}
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <span className={st.blockN}>02</span>
+                    <h2 className={st.h2}>O objeto</h2>
+                  </div>
+                  {info ? (
+                    <>
+                      <label className={st.field}>
+                        <span className={st.label}>Nome</span>
+                        <input className={st.input} value={info.name} maxLength={80} disabled={working}
+                          onChange={e => setInfo({ ...info, name: e.target.value })} />
+                      </label>
+                      <label className={st.field}>
+                        <span className={st.label}>Categoria</span>
+                        <select className={st.select} value={info.category} disabled={working}
+                          onChange={e => {
+                            const category = e.target.value as BlockCategory
+                            setInfo({ ...info, category, predefined: predefinedFor(category) })
+                          }}>
+                          {CATEGORY_ORDER.map(c => <option key={c} value={c}>{CATEGORIES[c].label}</option>)}
+                        </select>
+                      </label>
+                      <p className={st.hint}>{ifcText} · camada {CATEGORIES[info.category].layer}</p>
+                    </>
+                  ) : (
+                    <p className={st.hint} style={{ marginTop: 0 }}>
+                      {readingBusy ? 'Lendo a foto…' : 'Com a foto da frente, a tela preenche o nome, a categoria BIM e as medidas prováveis. Sem custo.'}
+                    </p>
+                  )}
+                  {reading?.warning && <p className={st.note} role="note">{reading.warning}</p>}
+                </div>
 
-                {info && (
-                  <>
-                    {reading?.warning && (
-                      <div className="spn-glass spn-glass--raised" style={S.warning} role="note">{reading.warning}</div>
-                    )}
-                    <div className="spn-field">
-                      <span className="spn-field-label">Nome do bloco</span>
-                      <input className="spn-input" value={info.name} maxLength={80} disabled={working}
-                        onChange={e => setInfo({ ...info, name: e.target.value })} />
-                    </div>
-                    <div className="spn-field">
-                      <span className="spn-field-label">Categoria</span>
-                      <select className="spn-input" value={info.category} disabled={working}
-                        onChange={e => {
-                          const category = e.target.value as BlockCategory
-                          setInfo({ ...info, category, predefined: predefinedFor(category) })
-                        }}>
-                        {CATEGORY_ORDER.map(c => <option key={c} value={c}>{CATEGORIES[c].label}</option>)}
-                      </select>
-                      <span className="spn-hint" style={{ marginTop: 6 }}>{ifcText} · camada {CATEGORIES[info.category].layer}</span>
-                    </div>
-                    <div className="spn-field">
-                      <span className="spn-field-label">Medidas reais (cm)</span>
-                      <DimsInputs value={dimsText} onChange={setDimsText} disabled={working}
-                        placeholder={{
-                          width: est?.width ? `≈ ${fmt(est.width)}` : 'largura',
-                          depth: est?.depth ? `≈ ${fmt(est.depth)}` : 'profund.',
-                          height: est?.height ? `≈ ${fmt(est.height)}` : 'altura',
-                        }} />
-                      <span className="spn-hint" style={{ marginTop: 6 }}>
-                        Com as medidas do catálogo, o bloco sai na escala exata. Em branco, usamos a medida
-                        que o modelo calcula.
-                      </span>
-                    </div>
-                  </>
-                )}
+                <div className={st.block}>
+                  <div className={st.blockHead}>
+                    <span className={st.blockN}>03</span>
+                    <h2 className={st.h2}>Medidas reais<small>cm</small></h2>
+                  </div>
+                  <DimsInputs value={dimsText} onChange={setDimsText} disabled={working || submitting}
+                    placeholder={{
+                      width: est?.width ? `≈ ${fmt(est.width)}` : '',
+                      depth: est?.depth ? `≈ ${fmt(est.depth)}` : '',
+                      height: est?.height ? `≈ ${fmt(est.height)}` : '',
+                    }} />
+                  <p className={st.hint}>
+                    Com as medidas do catálogo, o bloco sai na escala exata. Em branco, vale a medida que o modelo calcula.
+                  </p>
+                </div>
 
-                {working && (
-                  <p className="spn-hint">Pode sair desta tela: o bloco continua sendo feito e aparece no Histórico.</p>
-                )}
+                <div className={st.buy}>
+                  {error && <p className={st.error} role="alert">{error}</p>}
+                  {noNodes ? (
+                    <div className={st.short}>
+                      <p>
+                        Faltam {num(missing)} {missing === 1 ? 'node' : 'nodes'} para este bloco.
+                        <span>Ele custa {num(nodes)} · você tem {num(credits)}.</span>
+                      </p>
+                      <div className={st.track} role="meter" aria-label="Saldo para este bloco"
+                        aria-valuemin={0} aria-valuemax={nodes} aria-valuenow={Math.min(credits, nodes)}>
+                        <div className={st.fill} style={{ width: `${Math.round(Math.min(1, credits / nodes) * 100)}%` }} />
+                      </div>
+                      <div className={st.shortRow}>
+                        <Link href="/app/billing" className={st.cta}>Ver planos <span aria-hidden="true">→</span></Link>
+                        <small>a partir de R$ {CHEAPEST_PLAN.monthlyPrice}/mês</small>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={st.buyRow}>
+                      <div className={st.price}>
+                        <strong>{num(nodes)}</strong>
+                        <span>
+                          nodes
+                          <small>uma a quatro fotos, mesmo preço</small>
+                        </span>
+                      </div>
+                      <button type="button" className={st.cta} onClick={handleSubmit} disabled={!canSubmit}>
+                        {submitting ? 'Enviando…' : <>Gerar bloco <span aria-hidden="true">→</span></>}
+                      </button>
+                    </div>
+                  )}
+                  {failed && (
+                    <p className={st.hint}>
+                      <button type="button" className={st.linkCta} onClick={resetAll}>Começar outro bloco</button>
+                    </p>
+                  )}
+                </div>
               </>
             )}
-          </div>
-        </div>
+          </aside>
+        </section>
 
-        <div className="spn-dock spn-glass spn-glass--chrome">
-          {error && <div className="spn-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
-          {done ? (
-            <div className="spn-cost">
-              <div className="spn-cost-figures">
-                <div className="spn-cost-main">Bloco pronto</div>
-                <div className="spn-cost-sub">
-                  {shownDims ? `${fmt(cm(shownDims.width))} × ${fmt(cm(shownDims.depth))} × ${fmt(cm(shownDims.height))} cm` : ''}
-                </div>
-              </div>
-              <button type="button" className="spn-cta" onClick={resetAll}>Novo bloco</button>
+        {recent.length > 0 && !working && !submitting && (
+          <section className={`${st.section} ${st.more}`} aria-labelledby="blocos-recentes">
+            <div className={st.head}>
+              <p className={st.eyebrow} id="blocos-recentes">Seus blocos</p>
             </div>
-          ) : noNodes ? (
-            <InsufficientNodesCta needed={nodes} available={credits} />
-          ) : (
-            <div className="spn-cost">
-              <div className="spn-cost-figures">
-                <div className="spn-cost-main">{nodes} nodes</div>
-                <div className="spn-cost-sub">
-                  {working ? `${PHASE_LABEL[job!.phase ?? 'fila']} · ${mmss(elapsed)}`
-                    : front ? `Saldo: ${credits} nodes` : 'envie a foto da frente para começar'}
-                </div>
-              </div>
-              <button type="button" className="spn-cta" onClick={handleSubmit} disabled={!canSubmit}>
-                {submitting ? 'Enviando…' : working ? `Gerando · ${mmss(elapsed)}` : 'Gerar bloco'}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="spn-glass spn-render-stage" style={{ ...S.stage, ...(dragging ? S.stageOn : null) }} {...dropHandlers}>
-        <div style={S.stageBody}>
-          <div style={S.topbar}>
-            <span style={S.pageTitle}>{done ? 'BLOCO' : working ? 'GERANDO' : 'FOTO'}</span>
-            <span style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-              {done && (
-                <>
-                  <button type="button" style={S.linkBtn} onClick={turnFront}
-                    title="Se a vista Frente não mostra a frente do objeto, gire até mostrar. Vale para todos os arquivos.">
-                    girar a frente ↻
+            <ul className={st.recentGrid}>
+              {recent.map(r => (
+                <li key={r.id}>
+                  <button type="button" className={st.recent} onClick={() => openRecent(r)} title={r.info.name}>
+                    <span className={st.recentMedia}>
+                      {(r.previewUrl || r.sourceUrl) && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={(r.previewUrl || r.sourceUrl)!} alt="" loading="lazy" />
+                      )}
+                    </span>
+                    <span className={st.recentText}>
+                      <span>{r.info.name}</span>
+                      <small className={r.status === 'failed' ? st.recentFail : undefined}>
+                        {r.status === 'processing' ? 'gerando…' : r.status === 'failed' ? 'falhou' : CATEGORIES[r.info.category].label}
+                      </small>
+                    </span>
                   </button>
-                  <label style={S.toggle}>
-                    <input type="checkbox" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
-                    caixa de medidas
-                  </label>
-                </>
-              )}
-              {(done || (job && job.status === 'failed')) && (
-                <button type="button" style={S.linkBtn} onClick={resetAll}>novo bloco</button>
-              )}
-            </span>
-          </div>
-
-          {done && liteGlb && result ? (
-            <>
-              <Segmented
-                label="Vista"
-                value={view}
-                onChange={v => setView(v)}
-                items={[
-                  { value: '3d', label: '3D' },
-                  { value: 'frente', label: 'Frente' },
-                  { value: 'planta', label: 'Planta' },
-                  { value: 'lateral', label: 'Lateral' },
-                ]}
-              />
-              <div style={S.viewer}>
-                <BlockViewer glb={liteGlb} scale={viewerScale} turns={turns} view={view} showBox={showBox} />
-              </div>
-              <div style={S.metaRow}>
-                <span className="spn-hint" style={{ marginTop: 0 }}>
-                  {shownDims && `${fmt(cm(shownDims.width))} × ${fmt(cm(shownDims.depth))} × ${fmt(cm(shownDims.height))} cm`}
-                  {` · ${target ? 'medidas ajustadas' : DIMS_SOURCE_LABEL[result.dimsSource]}`}
-                  {turns ? ` · frente girada ${turns * 90}°` : ''}
-                  {` · ${thousands(result.liteTriangles)} triângulos (leve) · ${thousands(result.detailTriangles)} (render)`}
-                </span>
-              </div>
-              {result.stretched && !target && (
-                <p className="spn-hint" style={{ marginTop: 0 }}>
-                  As medidas informadas pediram proporções bem diferentes das da foto. Confira o bloco nas vistas.
-                </p>
-              )}
-            </>
-          ) : stageImage || working || submitting ? (
-            <div style={S.frame}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {stageImage && <img src={stageImage} alt="Foto do objeto" style={S.img} />}
-              {(working || submitting) && (
-                <div style={S.overlay} role="status">
-                  <span>{submitting ? 'Enviando…' : `${PHASE_LABEL[job?.phase ?? 'fila']} · ${mmss(elapsed)}`}</span>
-                  <span style={{ fontSize: 11, opacity: 0.7 }}>costuma levar poucos minutos</span>
-                </div>
-              )}
-              {done && !liteGlb && !error && (
-                <div style={S.overlay} role="status"><span>Abrindo o bloco…</span></div>
-              )}
-            </div>
-          ) : (
-            <>
-              <button type="button" style={{ ...S.drop, ...(dragging ? S.dropOn : null) }} onClick={() => pick('front')}>
-                <b>Envie a foto do objeto, de frente</b>
-                <span>Arraste aqui, clique para escolher ou cole (Ctrl+V / ⌘V)</span>
-                <span style={{ fontSize: 11.5, color: 'var(--color-text-tertiary)' }}>
-                  Móvel, louça, luminária, eletro, planta · foto de catálogo ou do celular · JPG, PNG ou WebP até 15 MB
-                </span>
-              </button>
-              {recent.length > 0 && (
-                <div className="spn-field" style={{ marginTop: 4 }}>
-                  <span className="spn-field-label">Seus blocos</span>
-                  <div style={S.recent}>
-                    {recent.map(r => (
-                      <button key={r.id} type="button" style={S.recentCard} onClick={() => openJob(r.id, r)}
-                        title={r.info.name}>
-                        <span style={S.recentThumb}>
-                          {(r.previewUrl || r.sourceUrl) && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={(r.previewUrl || r.sourceUrl)!} alt="" style={S.recentImg} />
-                          )}
-                        </span>
-                        <span style={S.recentName}>{r.info.name}</span>
-                        <span style={S.recentMeta}>
-                          {r.status === 'processing' ? 'gerando…' : r.status === 'failed' ? 'falhou' : CATEGORIES[r.info.category].label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
-            onChange={e => { const f = e.target.files?.[0]; if (f) loadFile(pickSlotRef.current, f); e.target.value = '' }} />
-        </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
+
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
+        onChange={e => { const f = e.target.files?.[0]; if (f) loadFile(pickSlotRef.current, f); e.target.value = '' }} />
     </div>
   )
 }
@@ -723,59 +854,15 @@ function DimsInputs({ value, onChange, disabled, placeholder }: {
     { k: 'width', label: 'Largura' }, { k: 'depth', label: 'Profundidade' }, { k: 'height', label: 'Altura' },
   ]
   return (
-    <div style={S.dims}>
+    <div className={st.dims}>
       {fields.map(f => (
-        <label key={f.k} style={S.dimField}>
-          <input className="spn-input" inputMode="decimal" value={value[f.k]} disabled={disabled}
+        <label key={f.k} className={st.dim}>
+          <input className={st.input} inputMode="decimal" value={value[f.k]} disabled={disabled}
             placeholder={placeholder?.[f.k] ?? ''} aria-label={`${f.label} em centímetros`}
-            onChange={e => onChange({ ...value, [f.k]: e.target.value.replace(/[^0-9.,]/g, '').slice(0, 7) })}
-            style={{ textAlign: 'center', fontVariantNumeric: 'tabular-nums', padding: '10px 6px' }} />
-          <span style={S.dimLabel}>{f.label}</span>
+            onChange={e => onChange({ ...value, [f.k]: e.target.value.replace(/[^0-9.,]/g, '').slice(0, 7) })} />
+          <span>{f.label}</span>
         </label>
       ))}
     </div>
   )
-}
-
-const S: Record<string, React.CSSProperties> = {
-  panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
-  topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
-  pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
-  switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
-  slots: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 },
-  slotWrap: { display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 },
-  slot: { position: 'relative', aspectRatio: '1', borderRadius: 10, overflow: 'hidden', border: '0.5px solid var(--glass-line-strong)', background: 'var(--color-input)', color: 'var(--color-text-tertiary)', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'inherit' },
-  slotEmpty: { borderStyle: 'dashed', background: 'transparent' },
-  slotOff: { opacity: 0.4, cursor: 'not-allowed' },
-  slotImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  slotBusy: { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 14 },
-  slotLabel: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 10.5, color: 'var(--color-text-tertiary)' },
-  slotX: { background: 'none', border: 'none', padding: 0, color: 'var(--color-text-tertiary)', cursor: 'pointer', fontSize: 12, lineHeight: 1, fontFamily: 'inherit' },
-  warning: { padding: '10px 12px', borderRadius: 'var(--r-inner)', fontSize: 12, lineHeight: 1.45, color: 'var(--color-text-primary)' },
-  dims: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
-  dimField: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 },
-  dimLabel: { fontSize: 10.5, color: 'var(--color-text-tertiary)', textAlign: 'center' },
-  downloads: { display: 'flex', flexDirection: 'column', gap: 6 },
-  dlRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', borderRadius: 'var(--r-inner)', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--color-text-primary)' },
-  dlTitle: { fontSize: 12.5, fontWeight: 600 },
-  dlSub: { fontSize: 11, color: 'var(--color-text-tertiary)', lineHeight: 1.35 },
-  dlIcon: { fontSize: 14, color: 'var(--color-text-secondary)', flexShrink: 0, width: 16, textAlign: 'center' },
-  linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none' },
-  toggle: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--color-text-tertiary)', cursor: 'pointer' },
-  stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
-  stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
-  stageOn: { outline: '1px dashed var(--color-border-focus)', outlineOffset: -6 },
-  viewer: { position: 'relative', flex: 1, minHeight: 320, borderRadius: 12, overflow: 'hidden' },
-  frame: { position: 'relative', flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  img: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 10 },
-  overlay: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, background: 'rgba(0,0,0,0.45)', color: '#fff', fontSize: 13, borderRadius: 10, fontVariantNumeric: 'tabular-nums', textAlign: 'center', padding: 16 },
-  drop: { flex: 1, minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px dashed var(--glass-line-strong)', borderRadius: 12, background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, padding: 16, textAlign: 'center' },
-  dropOn: { borderColor: 'var(--color-border-focus)', background: 'var(--color-chip-hover)' },
-  metaRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
-  recent: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 10 },
-  recentCard: { display: 'flex', flexDirection: 'column', gap: 4, background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', minWidth: 0 },
-  recentThumb: { aspectRatio: '1', borderRadius: 10, overflow: 'hidden', background: 'var(--color-input)', border: '0.5px solid var(--glass-line)' },
-  recentImg: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
-  recentName: { fontSize: 11.5, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  recentMeta: { fontSize: 10.5, color: 'var(--color-text-tertiary)' },
 }
