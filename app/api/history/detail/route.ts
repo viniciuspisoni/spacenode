@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { isInternalStaff } from '@/lib/auth/privileged'
+import { edit3FlagOn } from '@/lib/edit3/access'
 import { engineDisplayLabel, editV3DisplayPrompt, editV3QualityLabel } from '@/lib/history/generation-detail'
 import { videoEngineLabel, upscaleProviderLabel } from '@/lib/renderLabels'
 import { signRow } from '@/lib/storage/signed'
@@ -253,7 +254,8 @@ export async function GET(req: NextRequest) {
   // (author.id reintroduziria o user_id que a redação acabou de remover).
   return NextResponse.json({
     kind,
-    viewer: { privileged },
+    // edit3: o botão Editar abre o Editar 3.0 (flag + equipe, o mesmo portão do canUseEdit3).
+    viewer: { privileged, edit3: privileged && edit3FlagOn() },
     row: signedRow,
     author: authorRow
       ? { name: authorRow.full_name, email: authorRow.email }
