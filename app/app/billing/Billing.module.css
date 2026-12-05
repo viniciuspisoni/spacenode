@@ -1,0 +1,322 @@
+/* Página de planos na identidade do 3.0 (referência: components/landing3/Lp3.module.css).
+   Fundo chapado, Geist 600 com tracking negativo, eyebrow em caixa alta, listas com
+   hairline, pílula para a ação principal. Sem vidro e sem o papel de parede do shell.
+   Escuro = o preto da LP; claro = a mesma página sobre o off-white do tema claro. */
+.page {
+  --bg: #000;
+  --ink: #f5f5f3;
+  --mute: #7a7a76;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.35);
+  --pill: #fff;
+  --pill-ink: #000;
+  /* Azul dos destaques: só em detalhe (selo, traço, barra). Texto pequeno azul
+     sobre o preto não passa contraste. */
+  --blue: var(--color-azul-destaques, #4d6685);
+  --blue-wash: rgba(77, 102, 133, 0.22);
+  --error: var(--color-error, #e0584a);
+
+  container: billing / inline-size;
+  flex: 1;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:global(html.light) .page {
+  --bg: #f7f7f5;
+  --ink: #151618;
+  --mute: #6a6e75;
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.3);
+  --pill: #151618;
+  --pill-ink: #f7f7f5;
+  --blue-wash: rgba(77, 102, 133, 0.14);
+}
+.page ::selection { background: var(--blue); color: #fff; }
+.page button { font: inherit; color: inherit; }
+.page button:focus-visible,
+.page a:focus-visible,
+.page summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(40px, 8vh, 80px) clamp(20px, 5cqi, 64px) 72px;
+}
+
+/* ── Entrada ─────────────────────────────────────── */
+.section { animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.section + .section { margin-top: clamp(72px, 12vh, 120px); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+}
+
+/* ── Tipografia ──────────────────────────────────── */
+.eyebrow {
+  margin: 0 0 20px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.title {
+  margin: 0 0 40px;
+  font-size: clamp(34px, 5.4cqi, 64px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.title span { display: block; color: var(--mute); }
+.note {
+  margin: 24px 0 0;
+  max-width: 72ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--mute);
+}
+.note strong { color: var(--ink); font-weight: 500; }
+.fineprint {
+  margin: 20px 0 0;
+  max-width: 80ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--mute);
+}
+
+/* ── Avisos (retorno do checkout, legado, resultado) ── */
+.callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 20px;
+  margin: 0 0 40px;
+  padding: 4px 0 4px 18px;
+  border-left: 2px solid var(--line-strong);
+}
+.calloutActive { border-left-color: var(--blue); }
+.callout .eyebrow { flex: none; margin: 0; font-size: 12px; line-height: 1.55; }
+.callout p { flex: 1 1 32ch; margin: 0; font-size: 15px; line-height: 1.55; }
+.callout p strong { font-weight: 600; }
+.callout p span { color: var(--mute); }
+
+/* ── Saldo ───────────────────────────────────────── */
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); }
+.fact { padding: 28px 24px 0 0; border-top: 1px solid var(--line); }
+.fact strong {
+  display: block;
+  font-size: clamp(44px, 7.6cqi, 96px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.fact span { display: block; margin-top: 12px; max-width: 30ch; font-size: 14px; line-height: 1.45; color: var(--mute); }
+.fact span b { font-weight: 500; color: var(--ink); }
+.warn { font-style: normal; color: var(--error); }
+
+/* Extrato dos créditos extras: abre no lugar, como as perguntas da LP. */
+.ledger { margin-top: 40px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.ledger summary {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  list-style: none;
+}
+.ledger summary::-webkit-details-marker { display: none; }
+.ledger summary small { margin-left: auto; font-size: 14px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.plus { position: relative; flex: none; width: 14px; height: 14px; }
+.plus::before, .plus::after {
+  content: '';
+  position: absolute;
+  inset: 6px 0 auto;
+  height: 1.5px;
+  background: currentColor;
+  transition: transform 0.3s;
+}
+.plus::after { transform: rotate(90deg); }
+.ledger[open] .plus::after { transform: rotate(0deg); }
+.ledgerList { list-style: none; margin: 0; padding: 0 0 8px; }
+.ledgerItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.ledgerItem > span:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.ledgerItem small { color: var(--mute); font-size: 13px; }
+.ledgerItem small:last-child { text-align: right; }
+.ledgerItem small strong { color: var(--ink); font-weight: 500; }
+.ledgerItem small .warn { color: var(--error); }
+.bar { grid-column: 1 / -1; height: 2px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--blue); }
+.ledgerHint { margin: 0 0 20px; font-size: 13px; line-height: 1.55; color: var(--mute); }
+
+/* ── Planos ──────────────────────────────────────── */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin: -12px 0 40px;
+}
+.billing {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.billing button {
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.billing button[aria-checked='true'] { background: var(--pill); color: var(--pill-ink); }
+.billing em { margin-left: 4px; font-style: normal; font-weight: 600; }
+.billing button[aria-checked='true'] em { color: var(--blue); }
+:global(html.light) .billing button[aria-checked='true'] em { color: inherit; opacity: 0.7; }
+.contract { font-size: 14px; color: var(--mute); }
+.linkCta {
+  display: inline-flex;
+  gap: 8px;
+  padding: 0 0 3px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.linkCta:hover { border-color: var(--ink); }
+.linkCta:disabled { cursor: default; opacity: 0.6; }
+
+.planList { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 24px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--line);
+  scroll-margin-top: 24px;
+}
+.planFocus { background: linear-gradient(90deg, var(--blue-wash), transparent 70%); }
+.planFocus .planName { padding-left: 16px; }
+.planHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.planName strong { font-size: clamp(26px, 3.2cqi, 38px); font-weight: 600; letter-spacing: -0.04em; }
+.planName > span { display: block; margin-top: 6px; font-size: 14px; color: var(--mute); }
+.tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.tagRec { border-color: var(--blue); background: var(--blue); color: #fff; }
+.planNodes, .planPrice {
+  font-size: clamp(19px, 2.1cqi, 24px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.planNodes small, .planPrice small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--mute); }
+.planPrice s { margin-right: 10px; font-size: 0.7em; color: var(--mute); text-decoration-thickness: 1px; }
+.planPrice > span { display: block; margin-top: 6px; max-width: 34ch; font-size: 13px; font-weight: 400; line-height: 1.45; letter-spacing: 0; color: var(--mute); }
+.planPrice > span b { font-weight: 500; color: var(--ink); }
+.planAction { justify-self: end; }
+.state { font-size: 14px; color: var(--mute); white-space: nowrap; }
+
+.ctaSolid, .ctaGhost {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 120px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.2s, opacity 0.2s;
+}
+.ctaSolid { border: 1px solid var(--pill); background: var(--pill); color: var(--pill-ink) !important; }
+.ctaGhost { border: 1px solid var(--line-strong); background: none; }
+.ctaSolid:hover:not(:disabled) { transform: scale(1.04); }
+.ctaGhost:hover:not(:disabled) { border-color: var(--ink); }
+.ctaSolid:disabled, .ctaGhost:disabled { cursor: default; }
+.dimmed { opacity: 0.4; }
+
+.error { margin: 20px 0 0; font-size: 14px; line-height: 1.5; color: var(--error); }
+
+/* ── Nodes extras ────────────────────────────────── */
+.packs { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.pack { display: flex; flex-direction: column; padding: 28px 28px 0 0; }
+.pack + .pack { padding-left: 28px; border-left: 1px solid var(--line); }
+.pack strong {
+  font-size: clamp(40px, 5.6cqi, 72px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.pack strong small { margin-left: 6px; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--mute); }
+.packPrice { margin-top: 16px; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pack p { flex: 1; margin: 8px 0 24px; font-size: 13px; line-height: 1.5; color: var(--mute); }
+.pack button { align-self: flex-start; }
+
+/* ── Rodapé ──────────────────────────────────────── */
+.foot {
+  margin-top: clamp(72px, 12vh, 120px);
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mute);
+}
+
+/* ── Tela estreita (a largura é a da área da página, sem a barra lateral) ── */
+@container billing (max-width: 760px) {
+  .plan { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; }
+  .planName { grid-column: 1 / -1; }
+  .planFocus { background: none; }
+  .planFocus .planName { padding-left: 0; }
+  .planNodes, .planPrice { grid-column: 1; }
+  .planAction { grid-column: 2; grid-row: 2 / 4; align-self: center; }
+}
+@container billing (max-width: 620px) {
+  .facts, .packs { grid-template-columns: 1fr; }
+  .fact { padding: 24px 0; }
+  .pack, .pack + .pack { padding: 24px 0; border-left: 0; }
+  .pack + .pack { border-top: 1px solid var(--line); }
+  .pack p { margin-bottom: 16px; }
+  .ledger summary { flex-wrap: wrap; row-gap: 4px; }
+  .ledger summary small { order: 3; flex-basis: 100%; margin-left: 0; }
+  .ledger .plus { margin-left: auto; }
+  .ledgerItem small:last-child { text-align: left; }
+  .ledgerItem { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section { animation: none; }
+  .plus::before, .plus::after, .billing button, .ctaSolid, .ctaGhost, .linkCta { transition: none; }
+  .ctaSolid:hover:not(:disabled) { transform: none; }
+}
