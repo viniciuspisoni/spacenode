@@ -46,9 +46,21 @@ export function shuffleSeeded<T>(items: T[], seed: string): T[] {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
-export function buildLabelsHtml(cases: LabelCase[], opts: { exportName?: string; note?: string } = {}): string {
+export interface LabelsPageOpts {
+  exportName?: string
+  note?: string
+  /** Outros benches reaproveitam a página (p.ex. a Planta 3.0) com título, pergunta e motivos próprios. */
+  title?: string
+  question?: string
+  reasons?: readonly string[]
+}
+
+export function buildLabelsHtml(cases: LabelCase[], opts: LabelsPageOpts = {}): string {
   const exportName = opts.exportName ?? 'labels.json'
   const storageKey = exportName === 'labels.json' ? 'bench3-labels-v1' : `bench3-${exportName}`
+  const title = opts.title ?? 'Bench Renderizar 3.0'
+  const question = opts.question ?? 'Entregaria este render ao cliente do arquiteto?'
+  const reasons = opts.reasons ?? REASONS
   const blocks = cases.map(c => {
     const renders = shuffleSeeded(c.renders, c.name).map((r, i) => `
       <div class="render" data-key="${esc(blindId(r.key))}">
@@ -57,7 +69,7 @@ export function buildLabelsHtml(cases: LabelCase[], opts: { exportName?: string;
         <div class="row">
           <button class="yes">Entregaria</button><button class="no">Não entregaria</button>
         </div>
-        <div class="reasons">${REASONS.map(x => `<label><input type="checkbox" value="${x}">${x.replace('_', ' ')}</label>`).join('')}</div>
+        <div class="reasons">${reasons.map(x => `<label><input type="checkbox" value="${esc(x)}">${esc(x.replace(/_/g, ' '))}</label>`).join('')}</div>
         <input class="note" placeholder="nota (opcional)">
       </div>`).join('')
     const reads = shuffleSeeded(c.reads, `${c.name}:reads`).map((r, i) => `
@@ -76,7 +88,7 @@ export function buildLabelsHtml(cases: LabelCase[], opts: { exportName?: string;
   }).join('')
 
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Bench Renderizar 3.0 — rotulagem</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(title)} — rotulagem</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme: light dark; --bg:#111; --fg:#eee; --muted:#999; --card:#1c1c1c; --ok:#2f7d4f; --bad:#8a3434; }
@@ -100,7 +112,7 @@ export function buildLabelsHtml(cases: LabelCase[], opts: { exportName?: string;
   .missing input { width:60px; }
   dialog { padding:0; border:0; background:transparent; } dialog img { max-width:96vw; max-height:94vh; }
 </style></head><body>
-<header><strong>Bench Renderizar 3.0</strong><span>Entregaria este render ao cliente do arquiteto?</span>
+<header><strong>${esc(title)}</strong><span>${esc(question)}</span>
 <span class="count" id="count"></span><button id="export">Exportar ${esc(exportName)}</button></header>
 ${opts.note ? `<p class="hint" style="padding:0 16px">${esc(opts.note)}</p>` : ''}
 ${blocks}

@@ -44,6 +44,8 @@ interface Props {
     engines:       Planta3EngineView[]
     defaultEngine: Planta3EngineId
   }
+  /** Planta Humanizada 3.0 ligada para esta conta: mostra o caminho para ela. */
+  plan3Enabled?: boolean
 }
 
 const TOOL = APRESENTAR_TOOLS.humanized_plan
@@ -75,7 +77,7 @@ const TYPE_LABELS = HUMANIZED_PLAN_PROJECT_TYPES.map(t => t.label)
 
 type SheetId = 'cena' | 'estilo' | 'direcao' | 'motor'
 
-export default function PlantaHumanizadaClient({ initialCredits, planta3 }: Props) {
+export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3Enabled = false }: Props) {
   // Entrada
   const [imageFile,       setImageFile]       = useState<File | null>(null)
   const [imagePreview,    setImagePreview]    = useState<string | null>(null)
@@ -219,6 +221,13 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3 }: Prop
         />
 
         <div className="spn-tool-panel-body">
+          {plan3Enabled && (
+            <a href="/app/planta-humanizada-3" className="spn-pill"
+              style={{ display: 'inline-flex', fontSize: 11, padding: '5px 12px', textDecoration: 'none', marginBottom: 16 }}>
+              Planta Humanizada 3.0 →
+            </a>
+          )}
+
           {/* A planta é o trabalho: fica na superfície, e sem ela o CTA não liga. */}
           <div className="spn-field">
             <span className="spn-field-label">Planta baixa</span>

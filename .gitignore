@@ -62,3 +62,4 @@ supabase/.temp/
 tests/bench3/data/
 # Teste cego da Planta 3.0: plantas de cliente e saídas não sobem para o git.
 tests/planta3/bench/data/
+tests/bench-plan3/data/
