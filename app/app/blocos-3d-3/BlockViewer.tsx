@@ -17,6 +17,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import st from './Blocos3D.module.css'
 
 export type BlockView = '3d' | 'frente' | 'planta' | 'lateral'
 
@@ -101,6 +102,11 @@ export default function BlockViewer({ glb, scale, turns, view, showBox = false }
     controls.enableDamping = true
     controls.dampingFactor = 0.08
     controls.addEventListener('start', () => { controls.autoRotate = false })
+    // A tela rola: a roda sozinha passa para a página e o zoom fica no Ctrl/⌘ +
+    // roda (a pinça do trackpad chega como roda com ctrlKey). Parar o evento na
+    // captura, no pai, impede que ele chegue ao listener do OrbitControls.
+    const onWheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation() }
+    container.addEventListener('wheel', onWheel, { capture: true })
 
     const rig: Rig = { renderer, scene, persp, ortho, controls, holder, box, ground, sun, camera: persp, loaded: false }
     rigRef.current = rig
@@ -149,6 +155,7 @@ export default function BlockViewer({ glb, scale, turns, view, showBox = false }
       rigRef.current = null
       cancelAnimationFrame(raf)
       observer.disconnect()
+      container.removeEventListener('wheel', onWheel, { capture: true })
       controls.dispose()
       envTarget.dispose()
       roomEnv.dispose()
@@ -189,9 +196,12 @@ export default function BlockViewer({ glb, scale, turns, view, showBox = false }
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100%', minHeight: 0 }}>
+      {phase === 'ready' && view === '3d' && (
+        <span className={st.viewerHint}>Arraste para girar · Ctrl + rolagem aproxima</span>
+      )}
       {phase === 'loading' && (
         <div style={S.center}>
-          <div style={S.spinner} />
+          <div className={st.spinner} />
           <span style={S.note}>Carregando o bloco…</span>
         </div>
       )}
@@ -274,6 +284,6 @@ function frame(rig: Rig, bbox: THREE.Box3, view: BlockView) {
 
 const S: Record<string, React.CSSProperties> = {
   center: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, textAlign: 'center', padding: 24 },
-  spinner: { width: 28, height: 28, borderRadius: '50%', border: '2px solid var(--color-border-strong)', borderTop: '2px solid var(--color-text-secondary)', animation: 'spin 0.9s linear infinite' },
-  note: { fontSize: 11.5, color: 'var(--color-text-secondary)' },
+  // Cor herdada do palco (Blocos3D.module.css → .viewer), nos dois temas.
+  note: { fontSize: 13, color: 'inherit' },
 }
