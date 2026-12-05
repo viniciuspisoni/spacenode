@@ -1,0 +1,466 @@
+/* Dashboard (/app) na identidade do 3.0 (referência: components/landing3/Lp3.module.css).
+   Fundo chapado por cima do papel de parede do shell, Geist 600 com tracking negativo,
+   eyebrow em caixa alta, listas com hairline, números grandes e a pílula para a ação
+   principal. Sem vidro. Escuro = o preto da LP; claro = a mesma página sobre o
+   off-white do tema claro, com a pílula preta (mesma decisão da página de planos). */
+.page {
+  --bg: #000;
+  --ink: #f5f5f3;
+  --mute: #7a7a76;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.35);
+  --pill: #fff;
+  --pill-ink: #000;
+  --thumb: #0d0d0d;
+  /* Azul dos destaques: só em detalhe (selo, traço, barra). Texto pequeno azul
+     sobre o preto não passa contraste. */
+  --blue: var(--color-azul-destaques, #4d6685);
+  --error: var(--color-error, #e0584a);
+  --dash-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  container: dash / inline-size;
+  flex: 1;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:global(html.light) .page {
+  --bg: #f7f7f5;
+  --ink: #151618;
+  --mute: #6a6e75;
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.3);
+  --pill: #151618;
+  --pill-ink: #f7f7f5;
+  --thumb: #e9e9e6;
+}
+.page ::selection { background: var(--blue); color: #fff; }
+.page a { color: inherit; }
+.page button { font: inherit; color: inherit; }
+.page a:focus-visible,
+.page button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+.wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(12px, 2cqi, 24px) clamp(16px, 4cqi, 56px) 96px;
+}
+
+/* ── Entrada ─────────────────────────────────────── */
+.section { animation: rise 0.8s var(--dash-ease) both; }
+.section:nth-child(2) { animation-delay: 80ms; }
+.section:nth-child(3) { animation-delay: 160ms; }
+.section:nth-child(4) { animation-delay: 240ms; }
+.section:nth-child(n + 5) { animation-delay: 320ms; }
+.section + .section { margin-top: clamp(64px, 10vh, 112px); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+}
+
+/* ── Tipografia ──────────────────────────────────── */
+.eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.linkCta {
+  display: inline-flex;
+  gap: 8px;
+  padding: 0 0 3px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.linkCta:hover { border-color: var(--ink); }
+
+/* ── Ações ───────────────────────────────────────── */
+.cta, .ctaSmall {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--pill-ink) !important;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.25s var(--dash-ease);
+}
+.cta { padding: 16px 28px; font-size: 16px; }
+.ctaSmall { padding: 11px 20px; font-size: 14px; }
+.cta:hover, .ctaSmall:hover { transform: scale(1.04); }
+.ctaGhost {
+  display: inline-flex;
+  padding: 11px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.2s;
+}
+.ctaGhost:hover { border-color: var(--ink); }
+
+/* ── Abertura ────────────────────────────────────── */
+/* Com imagem: o último render do usuário em tela larga, como a capa da LP abre com
+   um render pronto. O texto fica embaixo, sobre a parte escurecida da cena. */
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  padding: clamp(48px, 9vh, 96px) 0 0;
+}
+.heroImage {
+  min-height: clamp(380px, 62vh, 640px);
+  padding: clamp(20px, 3.2cqi, 40px);
+  border-radius: clamp(10px, 1.2cqi, 18px);
+  overflow: hidden;
+  background: var(--thumb);
+  color: #fff;
+}
+.heroImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: heroIn 2.4s var(--dash-ease) both;
+}
+@keyframes heroIn { from { transform: scale(1.06); opacity: 0.4; } }
+.heroShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.08) 38%, rgba(0, 0, 0, 0.78) 100%);
+  pointer-events: none;
+}
+.heroTop {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.heroImage .eyebrow { color: rgba(255, 255, 255, 0.78); }
+.heroMeta {
+  margin: 0;
+  max-width: 40ch;
+  overflow: hidden;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.72);
+}
+.heroBody { position: relative; }
+.title {
+  margin: 0;
+  font-size: clamp(40px, 5.8cqi, 84px);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.055em;
+}
+.title span { display: block; color: var(--mute); }
+.heroImage .title { text-shadow: 0 2px 40px rgba(0, 0, 0, 0.35); }
+.heroImage .title span { color: rgba(255, 255, 255, 0.72); }
+.lead {
+  max-width: 44ch;
+  margin: 24px 0 0;
+  font-size: clamp(15px, 1.5cqi, 18px);
+  line-height: 1.5;
+  color: var(--mute);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  margin-top: 32px;
+}
+/* Sobre a foto a pílula é sempre branca, nos dois temas. */
+.heroImage .cta { background: #fff; color: #000 !important; }
+.heroImage .linkCta { border-color: rgba(255, 255, 255, 0.55); }
+.heroImage .linkCta:hover { border-color: #fff; }
+.heroImage a:focus-visible, .heroImage button:focus-visible { outline-color: #fff; }
+
+/* ── Rascunho guardado ───────────────────────────── */
+.draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 4px 0 4px 18px;
+  border-left: 2px solid var(--blue);
+}
+.draftThumb {
+  flex: none;
+  width: 112px;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--thumb);
+}
+.draftText { flex: 1 1 32ch; min-width: 0; }
+.draftText .eyebrow { margin-bottom: 8px; }
+.draftText p:last-child { margin: 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.draftText strong { font-weight: 600; }
+.draftText span { color: var(--mute); }
+
+/* ── Primeiro projeto (três tempos da LP) ─────────── */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.step { padding: 28px 28px 0 0; }
+.step + .step { padding-left: 28px; border-left: 1px solid var(--line); }
+.stepN { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.step h3 {
+  margin: 32px 0 14px;
+  font-size: clamp(40px, 5.6cqi, 72px);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+.step p { margin: 0; max-width: 32ch; font-size: 15px; line-height: 1.55; color: var(--mute); }
+
+/* ── Números ─────────────────────────────────────── */
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); }
+.fact { min-width: 0; padding: 24px 24px 0 0; border-top: 1px solid var(--line); }
+.fact strong {
+  display: block;
+  font-size: clamp(44px, 7.2cqi, 96px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.fact > span { display: block; margin-top: 12px; font-size: 14px; line-height: 1.45; }
+.fact small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--mute); }
+.fact small a { text-decoration: underline; text-underline-offset: 3px; }
+.factLow strong { color: var(--error); }
+
+/* Plano numa linha, como a lista de planos da LP: nome, consumo, ação. */
+.plan {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.9fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 16px 32px;
+  margin-top: 40px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.planName { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.planName strong { font-size: clamp(24px, 2.8cqi, 36px); font-weight: 600; letter-spacing: -0.04em; line-height: 1.1; }
+.planUsage { min-width: 0; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.planUsage p { margin: 10px 0 0; }
+.track { height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.fill { height: 100%; border-radius: inherit; background: var(--blue); transition: width 0.8s var(--dash-ease); }
+
+/* ── Recentes ────────────────────────────────────── */
+.recentGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.6cqi, 20px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recent { margin: 0; min-width: 0; }
+.recentMedia {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: clamp(6px, 0.8cqi, 10px);
+  background: var(--thumb);
+}
+.recentOpen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.recentOpen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.8s var(--dash-ease);
+}
+.recent:hover .recentOpen img { transform: scale(1.03); }
+.recentOpen:focus-visible { outline-offset: -2px; }
+.recentPlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+/* Ações sobre a imagem: aparecem no hover ou no foco do teclado. No toque, o clique
+   na imagem abre os detalhes, que têm as mesmas ações. A faixa não pega clique: só
+   os botões, para o resto da imagem continuar abrindo os detalhes. */
+.recentActions {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 10px 10px;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.75));
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.3s, transform 0.3s;
+}
+.recent:hover .recentActions,
+.recentMedia:focus-within .recentActions { opacity: 1; transform: none; }
+.recent:hover .recentActions > *,
+.recentMedia:focus-within .recentActions > * { pointer-events: auto; }
+.act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff !important;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.act:hover { background: rgba(0, 0, 0, 0.7); border-color: rgba(255, 255, 255, 0.5); }
+.actIcon { width: 30px; margin-left: auto; padding: 0; }
+.recentActions .act:focus-visible { outline-color: #fff; }
+.recent figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 2px 0;
+  font-size: 13px;
+}
+.recent figcaption span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent figcaption small { flex: none; font-size: 12px; color: var(--mute); white-space: nowrap; }
+
+/* ── Ferramentas: lista com hairline, nome grande ── */
+.tools { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.tool {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(220px, 380px) 28px;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  transition: border-color 0.3s;
+}
+.toolN { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.toolName {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(28px, 4cqi, 52px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.toolName em {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.toolDesc { font-size: 14px; line-height: 1.45; color: var(--mute); transition: color 0.3s; }
+.toolArrow { justify-self: end; font-size: 20px; transition: transform 0.3s var(--dash-ease); }
+.tool:hover { border-bottom-color: var(--blue); }
+.tool:hover .toolDesc { color: var(--ink); }
+.tool:hover .toolArrow { transform: translateX(4px); }
+.tool:focus-visible { outline-offset: 0; }
+
+/* ── Larguras ────────────────────────────────────── */
+@container dash (max-width: 1000px) {
+  .recentGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container dash (max-width: 760px) {
+  .recentGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tool { grid-template-columns: 36px minmax(0, 1fr) 24px; }
+  .toolDesc { grid-column: 2; grid-row: 2; }
+  .toolArrow { grid-column: 3; grid-row: 1; }
+  .plan { grid-template-columns: minmax(0, 1fr) auto; }
+  .planUsage { grid-column: 1 / -1; grid-row: 2; }
+}
+@container dash (max-width: 600px) {
+  .facts, .steps { grid-template-columns: 1fr; }
+  .fact { display: flex; align-items: baseline; gap: 20px; padding: 18px 0; }
+  .fact strong { flex: none; min-width: 3ch; }
+  .fact > span { margin: 0; }
+  .step, .step + .step { padding: 24px 0; border-left: 0; border-bottom: 1px solid var(--line); }
+  .step h3 { margin-top: 16px; }
+  .heroMeta { display: none; }
+  .actions .cta { flex: 1; justify-content: center; }
+  .plan { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+  .planUsage { grid-row: auto; }
+  .plan > a { justify-self: start; }
+}
+@container dash (max-width: 420px) {
+  /* Duas colunas como num rolo de fotos: em uma só, oito imagens viravam a página inteira. */
+  .recentGrid { gap: 10px; }
+  .recent figcaption { flex-direction: column; gap: 2px; padding-top: 8px; font-size: 12px; }
+  .recent figcaption small { font-size: 11px; }
+  .head { flex-direction: column; gap: 8px; }
+  .toolName { font-size: 26px; }
+  .tool { grid-template-columns: 28px minmax(0, 1fr) 20px; gap: 6px 12px; }
+}
+/* Sem mouse não há hover: a imagem abre os detalhes. Mostrar as ações sempre cobriria
+   metade de cada miniatura. */
+@media (hover: none) {
+  .recent:hover .recentOpen img { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section, .heroImg { animation: none; }
+  .cta:hover, .ctaSmall:hover { transform: none; }
+  .recentOpen img, .recentActions, .toolArrow, .fill { transition: none; }
+}
