@@ -6,6 +6,8 @@ import UtmCapture from "@/components/marketing/UtmCapture";
 import GoogleTag from "@/components/GoogleTag";
 import MetaPixel from "@/components/analytics/MetaPixel";
 import ConsentBanner from "@/components/analytics/ConsentBanner";
+import InstallCapture from "@/components/pwa/InstallCapture";
+import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import "./globals.css";
 
 // Geist served from local woff2 — avoids the network fetch that next/font/google
@@ -22,6 +24,15 @@ const geist = localFont({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://spacenode.app"),
+  // Nome curto do app instalado (Windows/macOS lêem o manifest; o Safari do
+  // macOS usa este applicationName). O <link rel="manifest"> quem injeta é o
+  // próprio Next, por causa de app/manifest.ts.
+  applicationName: "SpaceNode",
+  appleWebApp: {
+    capable: true,
+    title: "SpaceNode",
+    statusBarStyle: "black-translucent",
+  },
   title: "SpaceNode · Visualize seus projetos",
   description:
     "Renderize, explore e apresente projetos de arquitetura e interiores em um só lugar. Ferramentas de visualização desenvolvidas para respeitar a intenção de quem projeta.",
@@ -80,6 +91,8 @@ export default function RootLayout({
             (0.5, o :root de app/globals.css) pro valor salvo assim que o
             GlassIntensityProvider montasse. */}
         <script dangerouslySetInnerHTML={{__html: `try{var t=localStorage.getItem('theme');var light=t==='light'||((t===null||t==='system')&&window.matchMedia('(prefers-color-scheme: light)').matches);if(location.pathname==='/'||location.pathname.indexOf('/lp/')===0||location.pathname.indexOf('/sketchup')===0)light=false;document.documentElement.classList.toggle('light',light);var g=localStorage.getItem('glassIntensity');if(g!==null){var gn=parseFloat(g);if(!isNaN(gn))document.documentElement.style.setProperty('--glass-intensity',String(Math.max(0,Math.min(1,gn))))}}catch(e){}`}} />
+        {/* Guarda o beforeinstallprompt, que dispara antes da hidratação. */}
+        <InstallCapture />
       </head>
       <body className="antialiased">
         {/* Captura first-party de UTMs/click-ids em cookie (sem terceiros) —
@@ -88,6 +101,7 @@ export default function RootLayout({
         <ThemeProvider>
           <GlassIntensityProvider>{children}</GlassIntensityProvider>
         </ThemeProvider>
+        <ServiceWorkerRegister />
         <GoogleTag />
         <MetaPixel />
         <ConsentBanner />

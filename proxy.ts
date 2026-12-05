@@ -90,6 +90,9 @@ export default async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Os três arquivos da PWA ficam de fora: cada passagem por aqui custa um
+    // getUser() no Supabase, e o sw.js ainda voltaria com Set-Cookie de
+    // renovação de sessão grudado numa resposta que é só script.
+    '/((?!_next/static|_next/image|favicon\\.ico|sw\\.js|manifest\\.webmanifest|offline\\.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

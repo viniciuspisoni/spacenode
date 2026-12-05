@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import EmptyAnimateState from './EmptyAnimateState'
+import PushOptIn from '@/components/pwa/PushOptIn'
 import { useImageUpload } from '../_hooks/useImageUpload'
 import { TAKES, isTakeId } from '@/lib/video/direction/takes'
 import { waitLabel } from '@/lib/video/direction/engines'
@@ -133,6 +134,11 @@ export default function AnimarStage({ state, onImage, onImageError, onPickFromHi
             ? 'Pode fechar esta aba: o vídeo continua sendo gerado e aparece no seu histórico.'
             : `Esta é a moldura do vídeo (${state.format === 'original' ? 'proporção original' : state.format}). Geometria, materiais e luz são preservados.`}
         </p>
+
+        {/* Só depois de a pessoa mandar gerar: oferta de aviso (Web Push)
+            para quando o vídeo terminar. Some se o aparelho não suporta ou
+            o servidor está com os avisos desligados. */}
+        <PushOptIn active={generating} what="video" />
       </div>
     </Centered>
   )

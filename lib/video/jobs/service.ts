@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { signStorageUrl } from '@/lib/storage/signed'
+import { deferPushToUser } from '@/lib/push/send'
+import { videoFailedPush, videoReadyPush } from '@/lib/push/payload'
 import { deliverGeneratedVideo, InvalidVideoError } from '../delivery'
 import { getVideoTask } from './provider'
 
@@ -42,7 +44,12 @@ async function failJob(admin: Admin, job: VideoJobRow, reason: string): Promise<
     console.error('[video/jobs] estorno transacional falhou:', { jobId: job.id, error })
     throw new Error('Falha ao finalizar job de vídeo')
   }
-  return readVideoJob(admin, job.id)
+  const failed = await readVideoJob(admin, job.id)
+  // Aviso (Web Push, se o usuário ativou): o vídeo é o trabalho mais longo
+  // da plataforma, e quem saiu da tela precisa saber que não saiu e que os
+  // nodes voltaram. Depois da resposta, nunca lança.
+  if (failed.status === 'failed') deferPushToUser(admin, failed.user_id, videoFailedPush(failed))
+  return failed
 }
 
 export async function syncVideoJob(admin: Admin, job: VideoJobRow): Promise<VideoJobRow> {
@@ -73,7 +80,13 @@ export async function syncVideoJob(admin: Admin, job: VideoJobRow): Promise<Vide
       p_output_bytes: delivery.bytes,
     })
     if (error) throw error
-    return readVideoJob(admin, job.id)
+    const finished = await readVideoJob(admin, job.id)
+    // Único ponto onde um vídeo do Animar termina (poll da tela ou cron):
+    // daqui sai o aviso de "pronto". Se o poll e o cron finalizarem o mesmo
+    // job ao mesmo tempo, os dois avisos têm a mesma tag e o segundo só
+    // substitui o primeiro na central de notificações.
+    if (finished.status === 'completed') deferPushToUser(admin, finished.user_id, videoReadyPush(finished))
+    return finished
   } catch (error) {
     // MP4 comprovadamente inválido: estorna. Rede, Storage ou fal 5xx:
     // preserva o job; próximo poll/cron retenta a finalização.
