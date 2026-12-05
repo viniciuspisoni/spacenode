@@ -334,6 +334,38 @@ function projectTypeLabel(v: string | null): string | null {
   return v
 }
 
+/** Primeira letra maiúscula ("cozinha integrada" → "Cozinha integrada"). */
+export function sentenceCase(v: string | null | undefined): string {
+  const s = (v ?? '').trim()
+  return s ? s[0].toLocaleUpperCase('pt-BR') + s.slice(1) : ''
+}
+
+// Renderizar 3.0 (lib/render3/prompt: Render3Light) — os mesmos rótulos do painel.
+const RENDER3_LIGHT_LABELS: Record<string, string> = {
+  original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
+}
+
+export function render3LightLabel(v: string | null | undefined): string | null {
+  if (!v) return null
+  return RENDER3_LIGHT_LABELS[v] ?? sentenceCase(v)
+}
+
+// lib/ai/fixture-lights: FIXTURE_LIGHT_LABELS (repetido aqui para este módulo
+// seguir sem import de servidor).
+const FIXTURE_LABELS: Record<string, string> = {
+  preserve: 'Manter original', on: 'Acesas', off: 'Apagadas',
+}
+
+function fixturesLabel(v: string | null): string | null {
+  return v ? FIXTURE_LABELS[v] ?? null : null
+}
+
+function dimsOf(v: unknown): { width: number; height: number } | null {
+  const d = v as { width?: unknown; height?: unknown } | null | undefined
+  const w = num(d?.width), h = num(d?.height)
+  return w && h ? { width: Math.round(w), height: Math.round(h) } : null
+}
+
 const MODULE_LABEL: Record<GenerationKind, string> = {
   render: 'Renderizar',
   edit:   'Editar',
@@ -426,25 +458,45 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
   let engine: string | null
   const config: ConfigEntry[] = []
 
+  const render3  = !isUpscale && !isVideo && cs?.render3 === true
+  const ampliar3 = isUpscale && (um?.ampliar3 === true || str(r.style)?.startsWith('upscale:ampliar3') === true)
+
   if (isUpscale) {
-    // ── Melhorar (Upscale) — campos legados de render NÃO se aplicam:
+    // ── Ampliar (ex-"Melhorar") — campos legados de render NÃO se aplicam:
     // style = 'upscale:<provider>', lighting = escala. Traduz tudo.
-    moduleLabel = 'Melhorar'
-    title       = 'Upscale'
+    const scale = str(um?.scale) ?? str(r.lighting)
+    const scaleLabel = scaleDisplayLabel(scale)
+    moduleLabel = ampliar3 ? 'Ampliar 3.0' : 'Ampliar'
+    title       = scale === 'none' ? 'Aprimoramento' : `Ampliação${scaleLabel && scale !== 'ultra' ? ` ${scaleLabel}` : ''}`
     engine      = upscaleEngineLabel(str(r.style))
 
-    const scale = str(um?.scale) ?? str(r.lighting)
-    const dims  = (um?.input_dimensions ?? null) as { width?: number; height?: number } | null
+    const input  = dimsOf(um?.input_dimensions)
+    const output = dimsOf(um?.output_dimensions)
+    const format = str(um?.output_format)
 
     config.push(
-      { label: 'Módulo',  value: 'Melhorar' },
-      { label: 'Tipo',    value: scale === 'none' ? 'Aprimorar' : 'Upscale' },
-      { label: 'Engine',  value: engine },
-      { label: 'Preset',  value: upscaleModeLabel(str(um?.mode_id)) },
-      { label: 'Escala',  value: scaleDisplayLabel(scale) },
+      { label: 'Módulo',  value: moduleLabel },
+      { label: 'Tipo',    value: scale === 'none' ? 'Aprimorar' : 'Ampliar' },
+      { label: 'Escala',  value: scaleLabel },
     )
-    if (dims?.width && dims?.height) {
-      config.push({ label: 'Dimensões de origem', value: `${dims.width} × ${dims.height}px`, advanced: true })
+    if (ampliar3) {
+      // Um motor só no 3.0: o que interessa é o tamanho que saiu e o arquivo.
+      config.push(
+        { label: 'Tamanho final', value: output ? `${output.width} × ${output.height} px` : null },
+        { label: 'Formato',       value: format ? format.toUpperCase().replace('JPEG', 'JPG') : null },
+      )
+      if (str(um?.source_kind) === 'lineart' || str(r.style) === 'upscale:ampliar3-traco') {
+        config.push({ label: 'Leitura', value: 'Desenho técnico' })
+      }
+    } else {
+      config.push(
+        { label: 'Engine', value: engine },
+        { label: 'Preset', value: upscaleModeLabel(str(um?.mode_id)) },
+      )
+      if (output) config.push({ label: 'Tamanho final', value: `${output.width} × ${output.height} px` })
+    }
+    if (input) {
+      config.push({ label: 'Tamanho de origem', value: `${input.width} × ${input.height} px`, advanced: true })
     }
   } else if (isVideo) {
     // ── Animar — style = engine de vídeo, lighting = duração.
@@ -472,10 +524,29 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
         config.push({ label: 'Sem pessoas', value: 'Sim', advanced: true })
       }
     }
+  } else if (render3) {
+    // ── Renderizar 3.0 — ambient/style guardam o tipo de projeto e lighting a
+    // luz escolhida; o resto vem do config_snapshot (app/api/render3).
+    const projectType = projectTypeLabel(str(cs?.projectType) ?? str(r.style))
+    const light = render3LightLabel(str(cs?.light) ?? str(r.lighting))
+    moduleLabel = 'Renderizar 3.0'
+    title       = projectType ?? 'Render'
+    engine      = engineDisplayLabel(str(r.engine))
+    const samples = Array.isArray(cs?.samples) ? (cs.samples as unknown[]).length : 0
+
+    config.push(
+      { label: 'Módulo',          value: 'Renderizar 3.0' },
+      { label: 'Motor',           value: engine },
+      { label: 'Resolução',       value: resolutionDisplayLabel(str(r.resolution), null) },
+      { label: 'Tipo de projeto', value: projectType },
+      { label: 'Luz',             value: light },
+      { label: 'Luminárias',      value: fixturesLabel(str(cs?.fixtures)) },
+      { label: 'Amostras de material', value: samples ? String(samples) : 'Nenhuma', advanced: true },
+    )
   } else {
     // ── Renderizar
     moduleLabel = 'Renderizar'
-    title       = ambient || str(r.lighting) || 'Render'
+    title       = sentenceCase(projectTypeLabel(ambient) ?? ambient) || str(r.lighting) || 'Render'
     engine      = engineDisplayLabel(str(r.engine) ?? str(r.model))
 
     config.push(
@@ -511,14 +582,20 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
   // config_snapshot desta render.
   // TODO(reuse-config): consumir `reuse` em app/app/generate para preencher
   // engine, resolução, fidelidade, iluminação etc. a partir do config_snapshot.
-  const reuseHref = !isUpscale && !isVideo && inputUrl
-    ? `/app/generate?source=${encodeURIComponent(inputUrl)}&reuse=${r.id}`
-    : isUpscale ? '/app/upscale' : isVideo ? '/app/video' : '/app/generate'
+  // 3.0: o Renderizar 3.0 ainda não lê ?source= (a base vem do print); o
+  // Ampliar 3.0 lê e pré-carrega a imagem.
+  const reuseHref = render3
+    ? '/app/renderizar-3'
+    : ampliar3
+      ? (inputUrl ? `/app/ampliar-3?source=${encodeURIComponent(inputUrl)}` : '/app/ampliar-3')
+      : !isUpscale && !isVideo && inputUrl
+        ? `/app/generate?source=${encodeURIComponent(inputUrl)}&reuse=${r.id}`
+        : isUpscale ? '/app/upscale' : isVideo ? '/app/video' : '/app/generate'
 
   // "Criar variação": mesma base + mesma configuração, nova geração.
   // TODO(variation): quando o GenerateClient consumir ?reuse=, o param
   // &variation=1 deve apenas pular direto para o passo de geração.
-  const variationHref = !isUpscale && !isVideo && inputUrl
+  const variationHref = !isUpscale && !isVideo && !render3 && inputUrl
     ? `/app/generate?source=${encodeURIComponent(inputUrl)}&reuse=${r.id}&variation=1`
     : null
 
@@ -547,7 +624,8 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
     nodesCost: nodes,
     durationMs: duration,
     retryCount: num(r.retry_count),
-    userBriefing: str(r.user_prompt),
+    // No 3.0 o texto do usuário é a descrição da cena (config_snapshot).
+    userBriefing: str(r.user_prompt) ?? (render3 ? str(cs?.sceneText) : null),
     finalPrompt: privileged ? str(r.prompt) : null,
     config,
     editHref,

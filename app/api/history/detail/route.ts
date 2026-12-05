@@ -31,6 +31,13 @@ const URL_FIELDS = [
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// Campos de renders.upscale_meta que o painel usa (normalizeRender em
+// lib/history/generation-detail). Todo o resto é diagnóstico interno.
+const UPSCALE_META_PUBLIC = [
+  'ampliar3', 'tab', 'mode_id', 'scale', 'input_dimensions', 'output_dimensions',
+  'output_format', 'source_kind', 'total_duration_ms',
+] as const
+
 const TABLE: Record<string, string> = {
   render: 'renders',
   edit:   'edits',
@@ -57,10 +64,26 @@ function redactRowForUser(kind: string, row: Record<string, unknown>): Record<st
     delete r.prompt
     const um = r.upscale_meta as Record<string, unknown> | null | undefined
     if (um && typeof um === 'object') {
-      // steps[] carrega requestId/provider por etapa — diagnóstico interno.
-      const rest = { ...um }
-      delete rest.steps
-      r.upscale_meta = rest
+      // Lista do que o painel EXIBE, não do que esconder: o Ampliar 3.0 grava
+      // endpoint, motor do fornecedor, tentativas e custo em US$ no mesmo
+      // objeto (app/api/upscale3), e a lista de exclusão de antes (só `steps`)
+      // deixava tudo isso chegar ao browser do usuário comum.
+      const keep: Record<string, unknown> = {}
+      for (const k of UPSCALE_META_PUBLIC) if (k in um) keep[k] = um[k]
+      r.upscale_meta = keep
+    }
+    const cs = r.config_snapshot as Record<string, unknown> | null | undefined
+    if (cs && typeof cs === 'object' && cs.render3 === true) {
+      // Renderizar 3.0: a variante de prompt e as paletas extraídas são
+      // internas; das amostras fica só a contagem (o painel não mostra fotos).
+      r.config_snapshot = {
+        render3: true,
+        projectType: cs.projectType,
+        light: cs.light,
+        fixtures: cs.fixtures,
+        sceneText: cs.sceneText,
+        samples: Array.isArray(cs.samples) ? cs.samples.map(() => ({})) : [],
+      }
     }
     // style de vídeo e de upscale legado carregam endpoint do provider; model
     // legado carrega o modelo. Traduz para label de produto — os helpers de

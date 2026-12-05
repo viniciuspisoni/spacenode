@@ -36,6 +36,8 @@ export const RENDER_LIST_COLUMNS_LEGACY =
 export interface RenderListResult {
   data:  Record<string, unknown>[] | null
   error: { code?: string; message?: string } | null
+  /** Total do recorte (sem o cursor) — só quando pedido com `count: true`. */
+  count?: number | null
 }
 
 /** SELECT do histórico com fallback de projeção: tenta com preview_url e cai
@@ -48,14 +50,30 @@ export interface RenderListResult {
 export async function selectRenderList(
   sb: { from: (t: string) => any },  // eslint-disable-line @typescript-eslint/no-explicit-any -- aceita client SSR e admin
   scope: HistoryScope,
-  opts: { cursor?: string | null; limit: number },
+  opts: {
+    cursor?: string | null
+    limit: number
+    /** 'desc' (padrão, mais recentes primeiro) ou 'asc'. O cursor segue a ordem. */
+    order?: 'desc' | 'asc'
+    /** Cláusulas extras do recorte (filtros do Histórico — lib/history/lists.ts). */
+    narrow?: (q: any) => any  // eslint-disable-line @typescript-eslint/no-explicit-any -- builder PostgREST
+    /** Conta o recorte inteiro junto (count exact). Só faz sentido sem cursor. */
+    count?: boolean
+  },
 ): Promise<RenderListResult> {
+  const asc = opts.order === 'asc'
   const run = (cols: string, s: HistoryScope): PromiseLike<RenderListResult> => {
     // excludeInternalTest: `renders` é a tabela do piloto interno (Orion), e o
     // histórico de escritório é superfície de equipe — ver applyHistoryScope.
-    let q = applyHistoryScope(sb.from('renders').select(cols), s, { excludeInternalTest: true })
-    if (opts.cursor) q = q.lt('created_at', opts.cursor)
-    return q.order('created_at', { ascending: false }).limit(opts.limit)
+    let q = applyHistoryScope(
+      sb.from('renders').select(cols, opts.count ? { count: 'exact' } : undefined),
+      s, { excludeInternalTest: true },
+    )
+    if (opts.narrow) q = opts.narrow(q)
+    if (opts.cursor) q = asc ? q.gt('created_at', opts.cursor) : q.lt('created_at', opts.cursor)
+    // id desempata gerações gravadas no mesmo instante: a ordem fica estável
+    // entre uma página e a seguinte.
+    return q.order('created_at', { ascending: asc }).order('id', { ascending: asc }).limit(opts.limit)
   }
   // Dois 42703 possíveis e independentes: a coluna preview_url (projeção) e a
   // coluna workspace_id (escopo). runScopedQuery cuida do segundo; o retry de
