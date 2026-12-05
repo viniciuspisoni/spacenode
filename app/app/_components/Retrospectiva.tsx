@@ -130,14 +130,12 @@ export interface RetrospectivaProps {
   /** O servidor já conferiu 3.0, prazo, mínimo de imagens e o tour de boas-vindas. */
   autoOpen: boolean
   firstName: string
-  /** Motor padrão do 3.0, para o último cartão. */
-  engineName: string
   className?: string
 }
 
 type Status = 'idle' | 'loading' | 'error' | 'empty'
 
-export default function Retrospectiva({ autoOpen, firstName, engineName, className }: RetrospectivaProps) {
+export default function Retrospectiva({ autoOpen, firstName, className }: RetrospectivaProps) {
   const [data, setData] = useState<RetroData | null>(null)
   const [status, setStatus] = useState<Status>('idle')
   const [open, setOpen] = useState(false)
@@ -207,7 +205,7 @@ export default function Retrospectiva({ autoOpen, firstName, engineName, classNa
         <span aria-hidden="true">→</span>
       </button>
       {open && data && createPortal(
-        <Player data={data} firstName={firstName} engineName={engineName} onClose={onClose} />,
+        <Player data={data} firstName={firstName} onClose={onClose} />,
         document.body,
       )}
     </>
@@ -219,11 +217,10 @@ export default function Retrospectiva({ autoOpen, firstName, engineName, classNa
 interface PlayerProps {
   data: RetroData
   firstName: string
-  engineName: string
   onClose: (card: CardId, index: number, total: number) => void
 }
 
-function Player({ data, firstName, engineName, onClose }: PlayerProps) {
+function Player({ data, firstName, onClose }: PlayerProps) {
   const deck = useMemo(() => deckOf(data), [data])
   const [index, setIndex] = useState(0)
   // Reinicia a barra e as animações do cartão atual (voltar no primeiro cartão).
@@ -373,7 +370,7 @@ function Player({ data, firstName, engineName, onClose }: PlayerProps) {
           {card === 'total' && <TotalCard data={data} reduced={reduced} />}
           {card === 'month' && <MonthCard data={data} />}
           {card === 'tools' && <ToolsCard data={data} />}
-          {card === 'final' && <FinalCard engineName={engineName} onBack={close} />}
+          {card === 'final' && <FinalCard onBack={close} />}
         </section>
       </div>
 
@@ -526,7 +523,8 @@ function ToolsCard({ data }: { data: RetroData }) {
   )
 }
 
-function FinalCard({ engineName, onBack }: { engineName: string; onBack: () => void }) {
+// Fala da versão (3.0), nunca de um motor: o motor padrão muda e não é assunto da marca.
+function FinalCard({ onBack }: { onBack: () => void }) {
   return (
     <div className={`${styles.body} ${styles.bodySplit}`}>
       <p className={styles.yearMark} aria-hidden="true">
@@ -538,7 +536,7 @@ function FinalCard({ engineName, onBack }: { engineName: string; onBack: () => v
         <h2 className={styles.title}>
           <span className={styles.in} style={delay(720)}>Chegou a 3.0.</span>
           <span className={`${styles.titleMute} ${styles.in}`} style={delay(900)}>
-            Mesma geometria, render novo. O próximo já sai no {engineName}.
+            Mesma geometria, render novo. Seu próximo projeto começa nela.
           </span>
         </h2>
         <div className={`${styles.actions} ${styles.in}`} style={delay(1150)}>

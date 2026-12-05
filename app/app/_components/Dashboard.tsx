@@ -137,13 +137,8 @@ export default function Dashboard({
         <section className={styles.section} aria-labelledby="dash-numbers">
           <div className={styles.head}>
             <p className={styles.eyebrow} id="dash-numbers">Sua conta</p>
-            {retro && render3 && (
-              <Retrospectiva
-                autoOpen={retro.autoOpen}
-                firstName={firstName}
-                engineName={render3.name}
-                className={styles.linkCta}
-              />
+            {retro && (
+              <Retrospectiva autoOpen={retro.autoOpen} firstName={firstName} className={styles.linkCta} />
             )}
           </div>
           <div className={styles.facts}>
