@@ -113,6 +113,7 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
 function renderModuleLabel(L: RenderCardLabels): string {
   if (L.module === 'render3') return 'Renderizar 3.0'
+  if (L.module === 'plan3') return 'Planta Humanizada 3.0'
   if (L.module === 'upscale') return L.engine === 'Ampliar 3.0' ? 'Ampliar 3.0' : 'Ampliar'
   if (L.module === 'video') return L.engine === 'Animar 3.0' ? 'Animar 3.0' : 'Animar'
   return 'Renderizar'

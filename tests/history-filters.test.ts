@@ -193,6 +193,18 @@ describe('renderCardLabels', () => {
     expect(L.sub.startsWith('Vídeo 5s')).toBe(true)
   })
 
+  it('Planta 3.0 usa motor do 3.0 mas não vira Renderizar 3.0', () => {
+    // a rota grava lighting null; o tipo da listagem diz string
+    const L = renderCardLabels({ ...baseRender, ambient: 'planta humanizada', style: 'aquarela', lighting: null as unknown as string, engine: 'seedream55' })
+    expect(L.module).toBe('plan3')
+    expect(L.title).toBe('Planta humanizada')
+    expect(L.sub).toBe('Aquarela')
+    expect(L.engine).toBe('Planta Humanizada 3.0')
+    expect(L.quality).toBe('2K')
+    // a clássica (Vega) segue como antes
+    expect(renderCardLabels({ ...baseRender, ambient: 'planta humanizada', style: 'realista', engine: 'vega' }).module).toBe('render')
+  })
+
   it('clássico não repete o título na segunda linha', () => {
     const L = renderCardLabels({ ...baseRender, ambient: 'interior', style: 'interior', lighting: 'noite', engine: 'vega' })
     expect(L.module).toBe('render')
