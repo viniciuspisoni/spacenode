@@ -1,6 +1,8 @@
 # Trocar o Stripe pelo Asaas
 
-Estudo de 01/12/2026, continuação de [ASAAS-ANUAL-PARCELADO.md](ASAAS-ANUAL-PARCELADO.md). Lá o Asaas entrava só para o anual em 12x. Aqui a pergunta é outra: e se ele cuidar de toda a cobrança? Nada foi implementado nem contratado.
+Estudo de 01/12/2026, continuação de [ASAAS-ANUAL-PARCELADO.md](ASAAS-ANUAL-PARCELADO.md). Lá o Asaas entrava só para o anual em 12x. Aqui a pergunta é outra: e se ele cuidar de toda a cobrança?
+
+**03/12/2026:** a Fase 1 está no código, desligada por flag. Ver [Fase 1 no código](#fase-1-no-código-03122026) e [Quem já assina pelo Stripe](#quem-já-assina-pelo-stripe).
 
 No mesmo dia, as dúvidas que iam para o gerente de contas foram pesquisadas sem falar com ninguém. Fontes: a conta do Stripe, o sandbox do Asaas, a Central de Ajuda e os Termos do Asaas, e a Prefeitura de Porto Alegre. Ver [Respostas da pesquisa](#respostas-da-pesquisa-01122026).
 
@@ -52,7 +54,7 @@ Antes de escrever código, o dono precisa ter a conta de produção aprovada e j
 |---|---|---|---|
 | **Portal do cliente** | Billing Portal pronto: cancela, troca cartão, mostra faturas | Não existe | Página própria em `/app/billing`. Ela lista as cobranças com o link da fatura e o PDF da nota. Cancelar = parar a renovação, mantendo o plano até o fim do período pago |
 | **Trocar o cartão** | No portal | `PUT /v3/subscriptions/{id}/creditCard` funciona, mas recebe o número do cartão no nosso servidor | **Não usar:** passar número de cartão pelo nosso servidor põe a SpaceNode no escopo do PCI. Usar a página da fatura do Asaas, onde o cliente paga a cobrança em aberto com outro cartão, ou um checkout novo |
-| **Mudar valor ou vencimento** de assinatura no cartão | Pelo portal ou pela API | Exige a tokenização liberada. A liberação é pedida ao atendimento e passa por análise | Sem tokenização, troca de plano vira assinatura nova pelo checkout. Hoje a troca já é manual |
+| **Mudar valor ou vencimento** de assinatura no cartão | Pelo portal ou pela API | Exige a tokenização liberada. A liberação é pedida ao atendimento e passa por análise | Sem tokenização, troca de plano vira assinatura nova pelo checkout. O dono decidiu não pedir a tokenização (03/12): é sempre assim |
 | **Cartão recusado na renovação** | Smart Retries ligado; cancela no fim e o webhook rebaixa | Tenta capturar até **2 dias depois do vencimento**. Depois tira o cartão da assinatura, a cobrança fica vencida e **não tenta mais**: o cliente tem que abrir a fatura e digitar outro cartão. Os Termos (7.2.2) ainda deixam o Asaas cancelar assinatura que passa meses sem pagamento | Régua nossa: no `PAYMENT_OVERDUE`, e-mail e WhatsApp com o link da fatura no 1º, 3º e 7º dia. Sem pagamento até o fim do período, cancelar e abrir a cortesia de 90 dias. Pesa mais que no Stripe, onde as Smart Retries recuperam parte sozinhas |
 | **Checkout** | Pede e-mail e cartão; tem Link e carteiras digitais | A página hospedada pede e-mail, nome, CPF/CNPJ, celular, endereço e cartão, com reCAPTCHA. **Recorrente só no cartão**; Pix só à vista | Mandar o cliente pré-criado com os dados que já temos, para encurtar a página. Medir a conversão antes e depois |
 | **Desconto no 1º mês** | Cupom (`STRIPE_LAUNCH_COUPON_ID`) | O `discount` da assinatura é desconto por pagar antes do vencimento, não cupom. O checkout não tem desconto | 1ª cobrança avulsa com desconto e assinatura começando no mês seguinte. Hoje não há oferta ativa |
@@ -178,7 +180,7 @@ Qual das duas usar é decisão do contador.
   - o certificado e-CNPJ A1 (o do contador ou um novo) ou a senha do CNPJ no Portal Nacional;
   - com o contador: código de serviço, NBS, regime tributário e a nota do anual parcelado (uma pelo total ou uma por parcela).
 - **Só se precisar**, pedido ao atendimento:
-  - a tokenização, para mudar valor ou vencimento de assinatura no cartão;
+  - a tokenização, para mudar valor ou vencimento de assinatura no cartão. **O dono decidiu não pedir (03/12):** a troca de plano é sempre uma assinatura nova pelo checkout;
   - o recebimento internacional, para cliente com cartão de fora.
 - **Gerente de contas:** só para negociar a taxa do cartão, quando o volume justificar.
 
@@ -198,7 +200,7 @@ Qual das duas usar é decisão do contador.
 
 - **Cobrança:**
   - checkout recorrente no cartão;
-  - Pix Automático pela API, que liga sozinho com a conta elegível.
+  - Pix Automático pela API, que liga sozinho com a conta elegível. **Fica para janeiro** (decisão do dono, 03/12): o CNPJ abriu em 15/07/2026 e só fica elegível a partir de 15/01/2027. Nada dele foi construído, nem atrás de flag.
 - **Telas e avisos:**
   - página própria de assinatura;
   - régua do cartão recusado: o Asaas desiste 2 dias depois do vencimento.
@@ -207,6 +209,7 @@ Qual das duas usar é decisão do contador.
   - cancelamento no fim do período, por cron.
 - **Novas assinaturas** passam a sair só pelo Asaas.
 - O Stripe fica só renovando quem já assina.
+- **Estado em 03/12/2026:** o cartão, a página, a régua e o cron estão em código, desligados. Falta a NFS-e; o Pix Automático entra a partir de 15/01/2027. Ver [Fase 2 no código](#fase-2-no-código-03122026).
 
 ### Fase 3: sair do Stripe (1 a 2 dias)
 
@@ -245,6 +248,203 @@ Hoje 67 arquivos citam o Stripe. O núcleo:
 | Legais | `/termos`, `/privacidade` | Asaas como operador; regra do anual parcelado e do cancelamento |
 | Envs | Vercel | `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_ENV`, `BILLING_PROVIDER_NEW_SALES` |
 
+## Fase 1 no código (03/12/2026)
+
+Packs de nodes e plano anual pelo checkout hospedado do Asaas. Uma página só, com Pix e cartão: o Pix sai à vista e o anual aceita o cartão em até 12x sem juros. O mensal continua no Stripe.
+
+**Como funciona:**
+- **Checkout** (`app/api/asaas/checkout`):
+  - cria o checkout no Asaas e grava a linha em `asaas_checkouts` (usuário, produto, valor, origem da venda para o funil);
+  - devolve o link, como a rota do Stripe;
+  - na segunda compra, abre com o cliente que o Asaas criou na primeira (`profiles.asaas_customer_id`).
+- **Webhook** (`app/api/asaas/webhook`):
+  - confere o token, guarda o id do evento e relê a cobrança na API;
+  - liga a cobrança ao usuário pelo `payment.checkoutSession`, que é o id do checkout;
+  - pack: `add_lumen_pack` com a chave `asaas:<checkout>`;
+  - anual: cria o contrato (`asaas_contracts`) e credita o 1º mês pelo `grant_plan_nodes` com a chave `asaas:annual:<checkout>:0`. As 12 parcelas do 12x caem na mesma chave e creditam uma vez só.
+- **Cron** `annual-nodes`, de hora em hora: credita os meses 1 a 11 no aniversário. No fim do contrato, encerra e abre a janela de 90 dias do saldo.
+- **Estorno ou chargeback do anual**, nesta ordem:
+  1. saem do saldo só os nodes que o contrato creditou (a soma das chaves `asaas:annual:<checkout>:*`), até o que houver de saldo. A RPC é `revoke_granted_plan_nodes`, idempotente pela chave `asaas:revoke:<checkout>`. O que a pessoa tinha antes fica: o assinante do mensal que passou para o anual e pediu o arrependimento não perde o que pagou no Stripe;
+  2. sem outra assinatura, o plano volta ao free e o saldo restante ganha os 90 dias de sempre;
+  3. o contrato é encerrado por último, para a reentrega do Asaas refazer os passos 1 e 2 se um deles falhar.
+- **Estorno ou chargeback de pack:** zera o que sobrou do pack.
+- **Acordo com o cliente que mantenha alguma coisa:** ajuste à mão.
+
+**Verificado:**
+- 18 testes em `tests/asaas.test.ts` e 3 em `tests/asaas-billing-ui.test.ts`;
+- typecheck;
+- o sandbox aceitou o corpo exato que a rota monta, para o anual e para o pack;
+- o sandbox recusa callback em `localhost`. Em dev, a volta cai em `https://spacenode.app`;
+- **compras reais no sandbox pelo preview, em 03/12/2026.** Os avisos foram reentregues à mão na rota real, porque o preview fica atrás do login da Vercel e o Asaas não chega nele:
+  - **pack de 500 no cartão, R$89:** a taxa foi de R$2,26, que é 1,99% + R$0,49 da promoção à vista. O pack entrou, a reentrega e o `PAYMENT_RECEIVED` não somaram, e o estorno zerou o pack;
+  - **Essence anual em 12x:** as 12 parcelas chegam `CONFIRMED` na hora, todas com o `checkoutSession`. A 1ª abriu o contrato e deu +800 nodes, e a 2ª não somou. O cron com a data adiantada creditou o mês 1 uma vez. O estorno de `/installments/{id}/refund` pôs as 12 parcelas em `REFUNDED`;
+  - **a regra nova do estorno**, rodada no banco com os dados dessa compra: tirou os 1.600 nodes do contrato, deixou os 62 de antes com 90 dias, e a segunda chamada não fez nada;
+- **detalhe da API:** o `externalReference` do checkout não passa para a cobrança. Só o `checkoutSession` liga a cobrança ao usuário.
+
+**Ainda não verificado:** o Asaas entregando o webhook direto no nosso endereço. Isso se confere na primeira venda em produção.
+
+**Para ligar:**
+1. Itens da Fase 0: conta de produção aprovada e chave Pix do CNPJ.
+2. As migrations `20261203120000_asaas_checkout.sql` e `20261203150000_asaas_revoke_contract_nodes.sql` já estão aplicadas em produção (03/12/2026).
+3. Na Vercel:
+   - `ASAAS_ENV=production`;
+   - `ASAAS_API_KEY` (a chave `$aact_prod_…`; o código recusa chave e ambiente trocados);
+   - `ASAAS_WEBHOOK_TOKEN`;
+   - `NEXT_PUBLIC_ASAAS_CHECKOUT_ENABLED=1`;
+   - depois, um deploy com build novo, porque a flag `NEXT_PUBLIC` entra no build.
+4. No painel do Asaas, cadastrar o webhook:
+   - URL `https://spacenode.app/api/asaas/webhook`;
+   - o mesmo token;
+   - envio sequencial;
+   - eventos `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_REFUNDED`, `PAYMENT_PARTIALLY_REFUNDED`, `PAYMENT_CHARGEBACK_REQUESTED`, `PAYMENT_CHARGEBACK_DISPUTE`, `CHECKOUT_CANCELED` e `CHECKOUT_EXPIRED`.
+5. Termos e Privacidade:
+   - pôr o Asaas como operador;
+   - a regra do anual: 12 meses, 7 dias de arrependimento com estorno integral, depois sem reembolso proporcional.
+6. Uma compra real de pack no Pix, com estorno em seguida, para ver o webhook em produção.
+
+**Fica para depois:**
+- o aviso de renovação do anual, 30 dias antes, com um checkout novo;
+- a NFS-e automática;
+- o anual na landing (`PricingToggle` e LP do 3.0, que ainda seguem `NEXT_PUBLIC_ANNUAL_BILLING_ENABLED`);
+- o mensal: ver [Fase 2 no código](#fase-2-no-código-03122026).
+
+## Fase 2 no código (03/12/2026)
+
+O plano **mensal** de quem assina agora, no cartão, pelo checkout recorrente do Asaas. Quem já assina pelo Stripe continua lá. Depende da Fase 1 (PR #383) e fica desligado atrás de uma flag nova, `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED`, que só vale com a da Fase 1 ligada.
+
+**Só cartão, por decisão do dono (03/12).** O CNPJ abriu em 15/07/2026, e o Pix Automático pede 6 meses (ver [Respostas da pesquisa](#respostas-da-pesquisa-01122026)): só fica possível a partir de 15/01/2027 e não foi construído. A tokenização não será pedida ao Asaas, então a troca de cartão e a de plano são um checkout novo, com a assinatura antiga valendo até o fim do período.
+
+**Checkout** (`app/api/asaas/checkout`, com a flag):
+- `chargeTypes: ['RECURRENT']`, só cartão, ciclo `MONTHLY`, valor de `lib/plans.ts`;
+- a 1ª cobrança vence hoje, e o cartão é cobrado na hora. Quem vem do Stripe com a renovação desligada tem a 1ª cobrança no fim do mês já pago;
+- recusa (409) quem já tem o mensal do Asaas, um anual ativo ou o Stripe ainda renovando;
+- a tela de planos manda o mensal para esta rota quando a flag está ligada.
+
+**Webhook** (`lib/asaas/monthly.ts`):
+- a assinatura nasce em `asaas_subscriptions` pelo `SUBSCRIPTION_CREATED` ou pela 1ª cobrança, o que chegar antes. Ela é ligada ao usuário pelo `checkoutSession` da assinatura;
+- **cobrança paga:** `grant_plan_nodes` com a chave `asaas:sub:<assinatura>:<dia do ciclo>`. O `CONFIRMED` do cartão e o `RECEIVED` de 32 dias depois caem na mesma chave. A 1ª cobrança dá o plano; as outras renovam. O prêmio do indicador sai pela mesma chave;
+- **cobrança recusada ou vencida** (`PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REPROVED_BY_RISK_ANALYSIS`, `PAYMENT_OVERDUE`): abre a régua;
+- **estorno ou chargeback:** tira os nodes daquele ciclo (`revoke_granted_plan_nodes`). Se é o mês atual, apaga a assinatura no Asaas e encerra. Estorno parcial fica só no log;
+- **assinatura apagada no painel do Asaas** (`SUBSCRIPTION_DELETED` ou `SUBSCRIPTION_INACTIVATED`): vale como cancelamento, com o plano até o fim do período;
+- duas assinaturas vivas na mesma conta (dois checkouts pagos em paralelo): a segunda é apagada no Asaas e o log pede o estorno à mão.
+
+**Régua de cobrança.** É nossa, porque o Asaas desiste do cartão 2 dias depois do vencimento:
+- o plano segue por 7 dias depois do vencimento, e o app mostra um aviso no topo com o link para resolver;
+- dia 0: rascunho de e-mail "não conseguimos renovar";
+- 2 dias antes do fim do prazo: rascunho de lembrete;
+- no fim do prazo, o cron confere na API se a cobrança foi paga. Se não foi: apaga a assinatura no Asaas, grava o rascunho de "assinatura encerrada" e encerra. O plano volta ao free e o saldo do plano ganha o prazo da regra de nodes, contado do fim do período pago.
+
+**Nenhum e-mail sai sozinho.** Os rascunhos ficam em `asaas_billing_notices`. O dono decide em `/admin/cobranca`:
+- editar e enviar pelo Resend;
+- marcar como enviado por outro canal;
+- descartar.
+
+**Página da assinatura** (`/app/billing/assinatura`), no lugar do portal do Stripe para quem assina pelo Asaas:
+- status, valor, data da renovação e o cartão (bandeira e 4 últimos dígitos);
+- as cobranças, com o recibo da paga e o link da que está em aberto;
+- **cancelar:** apaga a assinatura no Asaas na hora, porque a cobrança do mês seguinte já existe (o Asaas gera cada uma 40 dias antes). O plano vale até o fim do período e quem encerra é o cron. Uma assinatura que ainda não foi cobrada acaba na hora;
+- **trocar o cartão, trocar o plano ou reativar:** um checkout novo que substitui a assinatura. A 1ª cobrança da nova cai no fim do período já pago, ou hoje se há cobrança em atraso. A nova herda o início e o período, e a antiga é apagada no Asaas quando a nova nasce. O plano novo vale a partir da 1ª cobrança da nova. Para quem assina, a antiga acaba no fim do período: o plano dela vale até lá, sem cobrança dupla. Ela é apagada no Asaas antes porque a cobrança do mês seguinte já existe.
+
+**Cron.** O `annual-nodes`, de hora em hora, sem mudar o `vercel.json`, agora também:
+- encerra as canceladas no fim do período;
+- roda a régua;
+- confere na API a renovação que não deu sinal 1 dia depois do vencimento.
+
+**Stripe:**
+- o webhook do Stripe trata o mensal do Asaas já pago como trata o anual: não mexe no plano;
+- o checkout do Stripe recusa quem tem o mensal do Asaas.
+
+**Regra do saldo no fim.** Fica em `lib/asaas/nodes-rule.ts`. Hoje vale a de setembro: 90 dias depois do fim, e o prêmio do indicador sem validade. Depois da PR #386, as duas funções passam a delegar para a regra de dezembro. A troca está descrita no próprio arquivo.
+
+**Migration** `20261204120000_asaas_monthly.sql`, **não aplicada:**
+- `asaas_checkouts` aceita o ciclo mensal e ganha duas colunas: a assinatura que o checkout substitui e o vencimento da 1ª cobrança;
+- `asaas_subscriptions`, com um índice único de uma assinatura viva por conta;
+- `asaas_billing_notices`, os rascunhos da régua.
+
+Todo o código tolera as tabelas ainda não existirem: a Fase 1 segue igual antes da migration.
+
+**Verificado:**
+- 41 testes em `tests/asaas-monthly.test.ts` (webhook, régua, cancelamento, troca, estorno e cron) e 10 em `tests/asaas-monthly-ui.test.ts`;
+- os da Fase 1 seguem passando;
+- typecheck.
+
+**Ainda não verificado:**
+- nada no sandbox. O roteiro está abaixo;
+- a renovação real: o sandbox não adianta o relógio. O cron com a data adiantada cobre o nosso lado;
+- a recusa do cartão: o sandbox aprova até os cartões de recusa. O roteiro abre a régua com um aviso montado.
+
+### Fase 2: teste no sandbox
+
+Feito com o dono. O Asaas não chega no preview (login da Vercel), então os avisos são reentregues localmente na rota real por `tests/asaas-monthly-replay.test.ts`. Esse teste:
+- pula sozinho sem `ASAAS_REPLAY=1`;
+- recusa produção;
+- não imprime chave;
+- **grava no banco do `.env.local`**.
+
+1. Aplicar a migration no banco do `.env.local` (com o OK do dono).
+2. Rodar o app local no sandbox, com `ASAAS_ENV=sandbox`, `NEXT_PUBLIC_ASAAS_CHECKOUT_ENABLED=1` e `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED=1`. Assinar um mensal numa conta de teste, com o cartão de teste. A volta do checkout cai em `https://spacenode.app`, porque o sandbox recusa `localhost`: voltar à mão.
+3. Pegar os ids `sub_…` e `pay_…` no painel do sandbox, ou com `node scripts/asaas-sandbox.mjs raw GET /subscriptions?limit=1`.
+4. Reentregar os avisos:
+
+   ```powershell
+   $env:ASAAS_REPLAY='1'; $env:ASAAS_REPLAY_ENV_DIR='C:/Users/Pisoni/spacenode'; $env:ASAAS_REPLAY_EVENTS='SUBSCRIPTION_CREATED:sub_xxx,PAYMENT_CONFIRMED:pay_xxx'; npx vitest run tests/asaas-monthly-replay.test.ts
+   ```
+
+5. **Conferir:**
+   - o plano e os nodes do mês;
+   - a linha `active` com o cartão;
+   - reentregar de novo não soma nada.
+6. **Régua:**
+   - reentregar `PAYMENT_OVERDUE` com o id da cobrança do mês seguinte, que já existe e está `PENDING`: abre a régua e aparece o rascunho em `/admin/cobranca`;
+   - rodar o cron depois do prazo, com `$env:ASAAS_REPLAY_CRON_AT` 8 dias à frente: a assinatura é apagada no sandbox e encerrada.
+7. **Cancelar e trocar**, numa assinatura nova:
+   - cancelar na página da assinatura;
+   - o cron com a data depois do fim do período encerra;
+   - "Trocar o cartão" abre um checkout novo. Reentregar o `SUBSCRIPTION_CREATED` da nova marca a antiga como trocada.
+8. Apagar as assinaturas de teste no sandbox.
+
+### Fase 2: o que falta do dono
+
+Já respondido em 03/12: o CNPJ abriu em 15/07/2026, o mensal sai só no cartão e a tokenização não será pedida.
+
+1. **Aplicar a migration** `20261204120000_asaas_monthly.sql`, com OK, sem `supabase db push`.
+2. **Fazer o teste no sandbox** do roteiro acima.
+3. **No painel do Asaas, somar ao webhook** os eventos:
+   - `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_DELETED` e `SUBSCRIPTION_INACTIVATED`;
+   - `PAYMENT_OVERDUE`, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e `PAYMENT_REPROVED_BY_RISK_ANALYSIS`.
+4. **Na Vercel**, depois do teste:
+   - `NEXT_PUBLIC_ASAAS_MONTHLY_ENABLED=1`, com um deploy novo;
+   - `RESEND_API_KEY` e `RESEND_FROM`, se ainda não estiverem lá. Sem elas, os rascunhos só podem ser marcados como enviados por outro canal.
+5. **Depois da PR #386**, trocar as duas funções de `lib/asaas/nodes-rule.ts` e os dois testes de "regra de saldo no fim".
+6. **Revisar:**
+   - os Termos: cobrança recorrente no cartão pelo Asaas, 7 dias de prazo para uma cobrança recusada, cancelamento valendo até o fim do período;
+   - os textos dos rascunhos da régua, em `lib/asaas/subscriptions.ts`.
+7. **Decisões tomadas aqui, que podem ser revistas:**
+   - o prazo de 7 dias e o lembrete 2 dias antes;
+   - o cancelamento apaga a assinatura no Asaas na hora;
+   - os links de fatura e de recibo abrem a página do Asaas numa aba nova, como o portal do Stripe.
+
+**Fica para depois:**
+- o Pix Automático, possível a partir de 15/01/2027;
+- a NFS-e automática por assinatura;
+- o convite aos 4 assinantes do Stripe com o preço antigo (Fase 3). A rota só vende os planos da vitrine, pelo preço de `lib/plans.ts`.
+
+## Quem já assina pelo Stripe
+
+São 4 assinantes, todos no preço antigo: três Starter a R$ 89 e um Essence a R$ 99.
+
+**O cartão não vem junto.** O Stripe só exporta dados de cartão para outro processador certificado PCI, a pedido e com análise. O Asaas não publica um processo para receber essa exportação. Para 4 clientes não compensa: quem trocar digita o cartão de novo ou paga no Pix.
+
+**Recomendação: não forçar a troca.**
+- **Na Fase 1 nada muda para eles.** O mensal segue renovando no Stripe, que custa uns R$ 18 por mês nesses 4. Nenhum precisa fazer nada.
+- **Quem quiser o anual** (no Pix ou em 12x) já passa sozinho, pela tela de planos:
+  1. desliga a renovação em "Gerenciar assinatura". O mês já pago continua valendo até o fim;
+  2. compra o anual. O checkout do Asaas só abre com a renovação desligada, para não cobrar os dois;
+  3. no fim do mês, o webhook do Stripe vê o anual ativo e não mexe no plano nem no saldo.
+- **Na Fase 2**, com o mensal no Asaas, convidar cada um uns 5 dias antes da renovação. O convite traz um bônus de nodes, e o preço antigo fica mantido, porque o valor de uma assinatura no Asaas é livre. A 1ª cobrança no Asaas cai no dia em que o Stripe renovaria, e o Stripe fica marcado para cancelar no fim do período: sem cobrança dupla e sem dia sem plano. As mensagens passam pelo dono antes de sair.
+- **Quem não responder** segue no Stripe até cancelar.
+- **A conta do Stripe** fica aberta enquanto houver assinatura viva, e uns 180 dias depois da última, para estornos e contestações.
+
 ## Respostas da pesquisa (01/12/2026)
 
 As perguntas que iam para o gerente, respondidas sem falar com ele:
@@ -265,7 +465,6 @@ As perguntas que iam para o gerente, respondidas sem falar com ele:
 
 **Ainda em aberto:**
 - a taxa negociada do cartão, que só o gerente dá;
-- a data de abertura do CNPJ, que decide o Pix Automático (dono);
 - o código de serviço, o regime e a nota do parcelado (contador).
 
 ## Fontes

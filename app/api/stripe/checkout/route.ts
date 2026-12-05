@@ -168,6 +168,28 @@ export async function POST(req: NextRequest) {
       })
       alreadySubscribed = subs.data.length > 0
     }
+    // Contrato anual pago pelo Asaas também conta como assinatura ativa.
+    // (Sem a tabela, antes da migration 20261203120000, não há contrato.)
+    if (!alreadySubscribed) {
+      const { data: asaasActive } = await createAdminClient()
+        .from('asaas_contracts')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .limit(1)
+      alreadySubscribed = (asaasActive?.length ?? 0) > 0
+    }
+    // E o mensal do Asaas (Fase 2), inclusive o que espera a 1ª cobrança.
+    // (Sem a tabela, antes da migration 20261204120000, não há mensal.)
+    if (!alreadySubscribed) {
+      const { data: asaasMonthly } = await createAdminClient()
+        .from('asaas_subscriptions')
+        .select('id')
+        .eq('user_id', user.id)
+        .in('status', ['pending', 'active', 'past_due', 'canceling'])
+        .limit(1)
+      alreadySubscribed = (asaasMonthly?.length ?? 0) > 0
+    }
     if (alreadySubscribed) {
       return NextResponse.json(
         {
