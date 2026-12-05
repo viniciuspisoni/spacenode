@@ -15,6 +15,7 @@ import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-light
 import type { Render3Light } from '@/lib/render3/prompt'
 import type { Render3EngineId } from '@/lib/render3/config'
 import type { Render3Surface } from '@/lib/render3/read'
+import { matchesStyle, styleSummary, type TeamStyle } from '@/lib/equipe/styles'
 import {
   ChoiceGroup, ContextPanel, PillGroup, RowIcon, SettingGroup, SettingRow, summarize,
 } from '@/components/app/glass'
@@ -26,7 +27,7 @@ export interface Render3EngineView {
   options: number
 }
 
-type SheetId = 'luz' | 'materiais' | 'motor'
+type SheetId = 'luz' | 'materiais' | 'motor' | 'estilo'
 
 const LIGHT_LABELS: Record<Render3Light, string> = {
   original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
@@ -44,11 +45,17 @@ function downloadImage(url: string) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Render3Client({ initialCredits, engines, defaultEngine }: {
+export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null }: {
   initialCredits: number
   engines: Render3EngineView[]
   defaultEngine: Render3EngineId
+  /** Estilos do escritório (Equipe 3.0, Pro em diante). Vazio esconde a linha. */
+  teamStyles?: TeamStyle[]
+  /** Estilo aplicado ao abrir: ?estilo= ou o padrão do escritório. */
+  initialStyleId?: string | null
 }) {
+  const startStyle = teamStyles.find(s => s.id === initialStyleId) ?? null
+  const engineOf = (s: TeamStyle) => (s.engine && engines.some(x => x.id === s.engine) ? s.engine : defaultEngine)
   const fileRef = useRef<HTMLInputElement>(null)
   const [credits, setCredits] = useState(initialCredits)
   const [preview, setPreview] = useState<string | null>(null)
@@ -59,10 +66,11 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
   const [readingOk, setReadingOk] = useState(true)
 
   const [sheet, setSheet] = useState<SheetId | null>(null)
-  const [light, setLight] = useState<Render3Light>('original')
-  const [fixtures, setFixtures] = useState<FixtureLights>('preserve')
-  const [engine, setEngine] = useState<Render3EngineId>(defaultEngine)
-  const [sceneText, setSceneText] = useState('')
+  const [light, setLight] = useState<Render3Light>(startStyle?.light ?? 'original')
+  const [fixtures, setFixtures] = useState<FixtureLights>(startStyle?.fixtures ?? 'preserve')
+  const [engine, setEngine] = useState<Render3EngineId>(startStyle ? engineOf(startStyle) : defaultEngine)
+  const [sceneText, setSceneText] = useState(startStyle?.sceneText ?? '')
+  const [styleId, setStyleId] = useState<string | null>(startStyle?.id ?? null)
   /** Amostra por superfície (chave = nome da superfície no painel). */
   const [samples, setSamples] = useState<Record<string, string>>({})
   const [uploadingSample, setUploadingSample] = useState<string | null>(null)
@@ -121,6 +129,19 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
     if (next === 'noite' && fixtures === 'preserve') setFixtures('on')
   }
 
+  // Estilo da equipe: aplica luz, luminárias, motor e texto de cena de uma vez.
+  // Mexer depois num desses ajustes não desfaz o estilo; a linha só avisa.
+  const applyStyle = (id: string) => {
+    const s = teamStyles.find(x => x.id === id)
+    setStyleId(s?.id ?? null)
+    if (!s) return
+    setLight(s.light); setFixtures(s.fixtures); setEngine(engineOf(s)); setSceneText(s.sceneText)
+  }
+  const activeStyle = teamStyles.find(s => s.id === styleId) ?? null
+  const estiloSummary = activeStyle
+    ? `${activeStyle.name}${matchesStyle(activeStyle, { light, fixtures, engine, sceneText }, defaultEngine) ? '' : ' · ajustado'}`
+    : 'Nenhum'
+
   // ── Geração ───────────────────────────────────────────────────────────────
   const handleGenerate = async () => {
     if (!inputUrl || loading) return
@@ -175,6 +196,9 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             </Link>
 
             <SettingGroup>
+              {teamStyles.length > 0 && (
+                <SettingRow icon={<RowIcon name="scene" />} title="Estilo da equipe" value={estiloSummary} active={sheet === 'estilo'} controls="r3-estilo" onOpen={() => setSheet(s => s === 'estilo' ? null : 'estilo')} />
+              )}
               <SettingRow icon={<RowIcon name="light" />} title="Luz" value={luzSummary} active={sheet === 'luz'} controls="r3-luz" onOpen={() => setSheet(s => s === 'luz' ? null : 'luz')} />
               <SettingRow icon={<RowIcon name="materials" />} title="Materiais" value={materiaisSummary} active={sheet === 'materiais'} controls="r3-materiais" disabled={!inputUrl} onOpen={() => setSheet(s => s === 'materiais' ? null : 'materiais')} />
               <SettingRow icon={<RowIcon name="output" />} title="Motor" value={motorSummary} active={sheet === 'motor'} controls="r3-motor" onOpen={() => setSheet(s => s === 'motor' ? null : 'motor')} />
@@ -201,6 +225,24 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
               />
             </details>
           </div>
+
+          {teamStyles.length > 0 && (
+            <ContextPanel open={sheet === 'estilo'} title="Estilo da equipe" onClose={() => setSheet(null)} id="r3-estilo">
+              <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
+                O padrão do escritório: luz, motor e texto de cena de uma vez. Você ainda pode ajustar cada um.
+              </p>
+              <ChoiceGroup
+                label="Estilo da equipe"
+                cols={2}
+                value={styleId ?? 'none'}
+                onChange={v => (v === 'none' ? setStyleId(null) : applyStyle(v))}
+                options={[
+                  ...teamStyles.map(s => ({ value: s.id, title: s.isDefault ? `${s.name} · padrão` : s.name, note: styleSummary(s) })),
+                  { value: 'none', title: 'Nenhum', note: 'Ajustes à mão' },
+                ]}
+              />
+            </ContextPanel>
+          )}
 
           <ContextPanel open={sheet === 'luz'} title="Luz" onClose={() => setSheet(null)} id="r3-luz">
             <div className="spn-field">

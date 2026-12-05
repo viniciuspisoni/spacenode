@@ -161,6 +161,15 @@ export function getSeatLimit(planId: string | null | undefined): number {
 }
 
 /**
+ * O módulo Equipe existe para este workspace? Só do Pro em diante (dono,
+ * 05/12/2026). Conta o plano do DONO do workspace, porque os membros consomem
+ * a bolsa dele. Pro e Studio diferem no número de assentos.
+ */
+export function hasTeamModule(planId: string | null | undefined): boolean {
+  return getSeatLimit(planId) > 1
+}
+
+/**
  * Link do cliente com senha e validade escolhida (Pro em diante). Os planos
  * abaixo continuam com o link aberto de 90 dias. Office (legado) mantém, por
  * ser acima do Pro.
