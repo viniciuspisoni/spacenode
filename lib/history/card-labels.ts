@@ -7,13 +7,17 @@
 // motores do 3.0: render do Rigel aparecia como "interior" sem motor nenhum.
 
 import { upscaleProviderLabel, videoEngineLabel } from '@/lib/renderLabels'
+import { PLAN3_STYLES } from '@/lib/plan3/vocab'
 import { engineDisplayLabel, render3LightLabel, resolutionDisplayLabel, sentenceCase } from './generation-detail'
 import type { RenderItem } from './list-types'
 
 /** Valores de renders.engine do Renderizar 3.0 (lib/render3/config). */
 const RENDER3_ENGINE_IDS = new Set(['mai27flash', 'seedream55', 'nb21', 'mai27'])
 
-export type RenderCardModule = 'render' | 'render3' | 'upscale' | 'video'
+/** A Planta clássica e a 3.0 gravam este ambient; a 3.0 usa os motores do 3.0. */
+const PLAN_AMBIENT = 'planta humanizada'
+
+export type RenderCardModule = 'render' | 'render3' | 'plan3' | 'upscale' | 'video'
 
 export interface RenderCardLabels {
   module: RenderCardModule
@@ -35,7 +39,9 @@ export function renderNodes(r: Pick<RenderItem, 'nodes_charged' | 'cost_credits'
 export function renderModuleOf(r: Pick<RenderItem, 'ambient' | 'engine'>): RenderCardModule {
   if (r.ambient === 'upscale') return 'upscale'
   if (r.ambient === 'video') return 'video'
-  return r.engine && RENDER3_ENGINE_IDS.has(r.engine) ? 'render3' : 'render'
+  if (!r.engine || !RENDER3_ENGINE_IDS.has(r.engine)) return 'render'
+  // Mesmo motor do Renderizar 3.0: o ambient é o que separa a planta do render.
+  return r.ambient === PLAN_AMBIENT ? 'plan3' : 'render3'
 }
 
 function scaleLabel(v: string | null | undefined): string | null {
@@ -72,6 +78,18 @@ export function renderCardLabels(r: RenderItem): RenderCardLabels {
       sub: [r.lighting ? `Vídeo ${r.lighting}` : 'Vídeo', motor].filter(Boolean).join(' · '),
       engine: motor?.startsWith('Animar 3.0') ? 'Animar 3.0' : null,
       quality: null,
+      nodes,
+    }
+  }
+
+  if (mod === 'plan3') {
+    // style = estilo da planta (lib/plan3/vocab); o motor por trás não aparece.
+    return {
+      module: mod,
+      title: 'Planta humanizada',
+      sub: PLAN3_STYLES.find(s => s.id === r.style)?.label ?? '',
+      engine: 'Planta Humanizada 3.0',
+      quality: resolutionDisplayLabel(r.resolution, null),
       nodes,
     }
   }

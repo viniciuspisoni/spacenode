@@ -60,3 +60,4 @@ supabase/.temp/
 
 # Bench do Renderizar 3.0: prints de cliente, renders, leituras e rótulos.
 tests/bench3/data/
+tests/bench-plan3/data/
