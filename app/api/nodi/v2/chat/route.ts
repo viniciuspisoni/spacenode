@@ -133,6 +133,9 @@ export async function POST(req: Request) {
         tokens_in: answer.usage?.inputTokens ?? 0,
         tokens_out: answer.usage?.outputTokens ?? 0,
         duration_ms: answer.usage?.durationMs ?? 0,
+        ...(answer.usage?.model ? { model: answer.usage.model } : {}),
+        ...(answer.usage?.tier ? { tier: answer.usage.tier } : {}),
+        ...(answer.usage?.costUsd !== undefined ? { cost_usd: answer.usage.costUsd } : {}),
       },
     })
     return NextResponse.json({ answer })

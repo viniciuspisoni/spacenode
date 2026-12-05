@@ -182,8 +182,18 @@ o usuário sempre recebe resposta.
 
 | Uso | Modelo | Notas |
 |---|---|---|
-| Orquestrador | `gemini-2.5-flash` (`NODI_V2_MODEL`) | thinking 0, ≤900 tokens/turno, temp 0.2 |
-| Visão (tools) | `gemini-2.5-flash` via `lib/gemini` | só quando a tool é chamada; ≤2 por request |
+| Orquestrador | `gemini-3.8-flash` (`NODI_V2_MODEL`) | thinking 0, ≤900 tokens/turno, temp 0.2 |
+| Orquestrador com `NODI_V2_PROVIDER=gateway` | `openai/gpt-6-luna` (conversa) e `openai/gpt-6.2-sol` (planejar) via AI Gateway | retenção zero, raciocínio low, ≤2.500 tokens/turno, último passo sem tools; reservas Muse Ember/Haiku 5.5 e Sonnet 5.5 |
+| Visão (tools) | `gemini-3.8-flash` via `lib/gemini` | só quando a tool é chamada; ≤2 por request; continua no Gemini mesmo com o Gateway |
+
+Com o Gateway (desligado por padrão): `lib/nodi/v2/llm-gateway.ts`, nível
+escolhido por `pickNodiV2Tier` (`lib/nodi/v2/routing.ts`): Sol só para
+planejar o projeto, cronograma, roteiro de entrega e segunda opinião; "plano"
+sozinho fica no Luna (é o plano de assinatura). Credencial: OIDC da Vercel ou
+`AI_GATEWAY_API_KEY`. Teste ao vivo de 04/12/2026: Luna US$ 0,0003 e Sol
+US$ 0,0047 por conversa com tools (`tests/nodi/v2-gateway-live.test.ts`,
+pulado sem `NODI_GATEWAY_LIVE=1`). Estudo e bench:
+`docs/ASSISTENTE-3.0-ESTUDO-2026-12.md`.
 
 Referência de preço (2026): flash ≈ US$0,30/1M entrada · US$2,50/1M saída;
 imagem conta como entrada (~250–500 tokens típicos por imagem 1080p). Pior
@@ -255,7 +265,9 @@ de entrada, 90-230 de saída).
 `NODI_MULTIMODAL_ENABLED`, `NODI_PROJECT_MEMORY_ENABLED`,
 `NODI_SUPERVISED_ACTIONS_ENABLED`, `NODI_V2_MODEL`, `NODI_V2_USE_VERTEX`
 (+ envs `GOOGLE_VERTEX_*` já existentes), `NODI_V2_DAILY_LIMIT`,
-`NODI_V2_MONTHLY_LIMIT`.
+`NODI_V2_MONTHLY_LIMIT`, `NODI_V2_PROVIDER` (`gateway` liga o AI Gateway;
+vazio = Gemini), `NODI_V2_GATEWAY_FAST_MODEL` e `NODI_V2_GATEWAY_BRAIN_MODEL`
+(trocam Luna/Sol sem deploy de código; modelo trocado vai sem reserva).
 
 ### Checklist de ativação interna
 

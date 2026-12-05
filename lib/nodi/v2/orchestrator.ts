@@ -19,9 +19,10 @@ import {
   V2_LIMITS, breakerOpen, reportProviderFailure, reportProviderSuccess, startDeadline,
 } from './budget'
 import { buildRequestContext, contextBlock } from './context-pack'
-import type { NodiV2Capabilities } from './flags'
-import { createNodiLlmSession, nodiV2Model, type LlmStep } from './llm'
+import { nodiV2Provider, type NodiV2Capabilities } from './flags'
+import { createNodiLlmSession, type LlmStep } from './llm'
 import { readProjectMemory } from './memory'
+import { pickNodiV2Tier } from './routing'
 import { NODI_V2_SYSTEM_PROMPT, modeBlock, wrapUntrusted } from './system-prompt'
 import { buildToolset, runTool, toDeclarations, type ToolContext } from './tools'
 import type { NodiAttachment, NodiV2Answer } from './types'
@@ -120,11 +121,15 @@ export async function runNodiV2(input: OrchestratorInput): Promise<NodiV2Answer 
   const answer: NodiV2Answer = { text: '', source: 'v2' }
   const toolNames: string[] = []
 
+  // Gateway: Luna por padrão, Sol para planejamento. O Gemini ignora o nível.
+  const gateway = nodiV2Provider() === 'gateway'
+  const tier = pickNodiV2Tier(input.message)
   const session = createNodiLlmSession({
     system: NODI_V2_SYSTEM_PROMPT + modeBlock(settings.mode),
     tools: toDeclarations(tools),
     maxOutputTokens: V2_LIMITS.maxOutputTokens,
     turnTimeoutMs: 20_000,
+    tier,
   })
 
   try {
@@ -156,9 +161,12 @@ export async function runNodiV2(input: OrchestratorInput): Promise<NodiV2Answer 
         results.push({ call, output: run.output })
       }
 
-      step = await session.continueWithToolResults(results)
+      // Orçamento esgotado: o próximo passo é a resposta (o Gateway desliga as tools).
+      step = await session.continueWithToolResults(results, { final: overBudget })
     }
 
+    // A resposta do último passo chega depois da última volta do loop.
+    if (!answer.text && step.type === 'text' && step.text) answer.text = clampText(step.text, 1400)
     if (!answer.text) answer.text = FINAL_FALLBACK_TEXT
 
     if (input.attachment?.kind === 'upload' && answer.proposals?.some(p => p.executable)) {
@@ -210,7 +218,9 @@ export async function runNodiV2(input: OrchestratorInput): Promise<NodiV2Answer 
       outputTokens: usage.outputTokens,
       visionCalls: toolCtx.budget.visionCallsUsed,
       durationMs: Date.now() - startedAt,
-      model: nodiV2Model(),
+      model: session.modelId(),
+      ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}),
+      ...(gateway ? { tier } : {}),
     }
     return answer
   } catch (err) {

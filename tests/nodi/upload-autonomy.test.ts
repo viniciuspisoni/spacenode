@@ -11,6 +11,7 @@ vi.mock('@/lib/nodi/v2/llm', () => ({
     start: async () => ({ type: 'calls', calls: [{ name: 'propor_acao', args: {} }] }),
     continueWithToolResults: async () => ({ type: 'text', text: 'Geração proposta, com custo de 20 nodes.' }),
     usage: () => ({ inputTokens: 10, outputTokens: 10 }),
+    modelId: () => 'test',
   }),
 }))
 vi.mock('@/lib/nodi/v2/context-pack', () => ({

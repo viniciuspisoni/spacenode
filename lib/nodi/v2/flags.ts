@@ -20,6 +20,15 @@ export function isNodiV2InternalOnly(): boolean {
   return process.env.NODI_INTERNAL_USERS_ONLY !== '0'
 }
 
+/**
+ * Provedor do modelo do copiloto. Padrão: Gemini direto (@google/genai).
+ * NODI_V2_PROVIDER=gateway: Vercel AI Gateway com GPT-6 Luna e GPT-6.2 Sol
+ * (docs/ASSISTENTE-3.0-ESTUDO-2026-12.md). A visão das tools continua no Gemini.
+ */
+export function nodiV2Provider(): 'gemini' | 'gateway' {
+  return process.env.NODI_V2_PROVIDER?.trim().toLowerCase() === 'gateway' ? 'gateway' : 'gemini'
+}
+
 export function isNodiMultimodalEnabled(): boolean {
   return process.env.NODI_MULTIMODAL_ENABLED === '1'
 }

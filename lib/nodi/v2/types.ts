@@ -156,6 +156,10 @@ export interface NodiV2Usage {
   visionCalls: number
   durationMs: number
   model: string
+  /** custo cobrado pelo AI Gateway (só quando ele informa em todas as chamadas) */
+  costUsd?: number
+  /** nível escolhido no Gateway: fast (Luna) ou brain (Sol) */
+  tier?: 'fast' | 'brain'
 }
 
 export interface NodiV2Answer {
