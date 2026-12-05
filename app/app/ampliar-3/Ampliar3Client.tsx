@@ -14,6 +14,8 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import UpscaleCompare from '@/components/app/UpscaleCompare'
 import InsufficientNodesCta from '@/components/app/InsufficientNodesCta'
+import PushOptIn from '@/components/pwa/PushOptIn'
+import { isLongUpscale } from '@/lib/push/payload'
 import { RetocarImportModal } from '@/components/spaces/RetocarImportModal'
 import { Segmented } from '@/components/app/glass'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
@@ -380,6 +382,11 @@ export default function Ampliar3Client({ initialCredits, nodes, sourceUrl }: {
               {px(dims.width)} × {px(dims.height)} px · {fileSize(file.size)}
             </span>
           )}
+
+          {/* Saída em 4K/8K (a que demora), depois do clique em Ampliar:
+              oferta de aviso (Web Push). Mesma regra do servidor para decidir
+              se avisa (isLongUpscale, em lib/push/payload). */}
+          <PushOptIn active={loading && !!projected && isLongUpscale(projected)} what="imagem" />
 
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
             onChange={e => { const f = e.target.files?.[0]; if (f) loadFile(f); e.target.value = '' }} />
