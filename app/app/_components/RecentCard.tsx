@@ -1,13 +1,15 @@
 'use client'
 
-// Card de "Recentes" do dashboard. Client component porque o "Ver detalhes"
-// abre o painel lateral de detalhes da geração (o mesmo do Histórico) — antes
-// o botão "Abrir" levava pra URL crua do CDN em nova aba, fora do site.
+// Card de "Recentes" do dashboard, no formato da galeria da LP do 3.0: a imagem e,
+// embaixo, nome e data. Client component porque a imagem abre o painel de detalhes
+// da geração, o mesmo do Histórico — antes o botão "Abrir" levava pra URL crua do
+// CDN em nova aba, fora do site.
 
 import { useState } from 'react'
 import Link from 'next/link'
 import { getRenderTitle } from '@/lib/render-display'
 import { GenerationDetailDrawer } from '@/components/history/GenerationDetailDrawer'
+import styles from '../Dashboard.module.css'
 
 export type RecentRender = {
   id: string
@@ -44,7 +46,7 @@ function buildFilename(r: RecentRender): string {
 }
 
 function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
+  return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'America/Sao_Paulo' }).format(new Date(iso))
 }
 
 export function RecentCard({ render: r }: { render: RecentRender }) {
@@ -57,68 +59,63 @@ export function RecentCard({ render: r }: { render: RecentRender }) {
   const q         = isUpscale || isVideo ? null : quality(r.cost_credits)
   const reusable  = !isVideo && !isUpscale && !!r.output_url
   const out       = r.output_url ?? ''
+  const title     = getRenderTitle(r)
 
   return (
-    <div className="spn-dash-recent-card spn-glass">
-      <div className="spn-dash-recent-thumb">
-        {display && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={display} alt={getRenderTitle(r)} />
-        )}
-        <div className="spn-dash-recent-tags">
-          <span className="spn-dash-recent-tag">{tool}</span>
-          {q && <span className="spn-dash-recent-tag spn-dash-recent-tag--muted">{q}</span>}
-        </div>
+    <figure className={styles.recent}>
+      <div className={styles.recentMedia}>
+        <button type="button" className={styles.recentOpen} onClick={() => setDetailOpen(true)} aria-label={`Ver detalhes: ${title}`}>
+          {display && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={display} alt="" loading="lazy" decoding="async" />
+          )}
+        </button>
         {isVideo && (
-          <div className="spn-dash-recent-play" aria-hidden>
+          <span className={styles.recentPlay} aria-hidden="true">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="white" style={{ marginLeft: 2 }}>
-              <polygon points="5 3 19 12 5 21 5 3"/>
+              <polygon points="5 3 19 12 5 21 5 3" />
             </svg>
-          </div>
+          </span>
         )}
         {display && (
-          <div className="spn-dash-recent-actions">
-            <button
-              type="button"
-              className="spn-dash-recent-act spn-dash-recent-act--primary"
-              style={{ font: 'inherit', cursor: 'pointer' }}
-              onClick={() => setDetailOpen(true)}
-            >
-              Ver detalhes
-            </button>
+          <div className={styles.recentActions}>
+            {/* Editar faltava aqui, e o buraco era medível: 2.381 renders contra 3
+                projetos de pós-produção em dois meses. Não era qualidade da
+                ferramenta — era que nada no produto apontava para ela. */}
             {reusable && (
-              <Link className="spn-dash-recent-act" href={`/app/generate?source=${encodeURIComponent(out)}`} title="Reutilizar">
-                Reutilizar
-              </Link>
-            )}
-            {reusable && (
-              <Link className="spn-dash-recent-act" href={`/app/upscale?source=${encodeURIComponent(out)}`} title="Ampliar">
-                Ampliar
-              </Link>
-            )}
-            {/* Editar faltava aqui, e o buraco era medível: 2.381 renders
-                contra 3 projetos de pós-produção em dois meses. Não era
-                qualidade da ferramenta — era que nada no produto apontava
-                para ela, e as pessoas seguem o fluxo. */}
-            {reusable && (
-              <Link className="spn-dash-recent-act" href={`/app/editar?source=${encodeURIComponent(out)}&source_type=render&source_id=${r.id}`} title="Editar">
+              <Link className={styles.act} href={`/app/editar?source=${encodeURIComponent(out)}&source_type=render&source_id=${r.id}`}>
                 Editar
               </Link>
             )}
+            {reusable && (
+              <Link className={styles.act} href={`/app/upscale?source=${encodeURIComponent(out)}`}>
+                Ampliar
+              </Link>
+            )}
+            {reusable && (
+              <Link className={styles.act} href={`/app/generate?source=${encodeURIComponent(out)}`}>
+                Reutilizar
+              </Link>
+            )}
             {r.output_url && (
-              <a className="spn-dash-recent-act spn-dash-recent-act--icon" href={`/api/download?url=${encodeURIComponent(r.output_url)}&filename=${encodeURIComponent(buildFilename(r))}`} title="Baixar" aria-label="Baixar">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+              <a
+                className={`${styles.act} ${styles.actIcon}`}
+                href={`/api/download?url=${encodeURIComponent(r.output_url)}&filename=${encodeURIComponent(buildFilename(r))}`}
+                title="Baixar"
+                aria-label={`Baixar ${title}`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
                 </svg>
               </a>
             )}
           </div>
         )}
       </div>
-      <div className="spn-dash-recent-meta">
-        <div className="spn-dash-recent-title">{getRenderTitle(r)}</div>
-        <div className="spn-dash-recent-date">{formatDate(r.created_at)}</div>
-      </div>
+      <figcaption>
+        <span>{title}</span>
+        <small>{tool}{q ? ` · ${q}` : ''} · {formatDate(r.created_at)}</small>
+      </figcaption>
 
       {detailOpen && (
         <GenerationDetailDrawer
@@ -127,6 +124,6 @@ export function RecentCard({ render: r }: { render: RecentRender }) {
           onClose={() => setDetailOpen(false)}
         />
       )}
-    </div>
+    </figure>
   )
 }
