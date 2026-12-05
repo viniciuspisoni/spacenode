@@ -32,8 +32,9 @@ export interface DashboardProps {
   monthRenders: number
   renders: RecentRender[]
   tools: DashboardTool[]
-  /** Motor padrão do 3.0 para a estimativa de renders; null sem acesso ao 3.0. */
-  render3: { name: string; nodes: number } | null
+  /** Nodes por render do motor padrão do 3.0, para a estimativa; null sem acesso ao 3.0.
+   *  O nome do motor não vai para a tela: o padrão muda e a conta fala só da versão. */
+  render3: { nodes: number } | null
   /** Retrospectiva do ano (cartões no estilo stories); null quando não se aplica.
    *  autoOpen = pode abrir sozinha (o tour de boas-vindas não está na fila). */
   retro?: { autoOpen: boolean } | null
@@ -147,7 +148,7 @@ export default function Dashboard({
               <span>
                 nodes disponíveis
                 {extraBalance > 0 && <small>{num(planBalance)} do plano · {num(extraBalance)} extras</small>}
-                {renders3 !== null && renders3 > 0 && <small>≈ {num(renders3)} {renders3 === 1 ? 'render' : 'renders'} no {render3!.name}</small>}
+                {renders3 !== null && renders3 > 0 && <small>≈ {num(renders3)} {renders3 === 1 ? 'render' : 'renders'} no 3.0</small>}
                 {low && <small><Link href="/app/billing">Comprar nodes</Link></small>}
               </span>
             </div>

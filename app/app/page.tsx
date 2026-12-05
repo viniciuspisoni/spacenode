@@ -104,7 +104,7 @@ export default async function AppPage() {
       // flip). Renders são FAL hoje → no-op, mas embrulhamos igual.
       renders={(await signRows(admin, recentResult.data ?? [], ['output_url', 'input_url'])) as RecentRender[]}
       tools={TOOLS}
-      render3={render3 ? { name: engine.name, nodes: engine.nodes } : null}
+      render3={render3 ? { nodes: engine.nodes } : null}
       retro={retroEligible ? { autoOpen: !needsOnboarding } : null}
     />
   )
