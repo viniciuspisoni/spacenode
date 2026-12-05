@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, SELLABLE_PLANS, getPlanById, type PaidPlanId, type PlanId, type BillingCycle } from '@/lib/plans'
+import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, SELLABLE_PLANS, getPlanById, isSellablePlanId, type PaidPlanId, type PlanId, type BillingCycle } from '@/lib/plans'
 import { clearIntentCookie } from '@/lib/analytics/attribution'
 import { track } from '@/lib/analytics/client'
 import { POST_RESULT_VERSION } from '@/lib/onboarding/post-result'
@@ -10,7 +10,6 @@ import { getPlanDisplayName } from '@/lib/plan-display'
 import { supportWhatsAppUrl } from '@/lib/support'
 import { EXTRA_NODE_PACKS, type ExtraPackSize } from '@/lib/extra-nodes'
 import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
-import { RowIcon, Segmented, SettingGroup, SettingRow, Sheet, summarize } from '@/components/app/glass'
 import {
   EXTRA_NODES_VALIDITY_COPY,
   EXTRA_NODES_VALIDITY_MONTHS,
@@ -30,6 +29,7 @@ import {
   LAUNCH_OFFER_HEADLINE,
   LAUNCH_OFFER_PITCH,
 } from '@/lib/launch-offer'
+import styles from './Billing.module.css'
 
 /** Desfecho do checkout recém-concluído. Ver readCheckoutNotice em page.tsx. */
 export interface CheckoutNotice {
@@ -99,8 +99,14 @@ type CheckoutPayload =
   | { type: 'plan';  id: PaidPlanId; billing: BillingCycle; resume?: boolean }
   | { type: 'extra'; id: ExtraPackSize }
 
+/** Onde a falha aparece: perto do botão que a causou, não no pé da página. */
+type ErrorAt = 'plan' | 'extra' | 'portal'
+
 /** O anual aparece quando o Stripe o vende ou quando o Asaas está ligado. */
 const ANNUAL_ON_SALE = ANNUAL_BILLING_ENABLED || ASAAS_CHECKOUT_ENABLED
+
+/** O plano em destaque para quem ainda não assina (selo "Mais escolhido"). */
+const RECOMMENDED_PLAN_ID = SELLABLE_PLANS.find(p => p.recommended)?.id ?? null
 
 /** Com o Asaas ligado, anual e nodes extras saem por ele (Pix ou cartão,
  *  anual em até 12x). O mensal continua no Stripe. */
@@ -147,6 +153,10 @@ function formatDay(date: string): string {
   return new Date(date).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 }
 
+const nodes = (value: number) => value.toLocaleString('pt-BR')
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
+const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
+
 export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, offerEligible, notice, canceled, resume, postResultPlan, currentContract }: BillingClientProps) {
   const router = useRouter()
   const highlightedPlan = plan === 'free' && !pooled ? postResultPlan : null
@@ -162,17 +172,16 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
   // Starter pede o rótulo "Legacy" (em inglês, por decisão de produto);
   // os demais legados usam o rótulo genérico em português.
   const legacyBadge  = plan === 'starter' ? 'Legacy' : 'plano legado'
+  const planName     = getPlanDisplayName(plan)
+  const isPaid       = plan !== 'free' && Boolean(legacyPlan)
   const [billing, setBilling] = useState<BillingCycle>('monthly')
   const [loading, setLoading] = useState<string | null>(null)
-  const [error,   setError]   = useState<string | null>(null)
-  // Os packs já comprados são consulta, não decisão: viram uma linha que
-  // mostra o total e abrem a folha com o extrato de cada um.
-  const [extractOpen, setExtractOpen] = useState(false)
+  const [error,   setError]   = useState<{ at: ErrorAt; message: string } | null>(null)
 
   const handlePlan = async (id: PaidPlanId, cycle: BillingCycle = billing, resumed = false) => {
     setLoading(`plan-${id}`); setError(null)
     const r = await startCheckout({ type: 'plan', id, billing: cycle, resume: resumed || undefined })
-    if (r.error) { setError(r.error); setLoading(null); return }
+    if (r.error) { setError({ at: 'plan', message: r.error }); setLoading(null); return }
     if (r.url) window.location.assign(r.url)
   }
 
@@ -211,7 +220,7 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
   const handleExtra = async (id: ExtraPackSize) => {
     setLoading(`extra-${id}`); setError(null)
     const r = await startCheckout({ type: 'extra', id })
-    if (r.error) { setError(r.error); setLoading(null); return }
+    if (r.error) { setError({ at: 'extra', message: r.error }); setLoading(null); return }
     if (r.url) window.location.assign(r.url)
   }
   // Billing Portal do Stripe — trocar cartão, ver faturas, cancelar.
@@ -221,14 +230,14 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
     const res = await fetch('/api/stripe/portal', { method: 'POST' })
     if (res.status === 401) { window.location.href = '/login'; return }
     const r = await res.json() as { url?: string; error?: string }
-    if (r.error) { setError(r.error); setLoading(null); return }
+    if (r.error) { setError({ at: 'portal', message: r.error }); setLoading(null); return }
     if (r.url) window.location.assign(r.url)
   }
   // O anual do Asaas não tem portal (nem renovação automática): a linha do
   // plano mostra até quando ele vale, e mudanças passam pelo suporte.
   const asaasContract = currentContract?.provider === 'asaas' ? currentContract : null
   const canManage = plan !== 'free' && !pooled && !asaasContract
-  // Assinante do mensal olhando o anual: o card do plano atual vira opção de
+  // Assinante do mensal olhando o anual: a linha do plano atual vira opção de
   // compra (a rota do Asaas só abre com a renovação do mensal desligada).
   const canGoAnnual = billing === 'annual' && ASAAS_CHECKOUT_ENABLED && !pooled &&
     currentContract?.provider === 'stripe' && currentContract.billing === 'monthly'
@@ -241,121 +250,114 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
   // para ela ainda valem os 90 dias depois do fim. Sem data, não afirma nada.
   const legacyNodesRule = Boolean(currentContract?.startedAt) && isLegacyNodesRule(currentContract?.startedAt)
   const extraExpiry = nextExpiry(extras)
+  // A faixa azul da lista: o plano vindo do resultado, o do assinante, ou o
+  // recomendado para quem ainda não assina. O botão cheio vai nela.
+  const focusId = highlightedPlan ?? (isSellablePlanId(plan) ? plan : RECOMMENDED_PLAN_ID)
+  const showControls = ANNUAL_ON_SALE || canManage || Boolean(asaasContract?.endsAt) || Boolean(currentContract?.grandfathered)
 
   return (
-    // Sem fundo chapado: é o <Ambient/> do shell que pinta atrás, e é ele que
-    // dá ao vidro algo para refratar.
-    <div style={{
-      flex: 1, height: '100%', overflowY: 'auto',
-      fontFamily: "'Geist', system-ui, sans-serif", letterSpacing: '-0.011em',
-    }}>
-      <div style={{ maxWidth: 960, margin: '0 auto', padding: '64px 32px 96px' }}>
+    // A área inteira pinta o próprio fundo (preto no escuro, off-white no claro):
+    // a identidade do 3.0 não usa o vidro nem o papel de parede do shell.
+    <div className={styles.page}>
+      <div className={styles.wrap}>
 
-        {/* ── 0. Retorno do checkout ─────────────────────────────────────── */}
+        {/* ── Retorno do checkout ─────────────────────────────────────────── */}
         {notice && (
-          <div
-            className={notice.kind === 'ok' ? undefined : 'spn-glass'}
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: 10,
-              // Verde é ESTADO: "pago" é um estado, não uma ação — por isso
-              // continua verde. "Processando" não é estado de sucesso: vidro.
-              background: notice.kind === 'ok' ? 'var(--color-accent-bg)' : undefined,
-              border: notice.kind === 'ok' ? '0.5px solid var(--color-accent-border)' : undefined,
-              borderRadius: 'var(--r-card)', padding: '14px 18px', marginBottom: 24,
-            }}
-          >
-            <span style={{
-              fontSize: 10, fontWeight: 600, letterSpacing: '0.18em',
-              textTransform: 'uppercase', whiteSpace: 'nowrap', paddingTop: 2,
-              color: notice.kind === 'ok'
-                ? 'var(--color-accent)'
-                : 'var(--color-text-tertiary)',
-            }}>
-              {notice.kind === 'ok' ? 'pago' : 'processando'}
-            </span>
-            <span style={{
-              fontSize: 12.5, lineHeight: 1.6, letterSpacing: '-0.005em',
-              color: 'var(--color-text-primary)',
-            }}>
-              {notice.message}
-            </span>
+          <div className={cx(styles.callout, notice.kind === 'ok' && styles.calloutActive)} role="status">
+            <p className={styles.eyebrow}>{notice.kind === 'ok' ? 'Pago' : 'Processando'}</p>
+            <p>{notice.message}</p>
           </div>
         )}
 
-        {canceled && !notice && <div className="spn-glass" style={{ borderRadius: 'var(--r-card)', padding: '18px 20px', marginBottom: 24 }}>
-          <p style={{ margin: 0, color: 'var(--color-text-primary)', fontSize: 13, lineHeight: 1.6 }}>
-            Sua assinatura não foi concluída. Se ficou alguma dúvida sobre planos ou pagamento, podemos ajudar.
-          </p>
-          <a href={supportWhatsAppUrl('Oi! Voltei da página de assinatura da SpaceNode e gostaria de tirar uma dúvida.')}
-            target="_blank" rel="noopener noreferrer" className="spn-ghost"
-            style={{ display: 'inline-flex', marginTop: 12, padding: '10px 14px', textDecoration: 'none' }}>
-            Conversar no WhatsApp
-          </a>
-        </div>}
+        {canceled && !notice && (
+          <div className={styles.callout}>
+            <p className={styles.eyebrow}>Não concluída</p>
+            <p>Sua assinatura não foi concluída. Se ficou alguma dúvida sobre planos ou pagamento, podemos ajudar.</p>
+            <a
+              href={supportWhatsAppUrl('Oi! Voltei da página de assinatura da SpaceNode e gostaria de tirar uma dúvida.')}
+              target="_blank" rel="noopener noreferrer" className={styles.linkCta}
+            >
+              Conversar no WhatsApp <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        )}
 
-        {/* ── 1. Saldo atual ─────────────────────────────────────────────── */}
-        <Section>
-          <SectionLabel>saldo</SectionLabel>
-          <div className="spn-glass" style={{
-            borderRadius: 'var(--r-card)', padding: '28px 32px',
-            display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 28,
-          }}>
-            <BalanceItem
-              label="Nodes mensais"
-              value={balance.plan}
-              detail={
-                inGrace
-                  ? `expiram em ${graceLeft} dia${graceLeft === 1 ? '' : 's'}`
-                  : `${getPlanDisplayName(plan)} · acumulam a cada renovação`
-              }
-            />
-            <BalanceItem
-              label="Nodes extras"
-              value={balance.extra}
-              detail={
-                balance.extra > 0
-                  ? `${extras.length} crédito${extras.length === 1 ? '' : 's'} · ${extraExpiry ? `próximo vence em ${formatDay(extraExpiry)}` : 'sem validade'}`
-                  : `válidos por ${EXTRA_NODES_VALIDITY_MONTHS} meses`
-              }
-            />
-            <BalanceItem label="Total disponível" value={balance.total} detail="nodes" green />
+        {/* ── 1. Saldo ────────────────────────────────────────────────────── */}
+        <section className={styles.section} aria-labelledby="billing-saldo">
+          <h1 id="billing-saldo" className={styles.eyebrow}>Saldo</h1>
+          <div className={styles.facts}>
+            <div className={styles.fact}>
+              <strong>{nodes(balance.total)}</strong>
+              <span><b>nodes disponíveis</b></span>
+            </div>
+            <div className={styles.fact}>
+              <strong>{nodes(balance.plan)}</strong>
+              <span>
+                <b>do plano</b>
+                {inGrace
+                  ? <> · <em className={styles.warn}>{`expiram em ${graceLeft} ${plural(graceLeft, 'dia', 'dias')}`}</em></>
+                  : isPaid ? ` · ${planName} · acumulam a cada renovação` : ` · ${planName}`}
+              </span>
+            </div>
+            <div className={styles.fact}>
+              <strong>{nodes(balance.extra)}</strong>
+              <span>
+                <b>extras</b>
+                {balance.extra > 0
+                  ? ` · ${extras.length} ${plural(extras.length, 'crédito', 'créditos')} · ${extraExpiry ? `próximo vence em ${formatDay(extraExpiry)}` : 'sem validade'}`
+                  : ` · válidos por ${EXTRA_NODES_VALIDITY_MONTHS} meses`}
+              </span>
+            </div>
           </div>
 
-          {/* Extrato dos packs: uma linha em vez de uma tabela sempre aberta. */}
+          {/* Extrato dos packs: abre no lugar, em vez de uma tabela sempre aberta. */}
           {extras.length > 0 && (
-            <SettingGroup>
-              <SettingRow
-                icon={<RowIcon name="scale" />}
-                title="Meus créditos extras"
-                value={summarize([
-                  `${extras.length} crédito${extras.length === 1 ? '' : 's'}`,
-                  `${balance.extra.toLocaleString('pt-BR')} nodes restantes`,
-                ])}
-                onOpen={() => setExtractOpen(true)}
-                controls="billing-extrato"
-              />
-            </SettingGroup>
+            <details className={styles.ledger}>
+              <summary>
+                Meus créditos extras
+                <small>{`${extras.length} ${plural(extras.length, 'crédito', 'créditos')} · ${nodes(balance.extra)} nodes restantes`}</small>
+                <span className={styles.plus} aria-hidden="true" />
+              </summary>
+              <ul className={styles.ledgerList}>
+                {extras.map((p) => {
+                  const expiring = hasExpiry(p.expires_at)
+                  const days = expiring ? daysUntil(p.expires_at) : 0
+                  const pct  = p.nodes_initial > 0 ? (p.nodes_remaining / p.nodes_initial) * 100 : 0
+                  return (
+                    <li key={p.id} className={styles.ledgerItem}>
+                      <span>{p.source_type === 'referral' ? `Indicação · ${nodes(p.pack_size)} nodes` : `Pack ${nodes(p.pack_size)}`}</span>
+                      <span>{nodes(p.nodes_remaining)} <small>{`/ ${nodes(p.nodes_initial)}`}</small></span>
+                      <div className={styles.bar} aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
+                      <small>{`${p.source_type === 'referral' ? 'Recebido' : 'Comprado'} em ${new Date(p.purchased_at).toLocaleDateString('pt-BR')}`}</small>
+                      <small>
+                        {!expiring
+                          ? 'Sem validade'
+                          : days > 60
+                            ? <>Vale até <strong>{formatDay(p.expires_at)}</strong></>
+                            : <>Expira em <strong className={days <= 7 ? styles.warn : undefined}>{`${days} ${plural(days, 'dia', 'dias')}`}</strong></>}
+                      </small>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className={styles.ledgerHint}>
+                Os nodes mensais do plano são usados primeiro. Depois, os packs: primeiro
+                o que vence antes, e os sem validade por último.
+              </p>
+            </details>
           )}
 
-          {/* A regra do acúmulo, onde o usuário olha o saldo. Mesmo tratamento
-              da nota de workspace logo abaixo — as duas são rodapé do saldo. */}
+          {/* A regra do acúmulo, onde o usuário olha o saldo. */}
           {inGrace ? (
-            <p style={{
-              fontSize: 12.5, color: 'var(--color-text-secondary)',
-              lineHeight: 1.6, letterSpacing: '-0.005em', marginTop: 12,
-            }}>
-              Sua assinatura foi encerrada. Os Nodes que você já tinha continuam
-              disponíveis por mais <strong style={{ color: 'var(--color-text-primary)' }}>
-              {graceLeft} dia{graceLeft === 1 ? '' : 's'}</strong> — depois disso o
-              saldo mensal expira. Reassine dentro do prazo e o saldo é preservado
-              integralmente. A assinatura nova segue a regra atual: o saldo do
-              plano expira quando ela terminar.
+            <p className={styles.note}>
+              Sua assinatura foi encerrada. Os nodes que você já tinha continuam
+              disponíveis por mais <strong>{`${graceLeft} ${plural(graceLeft, 'dia', 'dias')}`}</strong>. Depois
+              disso, o saldo mensal expira. Reassine dentro do prazo e o saldo é preservado
+              integralmente. A assinatura nova segue a regra atual: o saldo do plano expira
+              quando ela terminar.
             </p>
           ) : (
-            <p style={{
-              fontSize: 12.5, color: 'var(--color-text-tertiary)',
-              lineHeight: 1.6, letterSpacing: '-0.005em', marginTop: 12,
-            }}>
+            <p className={styles.note}>
               {legacyNodesRule
                 ? `${NODES_ROLLOVER_COPY} ${NODES_LEGACY_GRACE_PERSONAL_COPY}`
                 : NODES_POLICY_COPY}
@@ -363,325 +365,207 @@ export function BillingClient({ plan, balance, nodesExpireAt, extras, pooled, of
           )}
 
           {pooled && (
-            <p style={{
-              fontSize: 12.5, color: 'var(--color-text-tertiary)',
-              lineHeight: 1.6, letterSpacing: '-0.005em', marginTop: 12,
-            }}>
-              Você faz parte de um workspace — este é o saldo da conta principal,
+            <p className={styles.note}>
+              Você faz parte de um workspace: este é o saldo da conta principal,
               compartilhado por toda a equipe.
             </p>
           )}
-        </Section>
+        </section>
 
-        {/* ── 2. Plano ───────────────────────────────────────────────────── */}
-        <Section>
-          <SectionLabel>plano</SectionLabel>
-          {highlightedPlan && <div className="spn-glass" style={{ padding: '16px 18px', borderRadius: 'var(--r-card)', marginBottom: 18 }}>
-            <strong style={{ fontSize: 16, fontWeight: 560 }}>Continue nos próximos projetos.</strong>
-            <p style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>
-              O Essence está destacado abaixo para criar todo mês. Confira o valor mensal e compare os planos.
-              O pagamento só abre quando você clicar em assinar; você confirma a compra no checkout.
-            </p>
-          </div>}
-          <div style={{ display: 'flex', gap: 12, marginBottom: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-            {/* Mensal/anual reconfigura todo preço abaixo: é o eixo da tela e
-                fica na superfície, como segmentado. */}
-            {ANNUAL_ON_SALE && (
-              <Segmented
-                label="Ciclo de cobrança"
-                value={billing}
-                onChange={setBilling}
-                items={[{ value: 'monthly', label: 'Mensal' }, { value: 'annual', label: `Anual · ${ANNUAL_DISCOUNT_PERCENT}% de desconto` }]}
-              />
-            )}
-            <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>
-              Plano atual: <strong style={{ color: 'var(--color-text-primary)' }}>{getPlanDisplayName(plan)}{isLegacyPlan && ` · ${legacyBadge}`}</strong>
-              {currentContract?.grandfathered && ' · Seu valor anterior está preservado enquanto esta assinatura permanecer ativa.'}
-            </span>
-            {canManage && (
-              <button
-                onClick={handlePortal}
-                disabled={loading === 'portal'}
-                style={{
-                  background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-                  fontSize: 11, color: 'var(--color-text-secondary)',
-                  textDecoration: 'underline', textUnderlineOffset: 2,
-                  letterSpacing: '-0.005em', fontFamily: 'inherit',
-                }}
-              >
-                {loading === 'portal' ? 'Abrindo…' : 'Gerenciar assinatura →'}
-              </button>
-            )}
-            {asaasContract?.endsAt && (
-              <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>
-                Anual pago até {new Date(asaasContract.endsAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
-                {asaasContract.installments && asaasContract.installments > 1 ? ` · ${asaasContract.installments}x no cartão` : ''}
-              </span>
-            )}
-          </div>
+        {/* ── 2. Plano ────────────────────────────────────────────────────── */}
+        <section className={styles.section} style={{ animationDelay: '80ms' }} aria-labelledby="billing-plano">
+          <p className={styles.eyebrow}>Plano</p>
+          <h2 id="billing-plano" className={styles.title}>
+            {isPaid
+              ? <>{pooled ? `Sua equipe está no ${planName}.` : `Você está no ${planName}.`}<span>{isLegacyPlan ? `${legacyBadge}. Compare os planos.` : 'Compare os planos.'}</span></>
+              : <>Escolha o plano.<span>Para o seu volume de projetos.</span></>}
+          </h2>
+
+          {showControls && (
+            <div className={styles.controls}>
+              {/* Mensal/anual reconfigura todo preço abaixo: é o eixo da lista. */}
+              {ANNUAL_ON_SALE && (
+                <div className={styles.billing} role="radiogroup" aria-label="Ciclo de cobrança">
+                  <button type="button" role="radio" aria-checked={billing === 'monthly'} onClick={() => setBilling('monthly')}>
+                    Mensal
+                  </button>
+                  <button type="button" role="radio" aria-checked={billing === 'annual'} onClick={() => setBilling('annual')}>
+                    Anual <em>{`−${ANNUAL_DISCOUNT_PERCENT}%`}</em>
+                  </button>
+                </div>
+              )}
+              {asaasContract?.endsAt && (
+                <span className={styles.contract}>
+                  {`Anual pago até ${formatDay(asaasContract.endsAt)}`}
+                  {asaasContract.installments && asaasContract.installments > 1 ? ` · ${asaasContract.installments}x no cartão` : ''}
+                </span>
+              )}
+              {currentContract?.grandfathered && (
+                <span className={styles.contract}>Seu valor anterior está preservado enquanto esta assinatura permanecer ativa.</span>
+              )}
+              {canManage && (
+                <button type="button" className={styles.linkCta} onClick={handlePortal} disabled={loading === 'portal'}>
+                  {loading === 'portal' ? 'Abrindo…' : <>Gerenciar assinatura <span aria-hidden="true">→</span></>}
+                </button>
+              )}
+            </div>
+          )}
+          {error?.at === 'portal' && <p className={styles.error} role="alert">{error.message}</p>}
+
+          {highlightedPlan && (
+            <div className={cx(styles.callout, styles.calloutActive)}>
+              <p>
+                <strong>Continue nos próximos projetos.</strong>{' '}
+                <span>
+                  O Essence está destacado abaixo para criar todo mês. Confira o valor mensal e compare os planos.
+                  O pagamento só abre quando você clicar em assinar; você confirma a compra no checkout.
+                </span>
+              </p>
+            </div>
+          )}
           {showOffer && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-              background: 'var(--color-accent-bg)',
-              border: '0.5px solid var(--color-accent-border)',
-              borderRadius: 'var(--r-card)', padding: '14px 18px', marginBottom: 14,
-            }}>
-              <span style={{
-                fontSize: 10, fontWeight: 600, letterSpacing: '0.18em',
-                textTransform: 'uppercase', color: 'var(--color-accent)',
-              }}>
-                {LAUNCH_OFFER_HEADLINE}
-              </span>
-              <span style={{ fontSize: 12.5, color: 'var(--color-text-primary)', letterSpacing: '-0.005em' }}>
-                {LAUNCH_OFFER_PITCH}
-              </span>
-              <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginLeft: 'auto' }}>
-                até {launchOfferDeadlineLabel()}
-              </span>
+            <div className={cx(styles.callout, styles.calloutActive)}>
+              <p className={styles.eyebrow}>{LAUNCH_OFFER_HEADLINE}</p>
+              <p>{LAUNCH_OFFER_PITCH} <span>{`até ${launchOfferDeadlineLabel()}`}</span></p>
             </div>
           )}
           {isLegacyPlan && legacyPlan && (
-            <div className="spn-glass" style={{
-              borderRadius: 'var(--r-card)', padding: '14px 18px', marginBottom: 14,
-              fontSize: 12.5, color: 'var(--color-text-secondary)',
-              lineHeight: 1.6, letterSpacing: '-0.005em',
-            }}>
-              O plano <strong style={{ color: 'var(--color-text-primary)' }}>{legacyPlan.name}</strong> foi
-              aposentado para novas assinaturas, mas o seu segue valendo: os{' '}
-              {legacyPlan.nodes.toLocaleString('pt-BR')} nodes mensais e todos os benefícios
-              continuam até você trocar de plano ou cancelar. Se cancelar, não será possível
-              contratar o {legacyPlan.name} novamente — a próxima assinatura escolhe entre{' '}
-              {SELLABLE_PLANS.map(p => p.name).join(', ')}.
+            <div className={styles.callout}>
+              <p>
+                O plano <strong>{legacyPlan.name}</strong> foi aposentado para novas assinaturas,
+                mas o seu segue valendo: os {nodes(legacyPlan.nodes)} nodes mensais e todos os
+                benefícios continuam até você trocar de plano ou cancelar. Se cancelar, não será
+                possível contratar o {legacyPlan.name} novamente; a próxima assinatura escolhe
+                entre {SELLABLE_PLANS.map(p => p.name).join(', ')}.
+              </p>
             </div>
           )}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: 12, alignItems: 'stretch',
-          }}>
+
+          <ul className={styles.planList}>
             {SELLABLE_PLANS.map(p => {
               const isCurrentPlan = p.id === plan
               // "Atual" como estado (sem botão), salvo quando dá para passar
               // este mesmo plano para o anual.
               const current = isCurrentPlan && !canGoAnnual
-              const price = billing === 'annual' ? p.annualMonthlyPrice : p.monthlyPrice
+              const annual  = billing === 'annual'
+              const price   = annual ? p.annualMonthlyPrice : p.monthlyPrice
+              const focus   = p.id === focusId
+              const busy    = loading === `plan-${p.id}`
               return (
-                <div key={p.id} id={`plan-${p.id}`} className="spn-glass" style={{
-                  borderRadius: 'var(--r-card)', padding: '20px 18px',
-                  // Verde marca o plano ATUAL — estado, nunca ação.
-                  borderColor: current ? 'var(--color-accent)' : highlightedPlan === p.id ? 'var(--color-text-primary)' : undefined,
-                  scrollMarginTop: 24,
-                  display: 'flex', flexDirection: 'column',
-                }}>
-                  <div className="spn-field-label">
-                    {p.name}{isCurrentPlan && <span style={{ color: 'var(--color-accent)', marginLeft: 6 }}>· {current ? 'atual' : 'seu plano no mensal'}</span>}
+                <li key={p.id} id={`plan-${p.id}`} className={cx(styles.plan, focus && styles.planFocus)}>
+                  <div className={styles.planName}>
+                    <div className={styles.planHead}>
+                      <strong>{p.name}</strong>
+                      {isCurrentPlan && <em className={styles.tag}>{current ? 'Atual' : 'Seu plano no mensal'}</em>}
+                      {!isCurrentPlan && p.recommended && <em className={cx(styles.tag, styles.tagRec)}>Mais escolhido</em>}
+                      {highlightedPlan === p.id && <em className={styles.tag}>Escolhido no seu resultado</em>}
+                    </div>
+                    <span>{p.description}</span>
                   </div>
-                  {highlightedPlan === p.id && <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>Escolhido no seu resultado</p>}
-                  <div style={{ fontSize: 28, fontWeight: 500, color: 'var(--color-text-primary)', letterSpacing: '-0.04em', marginBottom: 2, fontVariantNumeric: 'tabular-nums' }}>
-                    {p.nodes.toLocaleString('pt-BR')}
-                    <span style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginLeft: 4, fontWeight: 400 }}>nodes/mês</span>
+                  <div className={styles.planNodes}>
+                    {nodes(p.nodes)} <small>nodes/mês</small>
                   </div>
-                  <div style={{ fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 500, marginBottom: 4 }}>
-                    {current ? (currentContract ? `R$ ${formatBRL(currentContract.amount)}` : 'Consulte seu valor contratado') : `R$ ${formatBRL(showOffer ? launchOfferPrice(price) : price)}`}
-                    <span style={{ fontSize: 10, color: 'var(--color-text-tertiary)', fontWeight: 400 }}>{current ? (currentContract ? (currentContract.billing === 'annual' ? '/ano' : '/mês') : '') : '/mês'}</span>
-                    {showOffer && (
-                      <span style={{
-                        fontSize: 11, fontWeight: 400, marginLeft: 6,
-                        textDecoration: 'line-through', color: 'var(--color-text-tertiary)',
-                      }}>
-                        R$ {formatBRL(price)}
-                      </span>
+                  <div className={styles.planPrice}>
+                    {current ? (
+                      // O valor contratado vem da cobrança, não da vitrine.
+                      currentContract
+                        ? <>{`R$ ${formatBRL(currentContract.amount)}`} <small>{currentContract.billing === 'annual' ? '/ano' : '/mês'}</small></>
+                        : <small>Consulte seu valor contratado</small>
+                    ) : (
+                      <>
+                        {(annual || showOffer) && <s>{`R$ ${formatBRL(p.monthlyPrice)}`}</s>}
+                        {`R$ ${formatBRL(showOffer ? launchOfferPrice(price) : price)}`} <small>/mês</small>
+                        {showOffer && <span><b>no 1º mês</b>{` · depois R$ ${formatBRL(price)}/mês`}</span>}
+                        {annual && (
+                          <span>
+                            {ASAAS_CHECKOUT_ENABLED
+                              ? `R$ ${formatBRL(p.annualTotal)} à vista no Pix ou em até 12x de R$ ${formatBRL(p.annualTotal / 12)} no cartão, sem juros`
+                              : `R$ ${formatBRL(p.annualTotal)} cobrado uma vez por ano`}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
-                  {showOffer && (
-                    <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 12 }}>
-                      <span style={{ color: 'var(--color-accent)', fontWeight: 500 }}>no 1º mês</span>
-                      {' '}· depois R$ {formatBRL(price)}/mês
-                    </div>
-                  )}
-                  {billing === 'annual' && !current && (
-                    <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 12, lineHeight: 1.5 }}>
-                      {ASAAS_CHECKOUT_ENABLED
-                        ? <>R$ {formatBRL(p.annualTotal)} à vista no Pix ou em até 12x de R$ {formatBRL(p.annualTotal / 12)} no cartão, sem juros</>
-                        : <>R$ {formatBRL(p.annualTotal)} cobrado uma vez por ano</>}
-                    </div>
-                  )}
-                  <p style={{ fontSize: 11, color: 'var(--color-text-tertiary)', lineHeight: 1.5, flex: 1, margin: '8px 0 16px' }}>
-                    {p.description}
-                  </p>
-                  {current ? (
-                    // Plano atual não é botão: é um estado. Um botão morto é
-                    // uma promessa de ação que não existe.
-                    <div style={{
-                      textAlign: 'center', padding: '11px 14px', borderRadius: 'var(--r-inner)',
-                      fontSize: 12, fontWeight: 500,
-                      background: 'var(--color-accent-bg)', color: 'var(--color-accent)',
-                    }}>
-                      plano atual
-                    </div>
-                  ) : (
-                    <button
-                      className="spn-cta"
-                      onClick={() => handlePlan(p.id)}
-                      disabled={loading !== null}
-                      style={{ opacity: loading && loading !== `plan-${p.id}` ? 0.5 : undefined }}
-                    >
-                      {loading === `plan-${p.id}`
-                        ? 'redirecionando…'
-                        : isCurrentPlan ? 'passar para o anual' : `assinar ${p.name.toLowerCase()}`}
-                    </button>
-                  )}
-                </div>
+                  <div className={styles.planAction}>
+                    {current ? (
+                      // Plano atual não é botão: é um estado. Um botão morto é
+                      // uma promessa de ação que não existe.
+                      <span className={styles.state}>Plano atual</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={cx(focus ? styles.ctaSolid : styles.ctaGhost, loading !== null && !busy && styles.dimmed)}
+                        onClick={() => handlePlan(p.id)}
+                        disabled={loading !== null}
+                        aria-label={isCurrentPlan ? `Passar o ${p.name} para o anual` : `Assinar o ${p.name}`}
+                      >
+                        {busy ? 'Redirecionando…' : isCurrentPlan ? 'Passar para o anual' : 'Assinar'}
+                      </button>
+                    )}
+                  </div>
+                </li>
               )
             })}
-          </div>
-          <p style={{
-            fontSize: 11, color: 'var(--color-text-tertiary)',
-            lineHeight: 1.6, marginTop: 12,
-          }}>
-            {NODES_ROLLOVER_COPY} O que não for usado no mês entra no saldo do mês seguinte. {NODES_GRACE_COPY}
+          </ul>
+          {error?.at === 'plan' && <p className={styles.error} role="alert">{error.message}</p>}
+          <p className={styles.fineprint}>
+            {`${NODES_ROLLOVER_COPY} O que não for usado no mês entra no saldo do mês seguinte. ${NODES_GRACE_COPY}`}
           </p>
-        </Section>
+        </section>
 
-        {/* ── 3. Nodes extras ────────────────────────────────────────────── */}
-        <Section>
-          <SectionLabel>nodes extras · avulsos, válidos por {EXTRA_NODES_VALIDITY_MONTHS} meses</SectionLabel>
+        {/* ── 3. Nodes extras ─────────────────────────────────────────────── */}
+        <section className={styles.section} style={{ animationDelay: '160ms' }} aria-labelledby="billing-extras">
+          <p className={styles.eyebrow}>Nodes extras</p>
+          <h2 id="billing-extras" className={styles.title}>
+            Mais nodes.<span>{`Válidos por ${EXTRA_NODES_VALIDITY_MONTHS} meses.`}</span>
+          </h2>
           {isExtraBlocked ? (
-            <div className="spn-empty">
-              <strong style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>
-                Nodes extras disponíveis para assinantes.
-              </strong>
-              <br />
-              Assine qualquer plano para comprar nodes avulsos, válidos por {EXTRA_NODES_VALIDITY_MONTHS} meses.
-            </div>
+            <p className={styles.note}>
+              <strong>Nodes extras são para assinantes.</strong>{' '}
+              {`Assine qualquer plano para comprar nodes avulsos, válidos por ${EXTRA_NODES_VALIDITY_MONTHS} meses.`}
+            </p>
           ) : (
             <>
-              <p style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginBottom: 14, lineHeight: 1.5 }}>
-                Pague uma vez e use quando precisar. {EXTRA_NODES_VALIDITY_COPY} São consumidos automaticamente quando os Nodes mensais acabarem.
-              </p>
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                gap: 12,
-              }}>
-                {EXTRA_NODE_PACKS.map(pack => (
-                  <div key={pack.id} className="spn-glass" style={{
-                    borderRadius: 'var(--r-card)', padding: 18,
-                    display: 'flex', flexDirection: 'column',
-                  }}>
-                    <div className="spn-field-label">{pack.name}</div>
-                    <div style={{ fontSize: 22, fontWeight: 500, color: 'var(--color-text-primary)', letterSpacing: '-0.04em', marginBottom: 2, fontVariantNumeric: 'tabular-nums' }}>
-                      {pack.nodes.toLocaleString('pt-BR')}
-                      <span style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginLeft: 4, fontWeight: 400 }}>nodes</span>
+              <div className={styles.packs}>
+                {EXTRA_NODE_PACKS.map(pack => {
+                  const busy = loading === `extra-${pack.id}`
+                  return (
+                    <div key={pack.id} className={styles.pack}>
+                      <strong>{nodes(pack.nodes)}<small>nodes</small></strong>
+                      <div className={styles.packPrice}>{`R$ ${formatBRL(pack.price)}`}</div>
+                      <p>
+                        {`R$ ${pack.pricePerNode.toLocaleString('pt-BR', { minimumFractionDigits: 3 })} por node · ${EXTRA_NODES_VALIDITY_SHORT.toLowerCase()}`}
+                        {ASAAS_CHECKOUT_ENABLED && <><br />Pix ou cartão</>}
+                      </p>
+                      {/* Secundário ao plano: o avulso é a saída de quem já
+                          assina, não a decisão principal desta tela. */}
+                      <button
+                        type="button"
+                        className={cx(styles.ctaGhost, loading !== null && !busy && styles.dimmed)}
+                        onClick={() => handleExtra(pack.id)}
+                        disabled={loading !== null}
+                        aria-label={`Comprar ${nodes(pack.nodes)} nodes`}
+                      >
+                        {busy ? 'Redirecionando…' : 'Comprar'}
+                      </button>
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 500, marginBottom: 12 }}>
-                      R$ {pack.price}
-                    </div>
-                    <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginBottom: 14 }}>
-                      {EXTRA_NODES_VALIDITY_SHORT} · R$ {pack.pricePerNode.toFixed(3)}/node
-                      {ASAAS_CHECKOUT_ENABLED && <><br />Pix ou cartão</>}
-                    </div>
-                    {/* Secundário ao plano: o avulso é a saída de quem já
-                        assina, não a decisão principal desta tela. */}
-                    <button
-                      className="spn-ghost"
-                      onClick={() => handleExtra(pack.id)}
-                      disabled={loading !== null}
-                      style={{
-                        marginTop: 'auto', width: '100%',
-                        opacity: loading && loading !== `extra-${pack.id}` ? 0.5 : undefined,
-                      }}
-                    >
-                      {loading === `extra-${pack.id}` ? 'redirecionando…' : 'comprar'}
-                    </button>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
+              {error?.at === 'extra' && <p className={styles.error} role="alert">{error.message}</p>}
+              <p className={styles.fineprint}>
+                {`${EXTRA_NODES_VALIDITY_COPY} São consumidos automaticamente quando os nodes mensais acabam.`}
+              </p>
             </>
           )}
-        </Section>
+        </section>
 
-        {error && <div className="spn-error" style={{ marginTop: 16 }}>{error}</div>}
-
-        <p style={{ marginTop: 32, textAlign: 'center', fontSize: 11, color: 'var(--color-text-quaternary)', lineHeight: 1.7 }}>
+        <p className={styles.foot}>
           {ASAAS_CHECKOUT_ENABLED
             ? 'Mensal no cartão, pelo Stripe: cancele quando quiser. Anual e nodes extras no Pix ou no cartão, pelo Asaas.'
             : 'Cobranças seguras pelo Stripe. Cancele quando quiser.'}
         </p>
       </div>
-
-      {/* ── Extrato dos packs ─────────────────────────────────────────────── */}
-      <Sheet open={extractOpen} title="Meus créditos extras" onClose={() => setExtractOpen(false)}>
-        <div className="spn-group spn-glass" id="billing-extrato">
-          {extras.map((p) => {
-            const expiring = hasExpiry(p.expires_at)
-            const days = expiring ? daysUntil(p.expires_at) : 0
-            const pct  = p.nodes_initial > 0 ? (p.nodes_remaining / p.nodes_initial) * 100 : 0
-            return (
-              <div key={p.id} style={{ padding: '14px 16px', borderBottom: '0.5px solid var(--glass-line)' }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)' }}>
-                    {p.source_type === 'referral' ? `Indicação · ${p.pack_size.toLocaleString('pt-BR')} Nodes` : `Pack ${p.pack_size.toLocaleString('pt-BR')}`}
-                  </span>
-                  <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                    {p.nodes_remaining.toLocaleString('pt-BR')}
-                    <span style={{ fontSize: 10, color: 'var(--color-text-tertiary)', marginLeft: 4, fontWeight: 400 }}>
-                      / {p.nodes_initial.toLocaleString('pt-BR')}
-                    </span>
-                  </span>
-                </div>
-                <div style={{ height: 2, background: 'var(--glass-line-strong)', borderRadius: 2, margin: '8px 0 6px', overflow: 'hidden' }}>
-                  {/* Verde = quanto ainda existe. Estado, não ação. */}
-                  <div style={{ height: '100%', width: `${pct}%`, background: 'var(--color-accent)', borderRadius: 2 }} />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 11, color: 'var(--color-text-tertiary)' }}>
-                  <span>{p.source_type === 'referral' ? 'Recebido' : 'Comprado'} em {new Date(p.purchased_at).toLocaleDateString('pt-BR')}</span>
-                  <span>
-                    {!expiring
-                      ? 'Sem validade'
-                      : days > 60
-                        ? <>Vale até <strong style={{ color: 'var(--color-text-primary)' }}>{formatDay(p.expires_at)}</strong></>
-                        : <>Expira em <strong style={{ color: days <= 7 ? 'var(--color-error)' : 'var(--color-text-primary)' }}>{days} dia{days === 1 ? '' : 's'}</strong></>}
-                  </span>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        <p className="spn-hint">
-          Os nodes mensais do plano são usados primeiro. Depois, os packs: primeiro
-          o que vence antes, e os sem validade por último.
-        </p>
-      </Sheet>
-    </div>
-  )
-}
-
-// ── Helpers de UI ────────────────────────────────────────────────────────────
-
-function Section({ children }: { children: React.ReactNode }) {
-  return <section style={{ marginBottom: 40, display: 'grid', gap: 12 }}>{children}</section>
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <div className="spn-field-label" style={{ marginBottom: 0 }}>{children}</div>
-}
-
-function BalanceItem({ label, value, detail, green = false }: {
-  label: string; value: number; detail: string; green?: boolean
-}) {
-  return (
-    <div>
-      <div style={{ fontSize: 10, color: 'var(--color-text-tertiary)', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
-        {label}
-      </div>
-      <div style={{
-        fontSize: 28, fontWeight: 500, color: green ? 'var(--color-accent)' : 'var(--color-text-primary)',
-        letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums',
-      }}>
-        {value.toLocaleString('pt-BR')}
-      </div>
-      <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 2 }}>{detail}</div>
     </div>
   )
 }

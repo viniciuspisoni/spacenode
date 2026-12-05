@@ -33,7 +33,7 @@ describe('tela de planos com o Asaas', () => {
 
   it('ligado: anual à venda e packs no Pix ou cartão', async () => {
     const html = await render('1')
-    expect(html).toContain('Anual · 25% de desconto')
+    expect(html).toContain('Anual <em>−25%</em>')
     expect(html).toContain('Pix ou cartão')
     expect(html).toContain('Anual e nodes extras no Pix ou no cartão, pelo Asaas.')
   })
