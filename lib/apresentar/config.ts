@@ -7,7 +7,12 @@
 // Quando adicionar novo preset, trocar engine ou liberar a Prancha IA,
 // edita só este arquivo. UI, API e histórico leem daqui.
 
-import type { EngineId, Resolution } from '@/lib/engines'
+import { getNodesCost, type EngineId, type Resolution } from '@/lib/engines'
+
+// As ferramentas com motor de imagem mostram o que a rota cobra: o preço sai
+// da tabela do motor (lib/engines), nunca de um número escrito aqui. Com 20 à
+// mão, a Planta e a Isométrica seguiram dizendo 20 depois que o Vega 2K foi a
+// 30 (régua de 80% de margem), e cobravam 30.
 
 // ── Tool types ───────────────────────────────────────────────────────────────
 
@@ -39,7 +44,7 @@ export const APRESENTAR_TOOLS: Record<ApresentarToolId, ApresentarTool> = {
     longDesc:   'Humaniza uma planta baixa técnica com mobiliário, vegetação, texturas e nomes de ambientes — preservando paredes, aberturas e proporções.',
     status:     'novo',
     available:  true,
-    nodes:      20, // Vega (nano-banana-pro) @ 2K
+    nodes:      getNodesCost('vega', '2k'),
     ctaLabel:   'Gerar planta humanizada',
     engine:     'vega',
     resolution: '2k',
@@ -52,7 +57,7 @@ export const APRESENTAR_TOOLS: Record<ApresentarToolId, ApresentarTool> = {
     longDesc:   'Transforma uma imagem, screenshot ou vista de modelo 3D em uma vista isométrica/axonométrica premium para apresentação de projeto.',
     status:     'novo',
     available:  true,
-    nodes:      20, // Vega (nano-banana-pro) @ 2K
+    nodes:      getNodesCost('vega', '2k'),
     ctaLabel:   'Gerar isométrica',
     engine:     'vega',
     resolution: '2k',
