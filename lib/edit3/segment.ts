@@ -99,8 +99,20 @@ export async function selectByText(
   throw new Edit3SelectionEmpty()
 }
 
+/**
+ * A caixa do Gemini vem rente ao objeto, e o motor só pinta dentro dela: o vaso
+ * saía cortado (só uma folha, 03/12). Dá folga: 1,5× na largura e 2× na altura,
+ * crescendo para cima, com a base fixa onde o objeto apoia.
+ */
+export function insertBox(box: [number, number, number, number]): [number, number, number, number] {
+  const [x0, y0, x1, y1] = box
+  const bw = x1 - x0, bh = y1 - y0
+  const cx = (x0 + x1) / 2
+  return [Math.max(0, cx - bw * 0.75), Math.max(0, y1 - bh * 2), Math.min(1, cx + bw * 0.75), y1]
+}
+
 export function selectByBox(box: [number, number, number, number], w: number, h: number): Edit3Selection {
-  return { mask: boxMask(box, w, h), via: 'caixa', calls: 0 }
+  return { mask: boxMask(insertBox(box), w, h), via: 'caixa', calls: 0 }
 }
 
 /**

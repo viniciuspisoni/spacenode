@@ -35,7 +35,7 @@ Regras:
 - "piso": trocar piso, tapete ou revestimento de parede ou bancada (porcelanato, madeira, cimento queimado, ladrilho, azulejo, pedra), SEM imagem 2.
 - "material": trocar cor, acabamento ou material de móvel, marcenaria, armário, estofado, cortina ou objeto. Também qualquer troca de material quando existe a imagem 2 (amostra).
 - "remover": tirar um objeto.
-- "inserir": acrescentar algo que não existe. Preencha "caixa" com o lugar onde o objeto entra, em [y0, x0, y1, x1] de 0 a 1000 na imagem 1, no tamanho real que ele teria.
+- "inserir": acrescentar algo que não existe. Preencha "caixa" com o lugar onde o objeto entra, em [y0, x0, y1, x1] de 0 a 1000 na imagem 1, no tamanho real que ele teria. A caixa fica numa parte VISÍVEL e LIVRE da superfície (tampo, piso, parede), sem cobrir nenhum outro objeto (cadeira, monitor, pessoa, móvel na frente); a base da caixa encosta na superfície onde o objeto apoia.
 - "luz": mudar a iluminação da cena inteira, hora do dia, acender ou apagar luminárias.
 - "exposicao": só clarear, escurecer ou mudar contraste da imagem toda. "escurecer": true quando pedir mais escuro.
 - alvo_en: o que deve ser selecionado na imagem 1, em inglês, curto e visual, com artigo ("the back wall", "the upper kitchen cabinets", "the floor", "the rug", "the television"). Para remover, o objeto. Para inserir, luz e exposicao, "".
@@ -51,8 +51,14 @@ const clean = (v: unknown, max: number): string =>
 export function parseEdit3Reading(raw: string): Edit3Reading {
   let data: unknown
   try { data = JSON.parse(raw) } catch { throw new Error('leitura: JSON inválido') }
+  // O Gemini às vezes embrulha o objeto numa lista.
+  if (Array.isArray(data)) data = data[0]
   const o = (data ?? {}) as Record<string, unknown>
-  const tipo = (typeof o.tipo === 'string' && TIPOS.has(o.tipo) ? o.tipo : 'material') as Edit3Tipo
+  // Sem tipo válido não se adivinha: "material" por padrão já transformou um
+  // "remover" em troca de móvel (03/12). Quem chama lê de novo.
+  const rawTipo = typeof o.tipo === 'string' ? o.tipo.trim().toLowerCase() : ''
+  if (!TIPOS.has(rawTipo)) throw new Error(`leitura: tipo inválido (${rawTipo.slice(0, 20) || 'vazio'})`)
+  const tipo = rawTipo as Edit3Tipo
   const alvoEn = clean(o.alvo_en, 80)
   const alvoSimplesEn = clean(o.alvo_simples_en, 40) || alvoEn.split(/\s+/).pop() || ''
   const corHex = typeof o.cor_hex === 'string' && /^#[0-9a-f]{6}$/i.test(o.cor_hex.trim()) ? o.cor_hex.trim().toUpperCase() : null
@@ -83,7 +89,7 @@ export function kindFor(r: Edit3Reading, hasSample: boolean): Edit3Kind {
 }
 
 export async function readEdit3(imageUrl: string, instruction: string, sampleUrl?: string | null): Promise<Edit3Reading> {
-  const raw = await geminiMultiVisionJson({
+  const ask = () => geminiMultiVisionJson({
     system: SYSTEM,
     user: `Pedido do arquiteto: "${instruction.slice(0, 500)}"${sampleUrl ? '\nA imagem 2 é a amostra anexada.' : ''}`,
     imageUrls: sampleUrl ? [imageUrl, sampleUrl] : [imageUrl],
@@ -91,5 +97,11 @@ export async function readEdit3(imageUrl: string, instruction: string, sampleUrl
     maxTokens: 600,
     timeoutMs: 20_000,
   })
-  return parseEdit3Reading(raw)
+  // Uma leitura fora do formato ganha mais uma chance (~US$ 0,001).
+  try {
+    return parseEdit3Reading(await ask())
+  } catch (err) {
+    console.warn('[edit3] leitura fora do formato, lendo de novo:', String((err as Error)?.message ?? err).slice(0, 120))
+    return parseEdit3Reading(await ask())
+  }
 }

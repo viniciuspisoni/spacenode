@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { EDIT3_KINDS, EDIT3_MAX_AREAS, edit3Nodes, edit3Options, edit3Shares, edit3SplitsAreas, type Edit3Kind } from '@/lib/edit3/config'
 import { kindFor, parseEdit3Reading } from '@/lib/edit3/interpret'
-import { applyKindRules } from '@/lib/edit3/segment'
+import { applyKindRules, insertBox } from '@/lib/edit3/segment'
 import { bboxOf, boxMask, coverage, fitAspect, outputSize, planCrop, recolorInMask, recompose, removalMask, splitAreas } from '@/lib/edit3/region'
 
 describe('preço (tabela fechada pelo dono em 02/12)', () => {
@@ -36,11 +36,24 @@ describe('leitura do pedido', () => {
     }))
     expect(r).toMatchObject({ tipo: 'pintura', alvoEn: 'the back wall', alvoSimplesEn: 'wall', corHex: '#A3B09A' })
   })
-  it('tipo desconhecido vira material; caixa sai em [x0, y0, x1, y1] de 0 a 1', () => {
-    const r = parseEdit3Reading(JSON.stringify({ tipo: 'xyz', alvo_en: 'the rug', caixa: [400, 800, 800, 1000] }))
-    expect(r.tipo).toBe('material')
+  it('caixa sai em [x0, y0, x1, y1] de 0 a 1', () => {
+    const r = parseEdit3Reading(JSON.stringify({ tipo: 'material', alvo_en: 'the rug', caixa: [400, 800, 800, 1000] }))
     expect(r.alvoSimplesEn).toBe('rug')
     expect(r.caixa).toEqual([0.8, 0.4, 1, 0.8])
+  })
+  it('tipo desconhecido ou ausente lança, em vez de virar material (remover virou móvel, 03/12)', () => {
+    expect(() => parseEdit3Reading(JSON.stringify({ tipo: 'xyz' }))).toThrow()
+    expect(() => parseEdit3Reading(JSON.stringify({ resumo: 'x' }))).toThrow()
+  })
+  it('caixa do inserir ganha folga para cima, com a base fixa', () => {
+    const [x0, y0, x1, y1] = insertBox([0.6, 0.6, 0.7, 0.66])
+    expect(y1).toBeCloseTo(0.66)
+    expect(y0).toBeCloseTo(0.54)
+    expect(x1 - x0).toBeCloseTo(0.15)
+    expect(insertBox([0, 0, 0.1, 0.1])[0]).toBe(0)
+  })
+  it('objeto embrulhado numa lista é lido', () => {
+    expect(parseEdit3Reading(JSON.stringify([{ tipo: 'remover', alvo_en: 'the frames' }])).tipo).toBe('remover')
   })
   it('JSON quebrado lança', () => {
     expect(() => parseEdit3Reading('nada')).toThrow()
