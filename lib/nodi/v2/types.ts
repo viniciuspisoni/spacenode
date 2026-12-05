@@ -175,7 +175,14 @@ export interface NodiV2Answer {
   /** ações simples da V1 (navigate/link/copy) continuam valendo */
   actions?: NodiAction[]
   /** V4: execução feita pelo próprio fluxo (autopiloto) */
-  executed?: { outputUrl: string; renderId: string | null; cost: number; auto: boolean }
+  executed?: {
+    outputUrl: string
+    renderId: string | null
+    cost: number
+    auto: boolean
+    /** Renderizar 3.0 com mais de uma opção (Rigel): todas as imagens, a 1ª é outputUrl. */
+    outputUrls?: string[]
+  }
   /** V4: avaliação visual pós-execução + decisão determinística */
   review?: NodiReview
   usage?: NodiV2Usage

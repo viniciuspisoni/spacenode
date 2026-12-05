@@ -1,6 +1,8 @@
 // ── Tools de consulta (só leitura, dados do próprio usuário) ─────────────────
 
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
+import { RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
+import { render3Catalog, render3Cost, resolveRender3Engine, upscale3Catalog } from '../../v3/modules3'
 import { listAvailableVideoModels } from '@/lib/video/models'
 import { getEnabledModules } from '@/lib/nav/modules-config'
 import { getPayerBalance } from '@/lib/workspaces/balance'
@@ -99,11 +101,13 @@ export const readTools: NodiTool[] = [
   },
   {
     name: 'consultar_engines',
-    description: 'Motores de imagem (Vega/Pulsar/Quasar) e modelos de vídeo: propósito, resoluções/durações e custo em nodes.',
+    description: 'Motores de imagem e modelos de vídeo: propósito, resoluções/durações e custo em nodes. Quando liberados para a conta, traz também o Renderizar 3.0 (o padrão do Renderizar) e o Ampliar 3.0.',
     spec: {},
-    handler: async () => ({
+    handler: async (_args, ctx) => ({
       output: {
-        imagem: ENGINE_ORDER.map(id => {
+        ...(ctx.capabilities.render3 ? { renderizar_3: render3Catalog() } : {}),
+        ...(ctx.capabilities.upscale3 ? { ampliar_3: upscale3Catalog() } : {}),
+        [ctx.capabilities.render3 ? 'imagem_classico' : 'imagem']: ENGINE_ORDER.map(id => {
           const e = ENGINES[id]
           return { id, nome: e.name, perfil: e.tagline, descricao: e.description, custos: e.nodes }
         }),
@@ -140,13 +144,17 @@ export const readTools: NodiTool[] = [
     name: 'consultar_saldo_custos',
     description: 'Saldo atual do pagador (Nodes mensais + extras) e custo de uma combinação, se informada.',
     spec: {
-      engine: { type: 'string', required: false, enum: ENGINE_ORDER },
+      engine: { type: 'string', required: false, enum: [...ENGINE_ORDER, ...RENDER3_ENGINE_ORDER] },
       resolution: { type: 'string', required: false, enum: ['hd', '2k', '4k'] },
     },
     handler: async (args, ctx) => {
       const payer = await getPayerBalance(ctx.admin, ctx.userId).catch(() => null)
       let custo: number | null = null
-      if (args.engine && args.resolution) {
+      const engine3 = resolveRender3Engine(args.engine)
+      if (engine3) {
+        // Renderizar 3.0: preço por clique, sempre em 2K.
+        custo = ctx.capabilities.render3 ? render3Cost(engine3) : null
+      } else if (args.engine && args.resolution) {
         const e = ENGINES[args.engine as keyof typeof ENGINES]
         custo = e?.nodes[args.resolution as 'hd' | '2k' | '4k'] ?? null
       }

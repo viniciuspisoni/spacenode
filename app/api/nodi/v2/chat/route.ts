@@ -14,7 +14,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isNodiEnabled } from '@/lib/nodi/flags'
 import { openUpload } from '@/lib/nodi/v2/uploads'
 import { readSettings } from '@/lib/nodi/v4/settings'
-import { capabilitiesFor, isNodiV2EnabledFor } from '@/lib/nodi/v2/flags'
+import { capabilitiesFor, isNodiV2EnabledFor, withModules3 } from '@/lib/nodi/v2/flags'
 import { checkUserBudget } from '@/lib/nodi/v2/budget'
 import { canUseKnowledgeShortcut } from '@/lib/nodi/v2/routing'
 import { runNodiV2 } from '@/lib/nodi/v2/orchestrator'
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
   if (body?.attachment && !attachment) return NextResponse.json({ error: 'O anexo venceu ou não está disponível. Envie a imagem novamente.' }, { status: 400 })
   if (attachment?.kind === 'upload' && !capabilitiesFor(true).multimodal) return NextResponse.json({ error: 'Envio de imagens indisponível.' }, { status: 404 })
   const history = parseHistory(body?.history)
-  const capabilities = capabilitiesFor(true)
+  const capabilities = await withModules3(capabilitiesFor(true), admin, user)
   const tele = { userId: user.id, route: context.route, module: context.moduleId }
 
   // 2 — atalho determinístico: pergunta simples, sem imagem, match forte.

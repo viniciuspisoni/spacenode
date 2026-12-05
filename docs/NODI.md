@@ -334,9 +334,48 @@ Invariantes que a V3 NÃO quebra: custo sempre explícito antes; débito só ap�
 confirmação; nada de caminho paralelo de cobrança; intent adulterada/vencida/
 de outro usuário é recusada (tests/nodi/v3-intents.test.ts).
 
-Limites atuais: só Renderizar executa (Ampliar/Animar seguem via pré-voo +
-ferramenta preenchida — próximos candidatos, mesmos moldes); a origem precisa
-ser uma geração existente (upload novo continua na página da ferramenta).
+### Nodi executa o 3.0 (12/2026)
+
+Passo 2 da ordem de construção do estudo do assistente
+(`docs/ASSISTENTE-3.0-ESTUDO-2026-12.md`). A intent passou a ter três ações,
+cada uma executada pela rota do próprio módulo (`lib/nodi/v4/executor.ts`):
+
+| Ação | Quando | Rota chamada | Imagem de partida |
+|---|---|---|---|
+| `render` | Renderizar com motor clássico (Vega/Pulsar/Quasar) | `/api/generate` | o print da geração escolhida |
+| `render3` | Renderizar com motor 3.0 (Rigel/Antares/Quasar 3.0/Sirius) | `/api/render3` | o print da geração escolhida |
+| `upscale3` | Ampliar com o Ampliar 3.0 ligado | `/api/upscale3` | o RESULTADO da geração escolhida |
+
+- **Nomes do usuário → valores da rota** (`lib/nodi/v3/modules3.ts`): "Rigel
+  3.0" → `rigel`; "Quasar 3.0" → `altair` (id interno), enquanto "quasar"
+  sozinho continua sendo o Quasar clássico; luz `original|dia|entardecer|noite`
+  (vazia = a do print); escala `2x|4x` (vazia = 2x).
+- **Custo** sempre das tabelas do módulo: `render3Nodes` e `UPSCALE3_NODES`.
+  Mudou o preço lá, muda a proposta do Nodi.
+- **Imagem de partida**: as rotas do 3.0 só confiam nas próprias áreas do
+  Storage. Antes de chamar a rota, o executor copia a imagem
+  (`lib/nodi/v3/sources.ts`): o print normalizado vai para `render3-source`
+  (sem a leitura do Gemini da `/api/render3/read`: o tipo de projeto já vem da
+  proposta) e a imagem do Ampliar vira uma key do upload direto em
+  `upscale/source`. Se a cópia falhar, a rota nem é chamada e nada é cobrado.
+- **Quem vê**: o Nodi só oferece o 3.0 a quem a rota aceitaria
+  (`withModules3` reusa `canUseRender3` e `canUseUpscale3`), e a rota confere
+  de novo na execução. Hoje o Renderizar 3.0 é só da equipe até a #370 e o
+  Ampliar 3.0 é de todo usuário logado com `UPSCALE3_ENABLED=1`.
+- **Resultado**: o Rigel entrega duas opções; o painel mostra as duas, lado a
+  lado, e o custo exibido é o débito real que a rota informa (opção que falhou
+  já estornada). A revisão automática (original × resultado) vale para render;
+  no Ampliar não roda.
+- `consultar_engines` traz `renderizar_3` (nome, opções por clique, custo; sem
+  descrição, como no seletor do 3.0) e `ampliar_3` quando liberados.
+- Telemetria: `v3_executed` com `kind` = `render|render3|upscale3`.
+
+Limites atuais: Animar segue via pré-voo + ferramenta preenchida; o Editar
+3.0 entra quando a #376 for mergeada (o passo 3 do estudo, "Editar
+conversando", depende dele). Amostras de material do Renderizar 3.0 não passam
+pelo chat: só na página. O copiloto continua só da equipe
+(`NODI_INTERNAL_USERS_ONLY`); abrir para pagantes precisa de um portão que leia
+a assinatura (não `profiles.plan`), a definir depois da troca para o Asaas.
 
 ## Pendências e decisões em aberto
 
