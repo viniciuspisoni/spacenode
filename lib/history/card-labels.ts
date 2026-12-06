@@ -35,6 +35,9 @@ export function renderNodes(r: Pick<RenderItem, 'nodes_charged' | 'cost_credits'
 export function renderModuleOf(r: Pick<RenderItem, 'ambient' | 'engine'>): RenderCardModule {
   if (r.ambient === 'upscale') return 'upscale'
   if (r.ambient === 'video') return 'video'
+  // A Planta Humanizada 3.0 (lib/planta3) grava os mesmos ids de motor do
+  // Renderizar 3.0 (nb21, seedream55); planta continua cartão de planta.
+  if (r.ambient === 'planta humanizada') return 'render'
   return r.engine && RENDER3_ENGINE_IDS.has(r.engine) ? 'render3' : 'render'
 }
 
