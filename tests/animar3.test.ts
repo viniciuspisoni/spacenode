@@ -11,6 +11,7 @@ import { animar3FlagOn, canUseAnimar3 } from '@/lib/animar3/access'
 import { buildTransitionDirection } from '@/lib/animar3/brief'
 import { frameSize, prepareEndFrame } from '@/lib/animar3/frames'
 import { effectiveEngine } from '@/app/app/animar-3/useAnimar3'
+import { ANIMAR3_TYPE_LABELS, cameraMotionDisplayLabel, videoTypeDisplayLabel } from '@/lib/history/generation-detail'
 import type { ImageReading } from '@/lib/video/direction/reading'
 
 const margin = (usd: number, nodes: number) => 1 - usd / (nodes * RENDER3_USD_REVENUE_PER_NODE)
@@ -155,6 +156,18 @@ describe('quadro final', () => {
     const end = await sharp({ create: { width: 1200, height: 1200, channels: 3, background: '#203040' } }).jpeg().toBuffer()
     const out = await prepareEndFrame(end, '16:9', { width: 1600, height: 900 })
     expect(await frameSize(out)).toEqual({ width: 1600, height: 900 })
+  })
+})
+
+describe('Histórico', () => {
+  it('mostra o motor e o movimento dos vídeos do 3.0', () => {
+    for (const id of ['polaris', 'capella'] as const) {
+      expect(videoTypeDisplayLabel(`animar3-${id}`)).toBe(ANIMAR3_ENGINES[id].name)
+    }
+    expect(Object.keys(ANIMAR3_TYPE_LABELS)).toHaveLength(Object.keys(ANIMAR3_ENGINES).length)
+    expect(cameraMotionDisplayLabel('aproximar')).toBe('Aproximar')
+    expect(cameraMotionDisplayLabel('transicao')).toBe('Termina em outra imagem')
+    expect(cameraMotionDisplayLabel('inexistente')).toBeNull()
   })
 })
 
