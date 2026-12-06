@@ -1,7 +1,7 @@
 // /api/blocos3d3 — Blocos 3D 3.0 (foto → bloco para SketchUp, Archicad, Revit).
 //
 // POST cria o job, no padrão fila + polling do Blocos 3D clássico:
-//   1. portão (BLOCOS3D3_ENABLED + equipe interna), body { sourceKeys, info,
+//   1. portão (BLOCOS3D3_ENABLED + usuário logado), body { sourceKeys, info,
 //      dimsCm }: as fotos já subiram direto ao Storage (área blocos3d-source)
 //   2. débito atômico ANTES da geração (consume_workspace_nodes; P0001 → 402)
 //   3. manda as fotos (URLs assinadas, TTL curto) para o motor no fal

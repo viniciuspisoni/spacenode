@@ -152,6 +152,17 @@ describe('montagem do bloco (processBlock)', () => {
     close(out.dims.width, 2, 1e-3)
   })
 
+  it('motor métrico que destoa da leitura da foto perde para a estimativa', async () => {
+    // Caixa de 2 m no motor; a foto diz ~0,9 m: razão 2,2 → vale a estimativa.
+    const out = await processBlock({ glb, name: 'Caixa', engineMetric: true, estimatedDims: { width: 0.9, depth: 0.45, height: 0.22 } })
+    expect(out.stats.dimsSource).toBe('estimativa')
+    expect(out.dims.width).toBeLessThan(1.2)
+    // Dentro de 2/3 a 1,5× do estimado, a do motor continua mandando.
+    const ok = await processBlock({ glb, name: 'Caixa', engineMetric: true, estimatedDims: { width: 1.7, depth: 0.9, height: 0.45 } })
+    expect(ok.stats.dimsSource).toBe('motor')
+    close(ok.dims.width, 2, 1e-3)
+  })
+
   it('estimativa escala por igual, sem esticar', async () => {
     const out = await processBlock({ glb, name: 'Caixa', engineMetric: false, estimatedDims: { width: 3, depth: 3, height: 3 } })
     expect(out.stats.dimsSource).toBe('estimativa')

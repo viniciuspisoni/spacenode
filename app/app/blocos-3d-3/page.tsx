@@ -6,7 +6,7 @@ import { canUseBlocos3D3 } from '@/lib/blocos3d3/access'
 import { BLOCOS3D3_NODES } from '@/lib/blocos3d3/config'
 import Blocos3D3Client from './Blocos3D3Client'
 
-// Blocos 3D 3.0 — atrás de BLOCOS3D3_ENABLED=1 + equipe interna
+// Blocos 3D 3.0 — aberto a todo usuário logado com BLOCOS3D3_ENABLED=1
 // (lib/blocos3d3/access). Sem acesso, a página não existe.
 export default async function Blocos3D3Page({
   searchParams,

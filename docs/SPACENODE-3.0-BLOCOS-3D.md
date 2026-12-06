@@ -4,13 +4,14 @@ Módulo novo em 05/12/2026: foto de um objeto (móvel, louça, luminária, eletr
 planta) → bloco 3D pronto para o SketchUp, o Archicad e o Revit. Código em
 `lib/blocos3d3`, rotas `/api/blocos3d3` (gerar, listar), `/api/blocos3d3/[jobId]`
 (acompanhar e finalizar) e `/api/blocos3d3/read` (ler a foto), tela
-`/app/blocos-3d-3`. Atrás de `BLOCOS3D3_ENABLED=1` **e** equipe interna
-(`isInternalStaff`) até o bench e o ok do dono.
+`/app/blocos-3d-3`. Lança junto com o 3.0 (dono, 06/12/2026): aberto a todo
+usuário logado atrás de uma única chave, `BLOCOS3D3_ENABLED=1`, como o
+Renderizar e o Ampliar 3.0. Desligar a chave devolve o menu ao clássico sem
+deploy de código.
 
-**Motor provisório.** Nenhuma geração paga foi feita para este módulo. O motor
-de produção (Tripo H3.5) foi escolhido pelas saídas de exemplo públicas do fal
-e pelos parâmetros da API; a troca, ou a confirmação, depende do bench abaixo,
-que espera aprovação de custo.
+**Motor.** O bench de 06/12/2026 (abaixo) rodou 26 gerações com objetos de
+arquitetura; a escolha do motor de produção é do dono, na página cega. Até lá
+fica o Tripo H3.5.
 
 ## O que o usuário recebe
 
@@ -152,36 +153,51 @@ recalcula sozinho (`blocos3d3NodesFor`).
 - QA no navegador com o fetch simulado: resultado, vistas, girar a frente,
   caixa de medidas, os 6 downloads, estados gerando/falha/vazio, tema claro e
   escuro.
-- **Falta**: importar de verdade no SketchUp, no Archicad 30 e no Revit; uma
-  geração paga de ponta a ponta.
+- `tests/blocos3d3-access.test.ts`: a chave abre para qualquer usuário logado
+  e só o valor `1` liga.
+- **Falta**: importar de verdade no SketchUp, no Archicad 30 e no Revit (a
+  tela do computador não respondeu à automação em 06/12); a geração paga de
+  ponta a ponta pelo app.
 
-## Bench proposto (espera aprovação: ~US$ 30)
+## Bench de 06/12/2026 (enxuto, aprovado pelo dono: ~US$ 12)
 
-Objetivo: escolher o motor de produção e conferir a orientação de cada um com
-objetos de arquitetura, não com as amostras de jogo do fal.
+Runner em `tests/bench-blocos3d3` (fases plan, run e page; a paga exige
+`BLOCOS3D3_BENCH_APPROVE_USD` e é retomável). Fotos e saídas ficam fora do repo,
+na pasta de `BLOCOS3D3_BENCH_DIR`.
 
-- **12 objetos**, fotos escolhidas pelo dono (catálogo de fabricante ou
-  celular): poltrona, cadeira, sofá, mesa, banqueta, cama, estante, luminária
-  pendente, bacia sanitária, cuba, geladeira, planta em vaso. Seis deles com
-  quatro vistas.
-- Por objeto: Tripo H3.5 (0,50) + Rodin 2.5 com as medidas do catálogo (0,40)
-  + Meshy T2.5 (0,60) + TRELLIS.2 (0,30) + Hyper3D Low Poly (0,20) =
-  US$ 2,00 × 12 = **US$ 24,00**.
-- Tripo H3.5 multivista nos 6 objetos com quatro vistas: **US$ 3,00**.
-- Hunyuan 3.6 nos 2 objetos mais difíceis (luminária pendente e planta), como
-  teto: **US$ 2,80**.
-- Total **≈ US$ 29,80**.
+- **6 objetos**, fotos de licença livre conferida uma a uma (Wikimedia
+  Commons): poltrona e cadeira de estúdio do Cooper Hewitt (domínio público),
+  sofá de estúdio (domínio público), bacia sanitária de celular e cortada
+  (domínio público), muda em vaso (CC BY 4.0), pendente PH5 acesa vista de
+  baixo (CC BY-SA 4.0).
+- Por objeto: Tripo H3.5, Rodin 2.5, Meshy T2.5 e TRELLIS.2 com a foto da
+  frente; Tripo H3.5 multivista na poltrona (frente, lateral e trás de verdade)
+  e no sofá (frente e uma 3/4 na lateral, de propósito). Medidas como o usuário
+  típico: nada digitado, a leitura da foto estima.
+- 26 gerações + 6 leituras ≈ **US$ 11,81**, todas prontas em até 4 min.
+- Página cega (letras sorteadas por objeto, chave fora da página) publicada
+  para o dono escolher.
 
-O que medir: frente certa sem giro (`frontYawDeg` de cada motor), proporção
-contra as medidas do catálogo, fidelidade da textura, como a versão de 20 mil
-triângulos fica (silhueta, peças finas), tempo de fila, e a importação de um
-vencedor no SketchUp 2025, no Archicad 30 e no Revit 2026. Página cega para o
-dono comparar sem saber o motor, como no Clássicos 2.0.
+O que o bench já mostrou, sem depender da escolha:
+
+- **Medida do Tripo (`auto_size`) não é confiável**: errou feio em 3 de 6
+  (pendente de 50 cm saiu com 128; bacia com 40 cm de altura; muda pela
+  metade), e a leitura da foto acertou os três. Corrigido em `processBlock`:
+  a medida do motor só vale quando o maior lado fica entre 2/3 e 1,5× o da
+  estimativa (`agreesWithEstimate`).
+- **Frente** (conferida na vista Frente da página, nos objetos que têm frente
+  clara: cadeira, sofá e bacia): Rodin e Meshy acertaram todos; o Tripo virou
+  a bacia (foto 3/4) de lado e o TRELLIS virou a cadeira de lado. O "girar a
+  frente ↻" da tela resolve.
+- **Multivista com foto errada estraga**: a 3/4 posta como lateral deformou o
+  sofá (129 cm de profundidade). A vista lateral precisa ser de lado de
+  verdade.
+- Tempo total por bloco: 45 s a 4 min; o TRELLIS foi o mais rápido.
 
 ## Para ligar
 
-1. Bench aprovado e motor escolhido (`BLOCOS3D3_ENGINE` em `config.ts`).
-2. Smoke pago de ponta a ponta em preview (uma foto e quatro fotos).
+1. Motor escolhido pelo dono na página cega (`BLOCOS3D3_ENGINE` em
+   `config.ts`; o preço em nodes recalcula sozinho).
+2. Smoke pago de ponta a ponta (uma foto e quatro fotos).
 3. Importação conferida nos três programas.
-4. `BLOCOS3D3_ENABLED=1` na Vercel (com a equipe interna primeiro) e, depois,
-   abrir a todos tirando o `isInternalStaff` de `canUseBlocos3D3`.
+4. `BLOCOS3D3_ENABLED=1` na Vercel (Production) e redeploy: abre a todos.
