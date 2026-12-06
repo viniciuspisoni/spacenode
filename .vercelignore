@@ -19,3 +19,6 @@ start-process-test.*
 # WIP local — excluído do deploy até integrar com tipos atuais
 lib/spaces/engines/google-imagen-edit.ts
 test-*.js
+
+# Teste cego da Planta 3.0: plantas de clientes e saídas ficam só na máquina
+tests/planta3/bench/data
