@@ -3,6 +3,7 @@
 // Cria nova vista por upscale via Clarity. Custo definido por target.
 // Body: { target: '2k' | '4k' }
 
+import { debitRefusalMessage, debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { fal } from '@fal-ai/client'
 import { createClient } from '@/lib/supabase/server'
@@ -59,7 +60,7 @@ export async function POST(
     if (debitErr) {
       if (debitErr.code === 'P0001') {
         return NextResponse.json(
-          { error: 'insufficient_balance', required: cost, message: 'Saldo insuficiente' },
+          { error: debitRefusalCode(debitErr), required: cost, message: debitRefusalMessage(debitErr, 'Saldo insuficiente') },
           { status: 402 },
         )
       }

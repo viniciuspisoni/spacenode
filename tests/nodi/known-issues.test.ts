@@ -8,6 +8,8 @@ describe('matchKnownIssue', () => {
   const cases: [string, string][] = [
     ['Nodes insuficientes. Necessários: 40.', 'insufficient_balance'],
     ['Saldo insuficiente. Necessários 20 nodes.', 'insufficient_balance'],
+    ['Sua cota de nodes deste mês na equipe acabou. Peça a quem gerencia a equipe para aumentar a sua cota.', 'member_quota_exceeded'],
+    ['member_quota_exceeded', 'member_quota_exceeded'],
     ['A geração demorou mais que o esperado. Tente novamente.', 'timeout'],
     ['Limite de requisições atingido. Aguarde alguns segundos.', 'rate_limit'],
     ['Parâmetros inválidos para o motor selecionado.', 'invalid_params'],

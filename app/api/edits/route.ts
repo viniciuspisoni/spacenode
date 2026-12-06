@@ -14,6 +14,7 @@
 //
 // Premium NUNCA é automático — só quando o usuário liga (body.premium).
 
+import { debitRefusalMessage, debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { trackSecondTool } from '@/lib/analytics/activation'
 import { createClient } from '@/lib/supabase/server'
@@ -244,9 +245,9 @@ export async function POST(req: NextRequest) {
       })
       if (debitErr) {
         if (debitErr.code === 'P0001') {
-          await failAttempt('insufficient_balance')
+          await failAttempt(debitRefusalCode(debitErr))
           return NextResponse.json(
-            { error: 'insufficient_balance', required: routing.costNodes, message: 'Saldo insuficiente' },
+            { error: debitRefusalCode(debitErr), required: routing.costNodes, message: debitRefusalMessage(debitErr, 'Saldo insuficiente') },
             { status: 402 },
           )
         }

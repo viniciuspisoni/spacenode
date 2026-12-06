@@ -4,6 +4,7 @@
 //   • sem Interior/Exterior e sem Cena: a leitura do print decide
 //   • Luz: Original / Dia / Entardecer / Noite + luminárias
 //   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
+//     (e "do escritório" quando a equipe salvou materiais nos estilos)
 //   • Motor: Rigel, Antares, Quasar 3.0 ou Sirius 3.0 (lib/render3/config)
 //   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
 //   • "Acrescentar à cena": texto opcional
@@ -15,6 +16,7 @@ import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-light
 import type { Render3Light } from '@/lib/render3/prompt'
 import type { Render3EngineId } from '@/lib/render3/config'
 import type { Render3Surface } from '@/lib/render3/read'
+import { matchesStyle, styleSummary, teamMaterials, type TeamStyle } from '@/lib/equipe/styles'
 import {
   ChoiceGroup, ContextPanel, PillGroup, RowIcon, SettingGroup, SettingRow, summarize,
 } from '@/components/app/glass'
@@ -26,7 +28,7 @@ export interface Render3EngineView {
   options: number
 }
 
-type SheetId = 'luz' | 'materiais' | 'motor'
+type SheetId = 'luz' | 'materiais' | 'motor' | 'estilo'
 
 const LIGHT_LABELS: Record<Render3Light, string> = {
   original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
@@ -44,11 +46,17 @@ function downloadImage(url: string) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Render3Client({ initialCredits, engines, defaultEngine }: {
+export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null }: {
   initialCredits: number
   engines: Render3EngineView[]
   defaultEngine: Render3EngineId
+  /** Estilos do escritório (Equipe 3.0, Pro em diante). Vazio esconde a linha. */
+  teamStyles?: TeamStyle[]
+  /** Estilo aplicado ao abrir: ?estilo= ou o padrão do escritório. */
+  initialStyleId?: string | null
 }) {
+  const startStyle = teamStyles.find(s => s.id === initialStyleId) ?? null
+  const engineOf = (s: TeamStyle) => (s.engine && engines.some(x => x.id === s.engine) ? s.engine : defaultEngine)
   const fileRef = useRef<HTMLInputElement>(null)
   const [credits, setCredits] = useState(initialCredits)
   const [preview, setPreview] = useState<string | null>(null)
@@ -59,13 +67,16 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
   const [readingOk, setReadingOk] = useState(true)
 
   const [sheet, setSheet] = useState<SheetId | null>(null)
-  const [light, setLight] = useState<Render3Light>('original')
-  const [fixtures, setFixtures] = useState<FixtureLights>('preserve')
-  const [engine, setEngine] = useState<Render3EngineId>(defaultEngine)
-  const [sceneText, setSceneText] = useState('')
+  const [light, setLight] = useState<Render3Light>(startStyle?.light ?? 'original')
+  const [fixtures, setFixtures] = useState<FixtureLights>(startStyle?.fixtures ?? 'preserve')
+  const [engine, setEngine] = useState<Render3EngineId>(startStyle ? engineOf(startStyle) : defaultEngine)
+  const [sceneText, setSceneText] = useState(startStyle?.sceneText ?? '')
+  const [styleId, setStyleId] = useState<string | null>(startStyle?.id ?? null)
   /** Amostra por superfície (chave = nome da superfície no painel). */
   const [samples, setSamples] = useState<Record<string, string>>({})
   const [uploadingSample, setUploadingSample] = useState<string | null>(null)
+  /** Superfície com a lista "do escritório" aberta. */
+  const [pickFor, setPickFor] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -75,11 +86,13 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
 
   const q = engines.find(x => x.id === engine) ?? engines[0]
   const sampleCount = Object.keys(samples).length
+  // Materiais dos estilos da equipe: os do estilo aplicado primeiro.
+  const officeMaterials = teamMaterials(teamStyles, styleId)
 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
   const handleFile = async (file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
-    setError(null); setOutputs([]); setSamples({}); setSurfaces([]); setInputUrl(null)
+    setError(null); setOutputs([]); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
     setPreview(URL.createObjectURL(file)); setPreparing(true)
     try {
       const { key } = await uploadDirect(file, 'render-source', {}, { confirm: false })
@@ -120,6 +133,19 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
     // À noite o ambiente só se lê com as luminárias acesas; o usuário pode desfazer.
     if (next === 'noite' && fixtures === 'preserve') setFixtures('on')
   }
+
+  // Estilo da equipe: aplica luz, luminárias, motor e texto de cena de uma vez.
+  // Mexer depois num desses ajustes não desfaz o estilo; a linha só avisa.
+  const applyStyle = (id: string) => {
+    const s = teamStyles.find(x => x.id === id)
+    setStyleId(s?.id ?? null)
+    if (!s) return
+    setLight(s.light); setFixtures(s.fixtures); setEngine(engineOf(s)); setSceneText(s.sceneText)
+  }
+  const activeStyle = teamStyles.find(s => s.id === styleId) ?? null
+  const estiloSummary = activeStyle
+    ? `${activeStyle.name}${matchesStyle(activeStyle, { light, fixtures, engine, sceneText }, defaultEngine) ? '' : ' · ajustado'}`
+    : 'Nenhum'
 
   // ── Geração ───────────────────────────────────────────────────────────────
   const handleGenerate = async () => {
@@ -175,6 +201,9 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             </Link>
 
             <SettingGroup>
+              {teamStyles.length > 0 && (
+                <SettingRow icon={<RowIcon name="scene" />} title="Estilo da equipe" value={estiloSummary} active={sheet === 'estilo'} controls="r3-estilo" onOpen={() => setSheet(s => s === 'estilo' ? null : 'estilo')} />
+              )}
               <SettingRow icon={<RowIcon name="light" />} title="Luz" value={luzSummary} active={sheet === 'luz'} controls="r3-luz" onOpen={() => setSheet(s => s === 'luz' ? null : 'luz')} />
               <SettingRow icon={<RowIcon name="materials" />} title="Materiais" value={materiaisSummary} active={sheet === 'materiais'} controls="r3-materiais" disabled={!inputUrl} onOpen={() => setSheet(s => s === 'materiais' ? null : 'materiais')} />
               <SettingRow icon={<RowIcon name="output" />} title="Motor" value={motorSummary} active={sheet === 'motor'} controls="r3-motor" onOpen={() => setSheet(s => s === 'motor' ? null : 'motor')} />
@@ -202,6 +231,24 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             </details>
           </div>
 
+          {teamStyles.length > 0 && (
+            <ContextPanel open={sheet === 'estilo'} title="Estilo da equipe" onClose={() => setSheet(null)} id="r3-estilo">
+              <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
+                O padrão do escritório: luz, motor e texto de cena de uma vez. Você ainda pode ajustar cada um.
+              </p>
+              <ChoiceGroup
+                label="Estilo da equipe"
+                cols={2}
+                value={styleId ?? 'none'}
+                onChange={v => (v === 'none' ? setStyleId(null) : applyStyle(v))}
+                options={[
+                  ...teamStyles.map(s => ({ value: s.id, title: s.isDefault ? `${s.name} · padrão` : s.name, note: styleSummary(s) })),
+                  { value: 'none', title: 'Nenhum', note: 'Ajustes à mão' },
+                ]}
+              />
+            </ContextPanel>
+          )}
+
           <ContextPanel open={sheet === 'luz'} title="Luz" onClose={() => setSheet(null)} id="r3-luz">
             <div className="spn-field">
               <span className="spn-field-label">Horário</span>
@@ -222,33 +269,61 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
               Estas são as superfícies que lemos no seu projeto. Para trocar uma delas, anexe a
               <strong> foto do produto</strong>: cor e padrão são reproduzidos só naquela superfície.
+              {officeMaterials.length > 0 && <> Ou use um material do escritório.</>}
             </p>
             {!readingOk && (
               <p className="spn-hint">Não conseguimos ler as superfícies desta imagem. Você ainda pode renderizar normalmente.</p>
             )}
-            {surfaces.map(s => (
-              <div key={s.nome} className="spn-field" style={S.surfaceRow}>
-                <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-                  <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
-                  <span style={S.surfaceSub}>{s.material}</span>
-                </span>
-                {samples[s.nome] ? (
-                  <span style={S.chip}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb} />
-                    <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
-                      onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
-                  </span>
-                ) : (
-                  <label className="spn-pill" style={{ ...S.add, ...((uploadingSample !== null || sampleCount >= MAX_SAMPLES) ? { opacity: 0.5, cursor: 'not-allowed' } : null) }}>
-                    {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
-                      disabled={uploadingSample !== null || sampleCount >= MAX_SAMPLES}
-                      onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
-                  </label>
-                )}
-              </div>
-            ))}
+            {surfaces.map(s => {
+              const full = uploadingSample !== null || sampleCount >= MAX_SAMPLES
+              return (
+                <div key={s.nome} className="spn-field" style={{ display: 'grid', gap: 10 }}>
+                  <div style={S.surfaceRow}>
+                    <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                      <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
+                      <span style={S.surfaceSub}>{s.material}</span>
+                    </span>
+                    {samples[s.nome] ? (
+                      <span style={S.chip}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb}
+                          title={officeMaterials.find(m => m.url === samples[s.nome])?.name} />
+                        <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
+                          onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
+                      </span>
+                    ) : (
+                      <span style={S.chip}>
+                        {officeMaterials.length > 0 && (
+                          <button type="button" className="spn-pill" style={{ ...S.add, ...(full ? S.addOff : null) }}
+                            disabled={full} aria-expanded={pickFor === s.nome}
+                            onClick={() => setPickFor(p => (p === s.nome ? null : s.nome))}>
+                            do escritório
+                          </button>
+                        )}
+                        <label className="spn-pill" style={{ ...S.add, ...(full ? S.addOff : null) }}>
+                          {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
+                          <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+                            disabled={full}
+                            onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
+                        </label>
+                      </span>
+                    )}
+                  </div>
+                  {pickFor === s.nome && !samples[s.nome] && (
+                    <div style={S.office} role="group" aria-label={`Materiais do escritório para ${s.nome}`}>
+                      {officeMaterials.map(m => (
+                        <button key={m.url} type="button" style={S.officeBtn}
+                          onClick={() => { setSamples(prev => ({ ...prev, [s.nome]: m.url })); setPickFor(null) }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={m.url} alt="" style={S.officeImg} />
+                          <span style={S.officeName}>{m.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             {sampleCount >= MAX_SAMPLES && <p className="spn-hint">Máximo de {MAX_SAMPLES} amostras por imagem.</p>}
           </ContextPanel>
 
@@ -357,7 +432,12 @@ const S: Record<string, React.CSSProperties> = {
   optionImg: { width: 120, height: 90, objectFit: 'cover', borderRadius: 7 },
   surfaceRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   surfaceSub: { fontSize: 11, color: 'var(--color-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer' },
+  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer', fontFamily: 'inherit' },
+  addOff: { opacity: 0.5, cursor: 'not-allowed' },
+  office: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 8 },
+  officeBtn: { display: 'grid', gap: 4, padding: 4, borderRadius: 8, border: '1px solid var(--glass-line)', background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', minWidth: 0 },
+  officeImg: { width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 5 },
+  officeName: { fontSize: 10, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   chip: { display: 'inline-flex', alignItems: 'center', gap: 4 },
   thumb: { width: 26, height: 26, borderRadius: 4, objectFit: 'cover', border: '0.5px solid var(--glass-line-strong)' },
   remove: { fontSize: 13, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1 },

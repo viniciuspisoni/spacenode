@@ -8,7 +8,7 @@ import { Brandmark } from '@/components/brand'
 import { AvatarComConsumo } from './AvatarComConsumo'
 import ThemeSelector from './ThemeSelector'
 import GlassIntensityControl from './GlassIntensityControl'
-import type { PlanId } from '@/lib/plans'
+import { hasTeamModule, type PlanId } from '@/lib/plans'
 import {
   IconProjects, IconDashboard, IconHistory,
   IconGenerate, IconSpaces, IconRetocar, IconEnhance, IconVideo, IconFinalizar,
@@ -184,7 +184,7 @@ export default function Sidebar({
                   <span id={groupId} className={styles.reveal}>{group.label}</span>
                 </p>
                 <ul className={styles.list}>
-                  {group.items.map(({ label, href, exact, match, Icon, onClick }) => {
+                  {group.items.filter(item => item.href !== '/app/equipe' || hasTeamModule(planId)).map(({ label, href, exact, match, Icon, onClick }) => {
                     const active = match ? match(pathname) : exact ? pathname === href : pathname.startsWith(href)
                     return (
                       <li key={href}>

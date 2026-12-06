@@ -1,3 +1,4 @@
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { observeApiCall } from '@/lib/costs/observe'
 import { persistentPrintUrl, refreshPrintUrl } from '@/lib/nodi/v2/uploads'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
@@ -445,7 +446,7 @@ export async function POST(req: NextRequest) {
       console.error('[generate] consume_nodes_v2 RPC error:', debitError)
       if (debitError.code === 'P0001') {
         return NextResponse.json(
-          { error: `Nodes insuficientes. Necessários: ${nodesToCharge}.` },
+          { error: debitRefusalMessage(debitError, `Nodes insuficientes. Necessários: ${nodesToCharge}.`) },
           { status: 402 }
         )
       }

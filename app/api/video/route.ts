@@ -1,3 +1,4 @@
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { trackSecondTool } from '@/lib/analytics/activation'
 import { fal } from '@fal-ai/client'
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest) {
       console.error('[video] consume_workspace_nodes RPC error:', debitError)
       if (debitError.code === 'P0001') {
         return NextResponse.json(
-          { error: `Nodes insuficientes. Necessários: ${nodesToCharge}.` },
+          { error: debitRefusalMessage(debitError, `Nodes insuficientes. Necessários: ${nodesToCharge}.`) },
           { status: 402 },
         )
       }

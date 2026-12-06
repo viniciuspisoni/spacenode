@@ -18,6 +18,7 @@
 // O Ampliar clássico (/api/upscale) segue intacto: o plugin do SketchUp e
 // /app/upscale?classico=1 continuam nele.
 
+import { debitRefusalMessage, debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse, after } from 'next/server'
 import sharp from 'sharp'
 import { trackSecondTool } from '@/lib/analytics/activation'
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
   const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
   if (debitError) {
     if (debitError.code === 'P0001') {
-      return NextResponse.json({ code: 'insufficient_balance', error: `Nodes insuficientes. Necessários: ${nodes}.`, required: nodes }, { status: 402 })
+      return NextResponse.json({ code: debitRefusalCode(debitError), error: debitRefusalMessage(debitError, `Nodes insuficientes. Necessários: ${nodes}.`), required: nodes }, { status: 402 })
     }
     console.error('[upscale3] débito falhou:', debitError)
     return NextResponse.json({ error: 'Erro ao processar saldo.' }, { status: 500 })

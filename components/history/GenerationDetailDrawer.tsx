@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, type CSSProperties, type ReactNode } 
 import { useRouter } from 'next/navigation'
 import { Sheet } from '@/components/app/glass'
 import { RenderFeedback } from '@/components/app/RenderFeedback'
+import { TeamReviewPanel } from '@/components/history/TeamReviewPanel'
 import {
   normalizeGeneration,
   authorInitials,
@@ -167,6 +168,9 @@ export function GenerationDetailDrawer({ kind, id, onClose }: Props) {
                   </button>
                 )}
               </div>
+
+              {/* Revisão da Equipe (Pro em diante, escritório com 2+ pessoas). */}
+              {!['failed', 'processing', 'pending', 'refunded'].includes(d.status) && <TeamReviewPanel key={`${kind}:${d.id}`} kind={kind} id={d.id} />}
 
               {kind === 'render' && d.moduleLabel.startsWith('Renderizar') && d.status === 'completed' && (
                 <RenderFeedback key={d.id} renderId={d.id} />
