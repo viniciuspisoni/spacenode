@@ -64,6 +64,20 @@ function plausible(d: Dims): boolean {
   return max >= 0.03 && max <= 12
 }
 
+/**
+ * A medida do motor só vale quando bate com a leitura da foto (maior lado
+ * entre 2/3 e 1,5× o estimado). Bench de 06/12/2026: o auto_size do Tripo
+ * errou feio em 3 de 6 objetos (pendente de 50 cm saiu com 128, bacia com 40
+ * de altura, muda com metade do tamanho), e a leitura acertou os três.
+ * Sem estimativa, a do motor segue valendo.
+ */
+export function agreesWithEstimate(engine: Dims, estimate: DimsTarget | null | undefined): boolean {
+  const e = estimate ? Math.max(estimate.width ?? 0, estimate.depth ?? 0, estimate.height ?? 0) : 0
+  if (!(e > 0)) return true
+  const ratio = Math.max(engine.width, engine.depth, engine.height) / e
+  return ratio >= 2 / 3 && ratio <= 1.5
+}
+
 async function toJpeg(t: BlockTexture | undefined, maxSide: number, quality: number): Promise<BlockTexture | undefined> {
   if (!t) return undefined
   try {
@@ -107,7 +121,8 @@ export async function processBlock(input: ProcessInput): Promise<ProcessOutput> 
   if (hasUser) {
     stretch = fitDims(mesh, user!).stretch
     dimsSource = 'usuario'
-  } else if (input.engineMetric && plausible(dimsOf(bounds(mesh.positions)))) {
+  } else if (input.engineMetric && plausible(dimsOf(bounds(mesh.positions)))
+    && agreesWithEstimate(dimsOf(bounds(mesh.positions)), input.estimatedDims)) {
     dimsSource = 'motor'
   } else if (input.estimatedDims) {
     // Estimativa: escala ÚNICA (média dos eixos estimados), nunca estica.
