@@ -1,0 +1,479 @@
+/* Sidebar do /app na identidade do 3.0 (referências: components/landing3/Lp3.module.css
+   e app/app/Dashboard.module.css). Superfície chapada, sem vidro: o preto da LP no
+   escuro e a porcelana no claro, filetes de 1 px, eyebrow numerado 01/02/03, traço
+   azul no item ativo e a pílula para a escolha de aparência.
+
+   Grade fixa para nada andar quando a barra abre:
+   - eixo em x = 36: N do logo, ícones, números das seções e anel do avatar;
+   - coluna de texto em x = 63: começo do wordmark, rótulos, nome e saldo.
+   Recolhida, a barra mostra só o eixo; aberta, revela a coluna de texto por cima do
+   conteúdo (não empurra a tela, então o dashboard não refaz o layout a cada hover). */
+
+.rail {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  width: 72px;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.panel {
+  --sb-bg: #000;
+  --sb-raised: #0c0c0c;
+  --sb-ink: #f5f5f3;
+  --sb-soft: rgba(245, 245, 243, 0.66);
+  --sb-mute: #7a7a76;
+  --sb-line: rgba(255, 255, 255, 0.12);
+  --sb-line-strong: rgba(255, 255, 255, 0.35);
+  --sb-hover: rgba(255, 255, 255, 0.05);
+  --sb-active: rgba(255, 255, 255, 0.07);
+  --sb-bar: rgba(255, 255, 255, 0.2);
+  --sb-pill: #fff;
+  --sb-pill-ink: #000;
+  --sb-ring: #bdc2c8;
+  --sb-shadow: 24px 0 56px -28px rgba(0, 0, 0, 0.9);
+  /* Azul dos destaques: só em detalhe (traço ativo, barra de hoje). */
+  --sb-blue: var(--color-azul-destaques, #4d6685);
+  --sb-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--sb-bg);
+  color: var(--sb-ink);
+  border-right: 1px solid var(--sb-line);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition: width 0.34s var(--sb-ease), box-shadow 0.34s var(--sb-ease);
+}
+:global(html.light) .panel {
+  --sb-bg: #f7f7f5;
+  --sb-raised: #ffffff;
+  --sb-ink: #151618;
+  --sb-soft: rgba(21, 22, 24, 0.68);
+  --sb-mute: #6a6e75;
+  --sb-line: rgba(0, 0, 0, 0.1);
+  --sb-line-strong: rgba(0, 0, 0, 0.3);
+  --sb-hover: rgba(0, 0, 0, 0.035);
+  --sb-active: rgba(0, 0, 0, 0.05);
+  --sb-bar: rgba(0, 0, 0, 0.16);
+  --sb-pill: #151618;
+  --sb-pill-ink: #f7f7f5;
+  --sb-ring: #60646b;
+  --sb-shadow: 24px 0 56px -28px rgba(0, 0, 0, 0.28);
+}
+.panel[data-expanded] {
+  width: 264px;
+  box-shadow: var(--sb-shadow);
+}
+.panel ::selection { background: var(--sb-blue); color: #fff; }
+
+/* Tudo o que é coluna de texto aparece só com a barra aberta. */
+.reveal {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.panel[data-expanded] .reveal {
+  opacity: 1;
+  transition: opacity 0.26s ease 0.06s;
+}
+
+/* ── Marca ───────────────────────────────────────── */
+/* 72 de altura, como a largura da barra recolhida: o N fica num quadrado.
+   size 32 em y = 20 e x = 20: todas as hastes do N em pixel inteiro. */
+.brand {
+  display: flex;
+  align-items: flex-start;
+  flex-shrink: 0;
+  height: 72px;
+  padding: 20px 0 0 20px;
+  border-bottom: 1px solid var(--sb-line);
+  color: var(--sb-ink);
+  text-decoration: none;
+}
+.brand:focus-visible { outline: 2px solid var(--sb-ink); outline-offset: -4px; }
+
+/* ── Navegação ───────────────────────────────────── */
+.nav {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.nav::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+.group { padding: 14px 0 10px; }
+.group + .group { border-top: 1px solid var(--sb-line); }
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  margin: 0 0 4px;
+  padding-left: 12px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--sb-mute);
+  white-space: nowrap;
+}
+/* O tracking deixa espaço depois do último algarismo; o padding devolve o centro. */
+.eyebrowNum {
+  width: 48px;
+  padding-left: 0.18em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.list { list-style: none; margin: 0; padding: 0; }
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+  padding-left: 12px;
+  color: var(--sb-soft);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+.item:hover { color: var(--sb-ink); background: var(--sb-hover); }
+.item:focus-visible { outline: 2px solid var(--sb-ink); outline-offset: -2px; }
+.item[aria-current='page'] { color: var(--sb-ink); background: var(--sb-active); }
+/* Traço ativo encostado na borda da barra: aparece igual recolhida e aberta. */
+.item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--sb-blue);
+}
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 100%;
+}
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.item[aria-current='page'] .label { font-weight: 600; }
+
+/* ── Aparência ───────────────────────────────────── */
+.appearance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  max-height: 0;
+  padding: 0 20px;
+  overflow: hidden;
+  visibility: hidden;
+  transition: max-height 0.34s var(--sb-ease), padding 0.34s var(--sb-ease), visibility 0s linear 0.34s;
+}
+.panel[data-expanded] .appearance {
+  max-height: 64px;
+  padding: 14px 20px;
+  visibility: visible;
+  transition: max-height 0.34s var(--sb-ease), padding 0.34s var(--sb-ease), visibility 0s;
+}
+
+/* O seletor de tema é o mesmo da Conta (classes globais); aqui ele perde o vidro
+   e vira contorno com a pílula sólida na opção escolhida. */
+.appearance :global(.spn-theme-seg) {
+  padding: 2px;
+  border: 1px solid var(--sb-line);
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.appearance :global(.spn-theme-seg-btn) {
+  padding: 6px 11px;
+  color: var(--sb-mute);
+}
+.appearance :global(.spn-theme-seg-btn:hover:not([aria-checked='true'])) {
+  color: var(--sb-ink);
+  background: var(--sb-hover);
+  box-shadow: none;
+}
+.appearance :global(.spn-theme-seg-btn[aria-checked='true']),
+.appearance :global(.spn-theme-seg-btn[aria-checked='true']:active) {
+  background: var(--sb-pill);
+  color: var(--sb-pill-ink);
+  box-shadow: none;
+}
+.appearance :global(.spn-theme-seg-btn:focus-visible) {
+  outline: 2px solid var(--sb-ink);
+  outline-offset: 2px;
+}
+
+.roundBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--sb-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sb-mute);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.roundBtn:hover,
+.roundBtn[aria-expanded='true'] { color: var(--sb-ink); border-color: var(--sb-line-strong); }
+.roundBtn:focus-visible { outline: 2px solid var(--sb-ink); outline-offset: 2px; }
+
+/* ── Conta ───────────────────────────────────────── */
+/* 72 de altura, como a marca no topo. */
+.account {
+  position: relative;
+  flex-shrink: 0;
+  height: 72px;
+  border-top: 1px solid var(--sb-line);
+}
+.user { position: relative; height: 100%; }
+.userBtn {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  padding: 0 52px 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.userBtn:hover { background: var(--sb-hover); }
+.userBtn:focus-visible { outline: 2px solid var(--sb-ink); outline-offset: -2px; }
+.ringBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 48px;
+}
+.userText {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+.userName {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--sb-ink);
+}
+.userNodes {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--sb-mute);
+}
+.userNodes strong {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sb-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--sb-line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sb-ink);
+  text-decoration: none;
+}
+.upgrade:hover { border-color: var(--sb-ink); }
+.upgradeDot { width: 6px; height: 6px; border-radius: 999px; }
+.upgradeCritical .upgradeDot { animation: dotPulse 2.4s ease-in-out infinite; }
+@keyframes dotPulse { 50% { opacity: 0.35; } }
+
+.signout {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  margin: 0;
+  transform: translateY(-50%);
+  visibility: hidden;
+  transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+.panel[data-expanded] .signout {
+  visibility: visible;
+  transition: opacity 0.26s ease 0.06s, visibility 0s;
+}
+
+/* ── Saldo (abre do anel) ────────────────────────── */
+.popover {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--sb-line);
+  border-radius: 14px;
+  background: var(--sb-raised);
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.55);
+  animation: popIn 0.24s var(--sb-ease) both;
+}
+@keyframes popIn { from { opacity: 0; transform: translateY(6px); } }
+
+.popHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.popEyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--sb-mute);
+}
+.tag {
+  padding: 3px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.popNumber {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sb-ink);
+}
+.popNumber span {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--sb-mute);
+}
+.popDetail {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sb-mute);
+}
+.popText {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sb-soft);
+}
+.popNote {
+  margin: -8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--sb-mute);
+}
+
+.spark { display: flex; align-items: flex-end; gap: 4px; height: 44px; }
+.sparkCol { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.sparkBar { width: 100%; background: var(--sb-bar); transition: height 0.4s var(--sb-ease); }
+.sparkToday { background: var(--sb-blue); }
+.sparkAxis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sb-mute);
+}
+.sparkEmpty { margin: 0; padding: 8px 0; font-size: 12px; color: var(--sb-mute); }
+
+.popActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sb-line);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--sb-pill);
+  color: var(--sb-pill-ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.25s var(--sb-ease);
+}
+.pill:hover { transform: scale(1.04); }
+.linkCta {
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--sb-line-strong);
+  font-size: 13px;
+  color: var(--sb-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.2s ease;
+}
+.linkCta:hover { border-color: var(--sb-ink); }
+.pill:focus-visible,
+.linkCta:focus-visible,
+.upgrade:focus-visible { outline: 2px solid var(--sb-ink); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .reveal,
+  .panel[data-expanded] .reveal,
+  .appearance,
+  .panel[data-expanded] .appearance,
+  .signout,
+  .panel[data-expanded] .signout { transition: none; }
+  .popover,
+  .upgradeCritical .upgradeDot { animation: none; }
+  .pill:hover { transform: none; }
+}
