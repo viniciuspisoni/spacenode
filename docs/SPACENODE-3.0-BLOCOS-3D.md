@@ -155,6 +155,9 @@ recalcula sozinho (`blocos3d3NodesFor`).
   escuro.
 - `tests/blocos3d3-access.test.ts`: a chave abre para qualquer usuário logado
   e só o valor `1` liga.
+- DXF 2D aberto no AutoCAD 2027 pelo console sem tela (`accoreconsole`), em
+  06/12: as 4 layers da camada (PLANTA, FRENTE, LATERAL, TEXTO), 7 entidades,
+  unidade metro (`INSUNITS` 6) e medidas certas.
 - **Falta**: importar de verdade no SketchUp, no Archicad 30 e no Revit (a
   tela do computador não respondeu à automação em 06/12); a geração paga de
   ponta a ponta pelo app.
