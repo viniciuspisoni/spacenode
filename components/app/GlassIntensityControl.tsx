@@ -42,9 +42,12 @@ interface GlassIntensityControlProps {
   /** Rail recolhida (mouse saiu da sidebar) — fecha o popover junto, senão
    *  ele fica flutuando sem o botão que o abriu (que já sumiu com opacity 0). */
   expanded: boolean
+  /** Troca o botão de vidro por outro acabamento (a sidebar do 3.0 usa contorno).
+   *  Com ele, a cor também fica por conta da classe. */
+  className?: string
 }
 
-export default function GlassIntensityControl({ expanded }: GlassIntensityControlProps) {
+export default function GlassIntensityControl({ expanded, className }: GlassIntensityControlProps) {
   const [openState, setOpen] = useState(false)
   const btnRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
@@ -140,12 +143,12 @@ export default function GlassIntensityControl({ expanded }: GlassIntensityContro
         ref={btnRef}
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="spn-glass spn-glass--raised"
+        className={className ?? 'spn-glass spn-glass--raised'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="Liquid Glass"
         title="Liquid Glass"
-        style={{
+        style={className ? undefined : {
           width: 30, height: 30, borderRadius: 999, flexShrink: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           color: open ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',

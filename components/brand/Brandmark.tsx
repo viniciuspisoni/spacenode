@@ -43,18 +43,24 @@ export function Brandmark({
   }
 
   // Largura inteira: com fração (ex.: 241,31 px) o navegador desliza o desenho entre
-  // pixels e as hastes finas do nome ficam moles em tela 1×. O viewBox mantém a proporção.
-  const width = Math.round((size * LOCKUP_WIDTH) / N_GRID);
+  // pixels e as hastes finas do nome ficam moles em tela 1×. A largura arredonda para
+  // cima e o viewBox cresce junto (só ganha respiro à direita), para a escala seguir
+  // exatamente size/64 nos dois eixos. Com o viewBox fixo em 351 o "meet" encolhia o
+  // desenho e o centralizava na vertical, tirando as hastes do N da grade de pixel.
+  // Em size 32 (escala 0,5) toda coordenada do N cai em pixel inteiro, em 1× e em 2×.
+  const width = Math.ceil((size * LOCKUP_WIDTH) / N_GRID);
+  const viewBoxWidth = Number(((width * N_GRID) / size).toFixed(4));
   return (
     <svg
       width={width}
       height={size}
-      viewBox={`0 0 ${LOCKUP_WIDTH} ${N_GRID}`}
+      viewBox={`0 0 ${viewBoxWidth} ${N_GRID}`}
       fill={color}
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       role="img"
       aria-label={title}
+      shapeRendering="geometricPrecision"
       style={{ display: 'block', flexShrink: 0, overflow: 'visible' }}
     >
       <path d={N_PRINCIPAL.apoioEsquerdo} />
