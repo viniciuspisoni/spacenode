@@ -15,13 +15,18 @@ import type { HistoryListResponse, RenderItem } from '@/lib/history/list-types'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { HistoryClient } from './HistoryClient'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export default async function HistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; item?: string }>
 }) {
   const sp = await searchParams
   const initialTab: HistoryTab = isHistoryTab(sp.tab) ? sp.tab : 'renders'
+  // ?item=<id do render>: o clique num aviso (Web Push) abre o detalhe direto.
+  // A permissão é a do próprio detalhe (/api/history/detail).
+  const initialItem = typeof sp.item === 'string' && UUID_RE.test(sp.item) ? sp.item : null
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -112,6 +117,7 @@ export default async function HistoryPage({
       authors={authors}
       currentUserId={user.id}
       teamView={scope.kind === 'workspace'}
+      initialItem={initialItem}
     />
   )
 }

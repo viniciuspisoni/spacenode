@@ -14,6 +14,9 @@
 //      foto/render/print, PNG para desenho técnico → Histórico
 //   6. falha depois do débito = estorno total. Os uploads no fal repetem até
 //      3 vezes em erro passageiro antes de contar como falha
+//   7. saída em 4K/8K (a que demora): aviso por Web Push, se o usuário ativou,
+//      depois da resposta. Pronto abre o item no Histórico; falha avisa o
+//      estorno. Ver lib/push/send.
 //
 // O Ampliar clássico (/api/upscale) segue intacto: o plugin do SketchUp e
 // /app/upscale?classico=1 continuam nele.
@@ -30,6 +33,8 @@ import { DIRECT_UPLOAD_AREAS, downloadDirectUpload } from '@/lib/storage/direct-
 import { normalizeSource, type NormalizeNote } from '@/lib/upscale/normalize-source'
 import { classifySource, type SourceStats } from '@/lib/upscale/classify-source'
 import type { SourceKind } from '@/lib/upscale/types'
+import { isLongUpscale, upscaleFailedPush, upscaleReadyPush } from '@/lib/push/payload'
+import { deferPushToUser } from '@/lib/push/send'
 import { canUseUpscale3 } from '@/lib/upscale3/access'
 import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Format } from '@/lib/upscale3/config'
 import { runUpscale3, Upscale3Error, uploadToFal } from '@/lib/upscale3/engines'
@@ -99,6 +104,8 @@ export async function POST(req: NextRequest) {
   const engine = chooseUpscale3Engine(sourceKind, input, factor)
   const format = upscale3Format(sourceKind)
   const nodes = UPSCALE3_NODES
+  // Mesma regra da tela para oferecer os avisos (lib/push/payload).
+  const notify = isLongUpscale(resultDims(input, factor))
 
   // No 4× acima de 2048 px: reduz antes, para a saída caber exato nos 8192 px
   // (é o que leva os renders em retrato do 3.0 a 8K). PNG para não somar perda
@@ -194,11 +201,20 @@ export async function POST(req: NextRequest) {
         total_duration_ms: ms,
       },
     }
-    const ins = await admin.from('renders').insert({ ...row, duration_ms: ms } as never)
+    const idOf = (data: unknown) => (data as { id?: string } | null)?.id ?? null
+    let renderId: string | null = null
+    const ins = await admin.from('renders').insert({ ...row, duration_ms: ms } as never).select('id').single()
     if (ins.error && (ins.error.code === 'PGRST204' || ins.error.code === '42703')) {
-      await admin.from('renders').insert(row as never)
+      renderId = idOf((await admin.from('renders').insert(row as never).select('id').single()).data)
     } else if (ins.error) {
       console.error('[upscale3] insert em renders falhou (imagem entregue sem Histórico):', ins.error.code, ins.error.message)
+    } else {
+      renderId = idOf(ins.data)
+    }
+
+    // Sem linha no Histórico não há para onde o aviso levar: não avisa.
+    if (notify && renderId) {
+      deferPushToUser(admin, user.id, upscaleReadyPush({ renderId, width: out.width, height: out.height }))
     }
 
     after(() => trackSecondTool(admin, req, user.id, 'ampliar'))
@@ -218,6 +234,7 @@ export async function POST(req: NextRequest) {
     const attempts = err instanceof Upscale3Error ? err.attempts : []
     console.error('[upscale3] falhou:', String((err as Error)?.message ?? err).slice(0, 300), JSON.stringify(attempts))
     const refunded = await refundNodes(admin, user.id, nodes, { module: 'upscale3', jobTable: 'renders' })
+    if (notify) deferPushToUser(admin, user.id, upscaleFailedPush(refunded ? nodes : 0))
     const timeout = /timeout/i.test(String((err as Error)?.message ?? ''))
     return NextResponse.json({
       code: timeout ? 'provider_timeout' : 'provider_failed',

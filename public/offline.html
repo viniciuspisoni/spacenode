@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a1a1a">
+<title>Sem conexão · SpaceNode</title>
+<!-- Mesmo anti-flash de tema do app/layout.tsx: a preferência está no
+     localStorage da mesma origem e continua legível offline. -->
+<script>try{var t=localStorage.getItem('theme');var light=t==='light'||((t===null||t==='system')&&window.matchMedia('(prefers-color-scheme: light)').matches);document.documentElement.classList.toggle('light',light)}catch(e){}</script>
+<!--
+  Fallback offline da PWA. É um HTML solto de propósito: o service worker o
+  guarda inteiro no cache e ele não pode depender de nenhum chunk do Next
+  (offline, /_next/static/* não resolve e a página chegaria sem estilo).
+  Tudo aqui é inline — só a fonte e a marca vêm de /public, e as duas são
+  pré-cacheadas junto com este arquivo (ver public/sw.js).
+-->
+<style>
+  @font-face {
+    font-family: 'Geist Offline';
+    src: url('/fonts/geist-latin.woff2') format('woff2');
+    font-weight: 100 900;
+    font-display: swap;
+  }
+  /* Mesmos tokens de app/globals.css, copiados porque esta página não pode
+     depender do CSS do Next (ver comentário do topo). */
+  :root {
+    --bg: #0a0a0a;
+    --ink: #f5f5f7;
+    --ink-2: #a1a1a6;
+    --ink-3: #6e6e73;
+    --line: rgba(255, 255, 255, 0.14);
+    --surface: rgba(255, 255, 255, 0.05);
+    --halo: rgba(255, 255, 255, 0.06);
+  }
+  html.light {
+    --bg: #fafafa;
+    --ink: #1a1a1a;
+    --ink-2: #424245;
+    --ink-3: #86868b;
+    --line: rgba(0, 0, 0, 0.15);
+    --surface: #f5f5f7;
+    --halo: rgba(0, 0, 0, 0.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Geist Offline', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  /* Mesma luz difusa do app: um halo frio atrás do conteúdo. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(120% 80% at 50% 0%, var(--halo), transparent 60%);
+    pointer-events: none;
+  }
+  main {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    text-align: center;
+  }
+  .mark { display: flex; justify-content: center; margin-bottom: 28px; }
+  h1 {
+    margin: 0 0 12px;
+    font-size: 26px;
+    font-weight: 560;
+    letter-spacing: -0.02em;
+  }
+  p {
+    margin: 0 auto;
+    max-width: 34ch;
+    font-size: 14.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+  button {
+    margin-top: 28px;
+    height: 42px;
+    padding: 0 22px;
+    border: 0.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  button:hover { filter: brightness(1.25); }
+  html.light button:hover { filter: brightness(0.96); }
+  button:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+  .status {
+    margin-top: 18px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--ink-3);
+    min-height: 16px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    main { animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark">
+    <svg width="56" height="56" viewBox="0 0 64 64" role="img" aria-label="SpaceNode" shape-rendering="geometricPrecision">
+      <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <line x1="16" y1="16" x2="16" y2="48"/>
+        <line x1="16" y1="16" x2="48" y2="48"/>
+        <line x1="48" y1="16" x2="48" y2="48"/>
+      </g>
+      <g fill="currentColor">
+        <circle cx="16" cy="16" r="3"/>
+        <circle cx="16" cy="48" r="3"/>
+        <circle cx="48" cy="48" r="3"/>
+        <circle cx="48" cy="16" r="3"/>
+      </g>
+    </svg>
+  </div>
+
+  <h1>Sem conexão</h1>
+  <p>
+    O SpaceNode gera as imagens na nuvem, então precisa de internet para
+    trabalhar. Seus projetos e o saldo de nodes continuam salvos — nada se
+    perde.
+  </p>
+
+  <button type="button" id="retry">Tentar de novo</button>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+</main>
+
+<script>
+  (function () {
+    var btn = document.getElementById('retry');
+    var status = document.getElementById('status');
+
+    function retry() {
+      if (!navigator.onLine) {
+        status.textContent = 'Ainda sem conexão.';
+        return;
+      }
+      status.textContent = 'Reconectando…';
+      location.reload();
+    }
+
+    btn.addEventListener('click', retry);
+    // Volta sozinho quando a rede reaparece — sem isso o usuário fica olhando
+    // para a página de erro depois que o wi-fi já voltou.
+    window.addEventListener('online', retry);
+
+    if (!navigator.onLine) status.textContent = 'Aguardando a rede voltar…';
+  })();
+</script>
+</body>
+</html>

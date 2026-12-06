@@ -64,6 +64,8 @@ interface Props {
   /** Histórico do ESCRITÓRIO (owner/admin): a grade traz a equipe inteira.
    *  Quem decide as linhas é o servidor (lib/history/scope.ts). */
   teamView:      boolean
+  /** Item aberto ao chegar (?item=), vindo do clique num aviso de Web Push. */
+  initialItem?:  string | null
 }
 
 // ── Abas ───────────────────────────────────────────────────────────────────────
@@ -154,7 +156,7 @@ type AskSpec =
   | { kind: 'alert';   title: string; message: string }
 
 export function HistoryClient({
-  initialTab, initialPage, folderCounts, credits, folders, authors, currentUserId, teamView,
+  initialTab, initialPage, folderCounts, credits, folders, authors, currentUserId, teamView, initialItem,
 }: Props) {
   const router = useRouter()
   const hydrated = useHydrated()
@@ -233,7 +235,18 @@ export function HistoryClient({
   }
 
   // ── Detalhe ──────────────────────────────────────────────────────────────────
-  const [detail, setDetail] = useState<{ kind: GenerationKind; id: string } | null>(null)
+  const [detail, setDetail] = useState<{ kind: GenerationKind; id: string } | null>(
+    () => initialItem ? { kind: 'render', id: initialItem } : null,
+  )
+  const closeDetail = () => {
+    setDetail(null)
+    // Veio de um aviso (?item=): tira o parâmetro para recarregar não reabrir.
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('item')) {
+      url.searchParams.delete('item')
+      window.history.replaceState(null, '', url.pathname + url.search)
+    }
+  }
 
   // ── Perguntas ────────────────────────────────────────────────────────────────
   // ask() devolve promessa — as chamadas leem como `if (!await confirm(…))`.
@@ -867,7 +880,7 @@ export function HistoryClient({
       )}
 
       {detail && (
-        <GenerationDetailDrawer kind={detail.kind} id={detail.id} onClose={() => setDetail(null)} />
+        <GenerationDetailDrawer kind={detail.kind} id={detail.id} onClose={closeDetail} />
       )}
 
       <MoveSheet
