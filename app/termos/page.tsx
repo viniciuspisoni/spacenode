@@ -1,7 +1,7 @@
 // /termos — Termos de Uso da SpaceNode.
 //
 // Conteúdo redigido para refletir o produto real (planos/nodes de
-// lib/plans.ts e lib/extra-nodes.ts, Stripe, workspaces, provedores de IA) e
+// lib/plans.ts e lib/extra-nodes.ts, Stripe e Asaas, workspaces, provedores de IA) e
 // proteger o operador: natureza ilustrativa das imagens (cláusulas 8–9),
 // indenização por conteúdo de terceiros (7), limitação de responsabilidade
 // (14) e arrependimento nos termos do CDC (6).
@@ -13,7 +13,13 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalShell, LegalSection, P, UL, LI, Callout, Strong } from '@/components/legal/LegalShell'
 import { LEGAL_CNPJ, LEGAL_NAME, SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_WHATSAPP_URL } from '@/lib/support'
-import { NODES_GRACE_DAYS, NODES_GRACE_DAYS_WRITTEN } from '@/lib/billing/nodes'
+import {
+  EXTRA_NODES_VALIDITY_MONTHS,
+  EXTRA_NODES_VALIDITY_MONTHS_WRITTEN,
+  NODES_GRACE_DAYS,
+  NODES_GRACE_DAYS_WRITTEN,
+  NODES_RULE_EFFECTIVE_LABEL,
+} from '@/lib/billing/nodes'
 
 export const metadata: Metadata = {
   title: 'Termos de Uso · SpaceNode',
@@ -22,7 +28,9 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 }
 
-const UPDATED_AT = '21 de outubro de 2026'
+// A última atualização é a regra de nodes de dezembro/2026: a data é a da
+// vigência dela, a mesma constante que o código usa (lib/billing/nodes.ts).
+const UPDATED_AT = NODES_RULE_EFFECTIVE_LABEL
 
 export default function TermosPage() {
   return (
@@ -38,9 +46,10 @@ export default function TermosPage() {
           usadas imediatamente na divulgação da SpaceNode, após o seu <Strong>aceite expresso da
           autorização da cláusula 8</Strong>.
           Os créditos do plano renovam todo mês e <Strong>acumulam enquanto a assinatura estiver
-          ativa</Strong>; após o cancelamento, o saldo restante fica disponível por mais{' '}
-          {NODES_GRACE_DAYS} dias. O plano anual é pago antecipadamente. Este resumo não substitui o
-          texto completo abaixo.
+          ativa</Strong>; quando ela termina, ao fim do período pago, o saldo do plano expira
+          (assinaturas iniciadas antes de {UPDATED_AT} mantêm o saldo por mais {NODES_GRACE_DAYS} dias).
+          Nodes extras comprados a partir dessa data valem {EXTRA_NODES_VALIDITY_MONTHS} meses. O plano
+          anual é pago antecipadamente. Este resumo não substitui o texto completo abaixo.
         </>
       }
     >
@@ -105,25 +114,34 @@ export default function TermosPage() {
           </LI>
           <LI>
             Os <Strong>nodes mensais</Strong>, incluídos no plano, <Strong>renovam mensalmente e
-            acumulam</Strong>: os nodes não utilizados em um ciclo permanecem no saldo e são somados
-            aos do ciclo seguinte, enquanto a assinatura estiver ativa.
+            acumulam, sem limite</Strong>: os nodes não utilizados em um ciclo permanecem no saldo e são
+            somados aos do ciclo seguinte, enquanto a assinatura estiver ativa.
           </LI>
           <LI>
-            <Strong>Encerrada a assinatura</Strong> — por cancelamento ou falta de pagamento —, o saldo de
-            nodes mensais já adquirido permanece disponível por <Strong>{NODES_GRACE_DAYS} ({NODES_GRACE_DAYS_WRITTEN})
-            dias corridos</Strong> contados do fim da assinatura. Terminado esse prazo, o saldo mensal
-            remanescente expira, sem direito a reembolso ou conversão.
+            <Strong>Encerrada a assinatura</Strong> — por cancelamento, falta de pagamento ou fim do
+            período contratado —, o saldo de nodes mensais remanescente <Strong>expira no momento em que
+            a assinatura termina</Strong>; no cancelamento, ao fim do período já pago. Não há prazo
+            adicional, e o saldo expirado não dá direito a reembolso ou conversão.
           </LI>
           <LI>
-            Se você <Strong>reativar ou contratar uma nova assinatura dentro desse prazo</Strong>, o saldo
-            acumulado é <Strong>preservado integralmente</Strong> e a expiração é cancelada. Caso essa nova
-            assinatura seja posteriormente encerrada, um novo prazo de {NODES_GRACE_DAYS} dias corridos
-            passa a contar a partir do novo encerramento.
+            <Strong>Assinaturas iniciadas antes de {UPDATED_AT}</Strong> seguem a regra anterior: encerrada
+            a assinatura, o saldo de nodes mensais permanece disponível por{' '}
+            <Strong>{NODES_GRACE_DAYS} ({NODES_GRACE_DAYS_WRITTEN}) dias corridos</Strong> contados do fim
+            dela e expira depois desse prazo. Se você contratar uma nova assinatura dentro do prazo, o
+            saldo acumulado é <Strong>preservado integralmente</Strong>, e a nova assinatura segue a regra
+            do item anterior. Vale a data de início da assinatura encerrada: trocas de plano dentro da
+            mesma assinatura não mudam essa data, e a passagem do plano mensal para o anual é uma nova
+            contratação.
           </LI>
           <LI>
-            Os <Strong>nodes extras</Strong> são créditos avulsos, comprados separadamente ou recebidos por indicação, <Strong>sem prazo
-            de validade</Strong>, disponíveis conforme as condições do seu plano. O consumo utiliza primeiro
-            os nodes mensais e, depois, os nodes extras.
+            Os <Strong>nodes extras</Strong> são créditos avulsos, comprados separadamente ou recebidos por
+            indicação. Os adquiridos a partir de {UPDATED_AT} <Strong>valem{' '}
+            {EXTRA_NODES_VALIDITY_MONTHS} ({EXTRA_NODES_VALIDITY_MONTHS_WRITTEN}) meses</Strong> contados da
+            compra ou do recebimento e podem ser usados mesmo sem assinatura ativa até o vencimento;
+            vencido o prazo, o saldo remanescente expira, sem direito a reembolso ou conversão. Os
+            adquiridos antes dessa data <Strong>não têm prazo de validade</Strong>. A compra de nodes
+            extras está disponível para assinantes de plano pago. O consumo utiliza primeiro os nodes
+            mensais e, depois, os nodes extras, começando pelos que vencem antes.
           </LI>
           <LI>
             No programa de indicações, quem compartilha seu link recebe <Strong>200 nodes</Strong> quando
@@ -140,7 +158,10 @@ export default function TermosPage() {
           </LI>
           <LI>
             No <Strong>plano anual</Strong>, o valor total é cobrado antecipadamente e o compromisso é de 12
-            meses, com os nodes liberados em ciclos mensais.
+            meses, com os nodes liberados em ciclos mensais. Na desistência dentro do prazo legal
+            (cláusula 6), os nodes liberados pelo contrato anual são retirados do saldo; o saldo de nodes
+            mensais que restar volta ao prazo que tinha antes da contratação, se havia um, e, caso
+            contrário, segue a regra de encerramento deste item.
           </LI>
           <LI>
             Preços, planos e a tabela de consumo por ferramenta podem ser alterados. Alterações não são
@@ -154,23 +175,28 @@ export default function TermosPage() {
       <LegalSection n={6} title="Pagamentos, cancelamento e reembolso">
         <UL>
           <LI>
-            Os pagamentos são processados pela <Strong>Stripe</Strong>. Não armazenamos os dados completos do
-            seu cartão.
+            Os pagamentos são processados pela <Strong>Stripe</Strong>, na assinatura mensal no cartão, e pelo{' '}
+            <Strong>Asaas</Strong>, no plano anual e nos nodes extras, no Pix ou no cartão. Não armazenamos os
+            dados completos do seu cartão.
           </LI>
           <LI>
             Você pode cancelar a assinatura a qualquer momento no painel, sem burocracia. O acesso aos
-            recursos do plano permanece até o fim do período já pago, e não há novas cobranças. Os nodes
-            mensais acumulados seguem disponíveis por {NODES_GRACE_DAYS} dias após o fim da assinatura,
-            conforme a cláusula 5.
+            recursos do plano permanece até o fim do período já pago, e não há novas cobranças. Nesse
+            momento o saldo de nodes mensais expira, conforme a cláusula 5 (nas assinaturas iniciadas
+            antes de {UPDATED_AT}, ele segue disponível por mais {NODES_GRACE_DAYS} dias).
           </LI>
           <LI>
-            No plano anual, o cancelamento interrompe a renovação ao fim dos 12 meses contratados; o
-            pagamento antecipado corresponde ao compromisso anual.
+            No <Strong>plano anual</Strong>, o valor do ano é pago de uma vez, no Pix ou no cartão, à vista ou
+            em até 12 parcelas sem juros, e corresponde ao compromisso de 12 meses. O plano anual{' '}
+            <Strong>não renova sozinho</Strong>: ao fim dos 12 meses, para continuar, basta contratar de novo.
+            Passado o prazo de arrependimento, não há reembolso proporcional dos meses não usados, e as
+            parcelas no cartão seguem sendo cobradas normalmente.
           </LI>
           <LI>
             <Strong>Direito de arrependimento:</Strong> em contratações realizadas pela internet, você pode
             desistir em até 7 (sete) dias corridos a contar da contratação, nos termos do art. 49 do Código
-            de Defesa do Consumidor, com reembolso do valor pago.
+            de Defesa do Consumidor, com reembolso do valor pago. No pagamento parcelado, o estorno alcança
+            todas as parcelas.
           </LI>
           <LI>
             Fora das hipóteses previstas em lei ou nestes Termos, os valores pagos não são reembolsáveis —
@@ -178,7 +204,8 @@ export default function TermosPage() {
           </LI>
           <LI>
             Em caso de falha ou estorno de pagamento, os recursos pagos podem ser suspensos até a
-            regularização.
+            regularização. No estorno ou na contestação de uma compra, os nodes concedidos por ela são
+            retirados do saldo.
           </LI>
         </UL>
       </LegalSection>

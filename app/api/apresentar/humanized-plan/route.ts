@@ -6,9 +6,12 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { DIRECT_UPLOAD_AREAS, downloadDirectUpload } from '@/lib/storage/direct-upload'
 import { getPayerId } from '@/lib/workspaces/context'
 import { refundNodes } from '@/lib/billing/refund-nodes'
-import { APRESENTAR_TOOLS } from '@/lib/apresentar/config'
-import { buildHumanizedPlanPrompt } from '@/lib/apresentar/prompts'
-import { getFalEndpoint, getNodesCost, type EngineId, type Resolution } from '@/lib/engines'
+import { APRESENTAR_TOOLS, apresentarToolNodes } from '@/lib/apresentar/config'
+import { buildHumanizedPlanPrompt, type HumanizedPlanPromptInput } from '@/lib/apresentar/prompts'
+import { getFalEndpoint, type EngineId, type Resolution } from '@/lib/engines'
+import { canUsePlanta3 } from '@/lib/planta3/access'
+import { PLANTA3_DEFAULT_ENGINE, PLANTA3_ENGINES, isPlanta3EngineId, planta3Nodes, type Planta3EngineId } from '@/lib/planta3/config'
+import { runPlanta3 } from '@/lib/planta3/generate'
 import { generateImage, type GenerateImageResult } from '@/lib/ai/image-provider'
 import { computeGeometryScore, buildEdgeMapPng, type GeometryScoreBreakdown } from '@/lib/ai/fidelity/geometry-score'
 import { getFidelityAttemptParams } from '@/lib/ai/fidelity/render-only'
@@ -58,6 +61,18 @@ function getPlanFidelityConfig(): { enabled: boolean; minScore: number; maxAttem
 //   6. fal.subscribe(falEndpoint, ...) com timeout race
 //   7. Insert em `renders` com config_snapshot { tool, ... }
 //   8. Refund best-effort em falha pós-débito
+//
+// Planta Humanizada 3.0 (lib/planta3): o MESMO pipeline até o débito, com
+// `version: 3` no corpo. Só passa com PLANTA3_ENABLED=1 E equipe interna
+// (lib/planta3/access) — para qualquer outro, pedir o 3.0 dá 404 antes de
+// baixar a imagem ou cobrar. Muda depois do débito: motor do catálogo 3.0
+// (`engine`), prompt 3.0 e portão de tinta no lugar do geometry score
+// (lib/planta3/generate). Sem `version: 3` nada muda: o site e o plugin do
+// SketchUp seguem na 2.x.
+//
+// Preço: a tela manda `expectedNodes` (o número que mostrou). Se não bater
+// com o que esta rota vai cobrar, 409 ANTES do débito — o usuário nunca paga
+// um valor diferente do que viu. Quem não manda (plugin) não é checado.
 
 const TOOL = APRESENTAR_TOOLS.humanized_plan
 
@@ -65,6 +80,19 @@ const TOOL = APRESENTAR_TOOLS.humanized_plan
 const VALID_PROJECT_TYPES: HumanizedPlanProjectType[] = ['apartamento','casa','comercial','corporativo','paisagismo']
 const VALID_STYLES:        HumanizedPlanStyle[]       = ['clean_tecnico','imobiliario_premium','editorial_minimalista','aquarelado','contemporaneo']
 const VALID_LEVELS:        HumanizedPlanLevel[]       = ['leve','equilibrado','completo']
+
+/** 2 = Planta 2.x (padrão), 3 = Planta 3.0. Qualquer outro valor vira 2. */
+function parseVersion(v: unknown): 2 | 3 {
+  return v === 3 || v === '3' ? 3 : 2
+}
+
+/** Inteiro positivo ou null (campo ausente/inválido não é checado). */
+function parseExpectedNodes(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+const notFound = () => NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
 
 export async function POST(req: NextRequest) {
   // getRequestUser em vez do cookie puro: é o mesmo portão do /api/generate e
@@ -77,6 +105,7 @@ export async function POST(req: NextRequest) {
 
   let debited = false
   let nodesToCharge = 0
+  let version: 2 | 3 = 2
   let inputUrl: string | undefined
   let outputUrl: string | undefined
 
@@ -93,10 +122,18 @@ export async function POST(req: NextRequest) {
     let level:       string | null = null
     let optionsRaw:  string | null = null
     let additionalInstructionsRaw: string | null = null
+    let engineRaw:   unknown = null
+    let expectedNodes: number | null = null
 
     if (isJson) {
       const body = await req.json().catch(() => null) as Record<string, unknown> | null
       if (!body) return NextResponse.json({ error: 'Corpo inválido' }, { status: 400 })
+
+      version       = parseVersion(body.version)
+      engineRaw     = body.engine ?? null
+      expectedNodes = parseExpectedNodes(body.expectedNodes)
+      // Portão do 3.0 antes de baixar qualquer coisa.
+      if (version === 3 && !(await canUsePlanta3(admin, user))) return notFound()
 
       const sourceKey = typeof body.sourceKey === 'string' ? body.sourceKey : ''
       if (!sourceKey) return NextResponse.json({ error: 'Imagem obrigatória' }, { status: 400 })
@@ -116,6 +153,10 @@ export async function POST(req: NextRequest) {
       additionalInstructionsRaw = typeof body.additionalInstructions === 'string' ? body.additionalInstructions : null
     } else {
       const formData = await req.formData()
+      version       = parseVersion(formData.get('version'))
+      engineRaw     = formData.get('engine')
+      expectedNodes = parseExpectedNodes(formData.get('expectedNodes'))
+      if (version === 3 && !(await canUsePlanta3(admin, user))) return notFound()
       imageFile   = formData.get('image')       as File   | null
       projectType = formData.get('projectType') as string | null
       style       = formData.get('style')       as string | null
@@ -149,10 +190,25 @@ export async function POST(req: NextRequest) {
     if (!TOOL.engine || !TOOL.resolution) {
       return NextResponse.json({ error: 'Ferramenta não configurada' }, { status: 500 })
     }
+    let engine3: Planta3EngineId | null = null
+    if (version === 3) {
+      const e = engineRaw === null || engineRaw === '' ? PLANTA3_DEFAULT_ENGINE : engineRaw
+      if (!isPlanta3EngineId(e)) return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
+      engine3 = e
+    }
     const engine     = TOOL.engine     as EngineId
     const resolution = TOOL.resolution as Resolution
-    nodesToCharge    = getNodesCost(engine, resolution)
+    // A mesma função que a tela usa para mostrar o preço (2.x: apresentarToolNodes;
+    // 3.0: planta3Nodes). Nunca um número escrito aqui.
+    nodesToCharge    = engine3 ? planta3Nodes(engine3) : apresentarToolNodes(TOOL)
     const falEndpoint = getFalEndpoint(engine)
+
+    if (expectedNodes !== null && expectedNodes !== nodesToCharge) {
+      return NextResponse.json(
+        { error: `O custo desta geração mudou para ${nodesToCharge} nodes. Recarregue a página e confira antes de gerar.`, nodes: nodesToCharge },
+        { status: 409 },
+      )
+    }
 
     // ── Débito atômico ────────────────────────────────────────────────────────
     const { error: debitError } = await admin.rpc('consume_workspace_nodes', {
@@ -178,6 +234,12 @@ export async function POST(req: NextRequest) {
       level:       level       as HumanizedPlanLevel,
       options,
       additionalInstructions,
+    }
+
+    if (engine3) {
+      return await generatePlanta3({
+        admin, userId: user.id, imageFile, engine: engine3, promptInput, nodesCharged: nodesToCharge,
+      })
     }
 
     inputUrl = await fal.storage.upload(imageFile)
@@ -383,7 +445,7 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     // ── Refund best-effort ────────────────────────────────────────────────────
     if (debited && nodesToCharge > 0) {
-      await refundNodes(admin, user.id, nodesToCharge, { module: 'apresentar/humanized-plan' })
+      await refundNodes(admin, user.id, nodesToCharge, { module: version === 3 ? 'apresentar/planta3' : 'apresentar/humanized-plan' })
     }
 
     const e = err as { status?: number; body?: unknown; message?: string; isFalTimeout?: boolean }
@@ -397,4 +459,122 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: userMessage }, { status: 500 })
   }
+}
+
+// ── Planta Humanizada 3.0 (depois do débito; erro aqui sobe para o estorno) ──
+
+async function generatePlanta3(args: {
+  admin:        ReturnType<typeof createAdminClient>
+  userId:       string
+  imageFile:    File
+  engine:       Planta3EngineId
+  promptInput:  HumanizedPlanPromptInput
+  nodesCharged: number
+}): Promise<NextResponse> {
+  const { admin, userId, imageFile, engine, promptInput, nodesCharged } = args
+  const spec = PLANTA3_ENGINES[engine]
+
+  // Mesmo upload da 2.x: o original vai para o storage da fal (URL pública que
+  // Vertex, ModelArk e fal conseguem ler) e o buffer fica para o portão.
+  const inputUrl = await fal.storage.upload(imageFile)
+  const originalBuffer = Buffer.from(await imageFile.arrayBuffer())
+
+  const result = await runPlanta3({
+    engine,
+    inputUrl,
+    originalBuffer,
+    promptInput,
+    userId,
+    uploadPng: (png, name) => fal.storage.upload(new File([new Uint8Array(png)], name, { type: 'image/png' })),
+  })
+  const outputUrl = result.gen.images[0]?.url
+  if (!outputUrl) throw new Error('Provider não retornou imagem')
+
+  const generation = {
+    engine,
+    endpoint:       spec.falEndpoint,
+    provider:       result.gen.provider,
+    provider_model: result.gen.providerModel,
+    fallback_used:  result.gen.fallbackUsed,
+    attempts:       result.attempts.length,
+    ink_score:      result.inkScore,
+    est_usd:        Math.round(result.estUsd * 10_000) / 10_000,
+    total_ms:       result.totalMs,
+  }
+
+  const insertResult = await admin
+    .from('renders')
+    .insert({
+      user_id:         userId,
+      input_url:       inputUrl,
+      output_url:      outputUrl,
+      prompt:          result.prompt,
+      ambient:         'planta humanizada',
+      style:           promptInput.style,
+      lighting:        promptInput.level,
+      engine:          spec.dbEngine,
+      resolution:      '2k',
+      nodes_charged:   nodesCharged,
+      fal_request_id:  result.gen.requestId,
+      status:          'completed',
+      completed_at:    new Date().toISOString(),
+      duration_ms:     result.totalMs,
+      config_snapshot: {
+        tool:        TOOL.id,
+        module:      'apresentar',
+        planta3:     true,
+        engine3:     engine,
+        projectType: promptInput.projectType,
+        style:       promptInput.style,
+        level:       promptInput.level,
+        options:     promptInput.options,
+        additionalInstructions: promptInput.additionalInstructions ?? null,
+        generation,
+        fidelity: {
+          gate:         'ink',
+          gate_enabled: result.gate.enabled,
+          min_score:    result.gate.minScore,
+          max_attempts: result.gate.maxAttempts,
+          final_score:  result.inkScore,
+          attempts:     result.attempts,
+        },
+      },
+    })
+    .select('id')
+    .single()
+
+  if (insertResult.error) {
+    console.error('[apresentar/planta3] DB INSERT falhou (imagem gerada — investigar):', {
+      error: insertResult.error, userId, outputUrl,
+    })
+  }
+
+  const payerId = (await getPayerId(admin, userId)) ?? userId
+  const { data: balance } = await admin
+    .from('user_node_balance')
+    .select('plan_balance, lumen_balance, total_balance')
+    .eq('user_id', payerId)
+    .single()
+
+  return NextResponse.json({
+    url:              outputUrl,
+    originalUrl:      inputUrl,
+    renderId:         insertResult.data?.id ?? null,
+    creditsRemaining: balance?.total_balance ?? 0,
+    planBalance:      balance?.plan_balance  ?? 0,
+    extraBalance:     balance?.lumen_balance ?? 0,
+    nodesCharged,
+    version:          3,
+    engine,
+    prompt:           result.prompt,
+    // Só equipe chega aqui (lib/planta3/access): o teste cego lê latência,
+    // tentativas e custo estimado direto da resposta da rota real.
+    generation: {
+      ...generation,
+      attemptLog: result.attempts.map(a => ({
+        attempt: a.attempt, provider: a.provider, hedgeUsed: a.hedgeUsed, edgeMapUsed: a.edgeMapUsed,
+        latencyMs: a.latencyMs, inkScore: a.ink?.score ?? null, usd: Math.round(a.usd * 10_000) / 10_000,
+      })),
+    },
+  })
 }

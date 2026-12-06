@@ -41,13 +41,24 @@ const META_KEYS = new Set([
   // First-image pilot: scalars only; never prompts, image data or receipts.
   'experiment', 'case_id', 'request_id', 'model', 'qa', 'stage', 'proposal', 'cost_estimate_usd', 'render_id', 'config_changed',
   'attempts', 'recovered_from', 'retry_budget', 'cost_estimate_complete',
+  // Modelo pelo AI Gateway (copiloto e ajuda): nível, custo medido, teto diário
+  'tier', 'cost_usd', 'ai_capped',
+  // Autopiloto (soma do limite diário em getAutoSpentToday) e público do copiloto
+  'auto', 'access',
 ])
+/**
+ * Escritas só pelo servidor (custo, teto de IA, autopiloto, público); o painel
+ * não pode forjar. `auto` sem a lista acima sumia e o limite diário do
+ * autopiloto nunca disparava.
+ */
+const SERVER_MODEL_KEYS = new Set(['tier', 'cost_usd', 'ai_capped', 'auto', 'access'])
 const PILOT_SERVER_KEYS = new Set(['experiment', 'case_id', 'request_id', 'model', 'qa', 'stage', 'proposal', 'cost_estimate_usd', 'render_id', 'config_changed', 'attempts', 'recovered_from', 'retry_budget', 'cost_estimate_complete'])
 
 /** Public panel telemetry cannot impersonate the signed pilot experiment. */
 export function sanitizeClientEventMeta(meta: unknown) {
   const out = sanitizeEventMeta(meta)
   for (const key of PILOT_SERVER_KEYS) delete out[key]
+  for (const key of SERVER_MODEL_KEYS) delete out[key]
   if (out.source === 'first-image-pilot') delete out.source
   return out
 }

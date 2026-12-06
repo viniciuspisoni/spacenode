@@ -21,7 +21,7 @@ export interface RequestContext {
   planId: string | null
   planName: string | null
   balance: number | null
-  /** Nodes extras (avulsos, sem validade). */
+  /** Nodes extras (avulsos; 12 meses desde a regra de dezembro/2026). */
   extras: number | null
   attachment: NodiAttachment | null
   journey?: NodiJourney

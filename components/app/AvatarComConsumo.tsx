@@ -2,8 +2,9 @@
 
 // Avatar com anel de consumo no rodapé da Sidebar.
 // SVG: 2 círculos (track + arc dinâmico via stroke-dasharray).
-// Cor por estado: saudável/atenção/crítico/zerado.
+// Cor por estado: saudável (neutro) / atenção / crítico / zerado.
 // Click → popover com mini-chart de uso, projeção, links pra planos/avulso.
+// Visual do 3.0: estilos em Sidebar.module.css (os tokens --sb-* vêm da barra).
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -11,6 +12,7 @@ import { getBalanceState, BALANCE_COLORS, type BalanceState } from '@/lib/spaces
 import type { PlanId } from '@/lib/plans'
 import { getPlanDisplayName } from '@/lib/plan-display'
 import { graceDaysLeft } from '@/lib/billing/nodes'
+import styles from './Sidebar.module.css'
 
 interface Props {
   userName:   string
@@ -19,13 +21,20 @@ interface Props {
   // saldo carregado do server pra primeira render (sem flicker)
   initialPlanBalance: number
   initialPlanTotal:   number
-  /** Nodes extras (avulsos, sem validade). */
+  /** Nodes extras (avulsos; 12 meses desde a regra de dezembro/2026). */
   initialExtraBalance: number
   initialPlanId:      PlanId
 }
 
 const RADIUS         = 18
 const CIRCUMFERENCE  = 2 * Math.PI * RADIUS  // ~113.10
+
+const nf = new Intl.NumberFormat('pt-BR')
+
+/** Saudável é neutro (segue o tema); aviso e erro usam a cor semântica só no apoio. */
+function stateColor(state: BalanceState): string {
+  return state === 'saudavel' ? 'var(--sb-ring)' : BALANCE_COLORS[state]
+}
 
 export function AvatarComConsumo({
   userName, userAvatar, expanded,
@@ -37,7 +46,7 @@ export function AvatarComConsumo({
   const [extraBalance, setExtraBalance] = useState(initialExtraBalance)
   const [planId, setPlanId]             = useState<PlanId>(initialPlanId)
   // Preenchido só depois de um cancelamento: prazo em que o saldo acumulado
-  // ainda pode ser gasto (90 dias). Chega do /api/users/me/balance, não do
+  // ainda pode ser gasto (o fim, ou 90 dias para assinaturas antigas). Chega do /api/users/me/balance, não do
   // server render (o popover só abre depois do primeiro refresh).
   const [nodesExpireAt, setNodesExpireAt] = useState<string | null>(null)
   const [usageDays, setUsageDays]       = useState<{ day: string; nodes: number }[]>([])
@@ -81,52 +90,45 @@ export function AvatarComConsumo({
     function onDoc(e: MouseEvent) {
       if (!popoverRef.current?.contains(e.target as Node)) setOpen(false)
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false)
+    }
     document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   const daysUntilEmpty =
     avgPerDay > 0 && planBalance > 0 ? Math.ceil(planBalance / avgPerDay) : null
 
   return (
-    <div style={{ position: 'relative' }} ref={popoverRef}>
+    <div className={styles.user} ref={popoverRef}>
       <button
+        type="button"
         onClick={() => setOpen(o => !o)}
-        className={expanded ? 'spn-glass spn-glass--raised' : undefined}
-        style={{
-          display: 'flex', alignItems: 'center', justifyContent: expanded ? 'flex-start' : 'center', gap: 10,
-          padding: expanded ? '0 10px' : 0,
-          height: 38,
-          borderRadius: 'var(--r-inner)',
-          background: expanded ? undefined : 'transparent',
-          border: expanded ? undefined : '0.5px solid transparent',
-          width: expanded ? '100%' : 42,
-          textAlign: 'left',
-        }}
+        className={styles.userBtn}
+        aria-expanded={open && expanded}
+        aria-label={`${userName}: ${nf.format(planBalance + extraBalance)} nodes. Ver saldo`}
       >
-        <AvatarRing
-          state={state}
-          ratio={ratio}
-          arcLen={arcLen}
-          noQuota={planTotal <= 0}
-          userAvatar={userAvatar}
-          initials={initials}
-        />
-        <div style={{ opacity: expanded ? 1 : 0, transition: 'opacity 0.18s', minWidth: 0, overflow: 'hidden', flex: 1 }}>
-          <div style={{
-            fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 600,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-          }}>
-            {userName}
-          </div>
-          <div style={{
-            fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase',
-            color: 'var(--color-text-tertiary)', marginTop: 2,
-            display: 'flex', alignItems: 'center', gap: 6,
-          }}>
-            <span>{planBalance + extraBalance} nodes</span>
-          </div>
-        </div>
+        <span className={styles.ringBox}>
+          <AvatarRing
+            state={state}
+            ratio={ratio}
+            arcLen={arcLen}
+            noQuota={planTotal <= 0}
+            userAvatar={userAvatar}
+            initials={initials}
+          />
+        </span>
+        <span className={`${styles.userText} ${styles.reveal}`} aria-hidden>
+          <span className={styles.userName}>{userName}</span>
+          <span className={styles.userNodes}>
+            <strong>{nf.format(planBalance + extraBalance)}</strong> nodes
+          </span>
+        </span>
         {showUpgradePill && expanded && (
           <UpgradePill state={state} />
         )}
@@ -159,54 +161,43 @@ function AvatarRing({ state, ratio, arcLen, noQuota, userAvatar, initials }: {
   userAvatar: string | null
   initials:   string
 }) {
-  const color = BALANCE_COLORS[state]
+  const color = stateColor(state)
   const showDot = !noQuota && state !== 'zerado' && ratio > 0.001
-  // "Node" indicador na ponta do arco — começa às 12h, sentido horário.
+  // "Node" na ponta do arco — começa às 12h, sentido horário.
   const angle = 2 * Math.PI * Math.min(1, ratio)
   const dotX = 21 + RADIUS * Math.sin(angle)
   const dotY = 21 - RADIUS * Math.cos(angle)
   return (
-    <div style={{ position: 'relative', width: 42, height: 42, flexShrink: 0 }}>
-      <svg width="42" height="42" viewBox="0 0 42 42" style={{ overflow: 'visible' }}>
-        {noQuota ? (
-          /* Sem cota mensal (conta gratuita): anel verde sutil e decorativo. */
-          <circle cx="21" cy="21" r={RADIUS}
-            fill="none"
-            stroke="var(--color-accent-glow)"
-            strokeWidth="2.5" />
-        ) : (
+    <span style={{ position: 'relative', display: 'block', width: 42, height: 42, flexShrink: 0 }}>
+      <svg width="42" height="42" viewBox="0 0 42 42" style={{ display: 'block', overflow: 'visible' }} aria-hidden>
+        {/* trilho: o filete da barra */}
+        <circle cx="21" cy="21" r={RADIUS}
+          fill="none"
+          stroke="var(--sb-line)"
+          strokeWidth="2" />
+        {!noQuota && (
           <>
-            {/* track */}
-            <circle cx="21" cy="21" r={RADIUS}
-              fill="none"
-              stroke="var(--color-surface-hover)"
-              strokeWidth="3" />
-            {/* arc */}
             <circle cx="21" cy="21" r={RADIUS}
               fill="none"
               stroke={color}
-              strokeWidth="3"
+              strokeWidth="2"
               strokeLinecap="round"
               strokeDasharray={`${arcLen} ${CIRCUMFERENCE - arcLen}`}
               transform="rotate(-90 21 21)"
               style={{ transition: 'stroke-dasharray 600ms ease-out, stroke 300ms' }} />
-            {/* node luminoso na ponta do arco */}
             {showDot && (
-              <>
-                <circle cx={dotX} cy={dotY} r="3"
-                  fill={color}
-                  style={{ filter: `drop-shadow(0 0 4px ${color})`, transition: 'cx 600ms ease-out, cy 600ms ease-out, fill 300ms' }} />
-                <circle cx={dotX} cy={dotY} r="1.2"
-                  fill="#fff" opacity="0.95"
-                  style={{ transition: 'cx 600ms ease-out, cy 600ms ease-out' }} />
-              </>
+              <circle cx={dotX} cy={dotY} r="2.75"
+                fill={color}
+                stroke="var(--sb-bg)"
+                strokeWidth="1.5"
+                style={{ transition: 'cx 600ms ease-out, cy 600ms ease-out, fill 300ms' }} />
             )}
           </>
         )}
       </svg>
-      <div style={{
-        position: 'absolute', inset: 5, borderRadius: '50%',
-        background: 'var(--color-surface-hover)',
+      <span style={{
+        position: 'absolute', inset: 6, borderRadius: '50%',
+        background: 'var(--sb-hover)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         overflow: 'hidden',
       }}>
@@ -215,12 +206,12 @@ function AvatarRing({ state, ratio, arcLen, noQuota, userAvatar, initials }: {
           <img src={userAvatar} alt=""
                style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         ) : (
-          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-text-primary)', letterSpacing: '0.02em' }}>
+          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--sb-ink)', letterSpacing: '0.02em' }}>
             {initials}
           </span>
         )}
-      </div>
-    </div>
+      </span>
+    </span>
   )
 }
 
@@ -232,27 +223,10 @@ function UpgradePill({ state }: { state: BalanceState }) {
     <Link
       href="/app/billing"
       onClick={(e) => e.stopPropagation()}
-      className={isCritical ? 'avatar-upgrade-pulse' : undefined}
-      style={{
-        fontSize: 9, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-        color: BALANCE_COLORS[state], background: `${BALANCE_COLORS[state]}1F`,
-        padding: '3px 7px', borderRadius: 5,
-        flexShrink: 0,
-      }}
+      className={`${styles.upgrade} ${isCritical ? styles.upgradeCritical : ''}`}
     >
+      <span className={styles.upgradeDot} style={{ background: BALANCE_COLORS[state] }} aria-hidden />
       Upgrade
-      <style>{`
-        @keyframes avatarUpgradePulse {
-          0%, 100% { opacity: 0.85; }
-          50%      { opacity: 1; }
-        }
-        .avatar-upgrade-pulse {
-          animation: avatarUpgradePulse 3s ease-in-out infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .avatar-upgrade-pulse { animation: none; }
-        }
-      `}</style>
     </Link>
   )
 }
@@ -278,73 +252,54 @@ function BalancePopover({ planId, planBalance, planTotal, extraBalance, graceDay
   const stateLabel: Record<BalanceState, string> = {
     saudavel: 'Saudável', atencao: 'Atenção', critico: 'Crítico', zerado: 'Zerado',
   }
-  // Conta gratuita não tem cota mensal: estado próprio (verde), em vez de "Zerado".
+  // Conta gratuita não tem cota mensal: estado próprio, em vez de "Zerado".
   // Na janela pós-cancelamento o que importa é o prazo, não a cota — o
   // usuário está tecnicamente no free, mas ainda gastando saldo de assinante.
-  const pillColor = inGrace ? BALANCE_COLORS.atencao : noQuota ? '#ffffff' : BALANCE_COLORS[state]
-  const pillLabel = inGrace ? 'Cortesia'             : noQuota ? 'Gratuito' : stateLabel[state]
+  const tagColor = inGrace ? BALANCE_COLORS.atencao : noQuota || state === 'saudavel' ? 'var(--sb-ink)' : BALANCE_COLORS[state]
+  const tagLabel = inGrace ? 'Cortesia'             : noQuota ? 'Gratuito' : stateLabel[state]
 
   return (
-    <div className="spn-glass spn-glass--chrome spn-popover" style={{
-      position: 'absolute', bottom: 56, left: 0,
-      width: 248, padding: 16, zIndex: 50,
-      borderRadius: 'var(--r-card)',
-      transformOrigin: 'bottom left',
-      display: 'flex', flexDirection: 'column', gap: 14,
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <div className="spn-field-label" style={{ fontSize: 9, marginBottom: 0 }}>
-            Plano {planName}
-          </div>
-          <div style={{
-            fontSize: 22, fontWeight: 500, color: 'var(--color-text-primary)', letterSpacing: '-0.02em', marginTop: 4,
-          }}>
-            {planBalance + extraBalance} <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)', fontWeight: 400 }}>nodes</span>
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
-            {inGrace
-              ? <>{planBalance} mensais expiram em {graceDays} dia{graceDays === 1 ? '' : 's'}{extraBalance > 0 && <> · {extraBalance} extras</>}</>
-              : noQuota
-                ? <>Sem assinatura ativa{extraBalance > 0 && <> · {extraBalance} extras</>}</>
-                : <>{planBalance} mensais acumulados{extraBalance > 0 && <> · {extraBalance} extras</>}</>}
-          </div>
+    <div className={styles.popover} role="dialog" aria-label="Saldo de nodes">
+      <div>
+        <div className={styles.popHead}>
+          <p className={styles.popEyebrow}>Plano {planName}</p>
+          <span className={styles.tag} style={{ color: tagColor }}>{tagLabel}</span>
         </div>
-        <span style={{
-          fontSize: 9, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-          color: pillColor, background: `${pillColor}1F`,
-          padding: '4px 8px', borderRadius: 5,
-        }}>
-          {pillLabel}
-        </span>
+        <p className={styles.popNumber} style={{ marginTop: 14 }}>
+          {nf.format(planBalance + extraBalance)}<span>nodes</span>
+        </p>
+        <p className={styles.popDetail}>
+          {inGrace
+            ? <>{nf.format(planBalance)} mensais expiram em {graceDays} dia{graceDays === 1 ? '' : 's'}{extraBalance > 0 && <> · {nf.format(extraBalance)} extras</>}</>
+            : noQuota
+              ? <>Sem assinatura ativa{extraBalance > 0 && <> · {nf.format(extraBalance)} extras</>}</>
+              : <>{nf.format(planBalance)} mensais acumulados{extraBalance > 0 && <> · {nf.format(extraBalance)} extras</>}</>}
+        </p>
       </div>
 
-      {/* Sparkline 7 dias */}
+      {/* Consumo dos últimos 7 dias */}
       <Sparkline days={usageDays} />
 
-      <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', lineHeight: 1.5 }}>
+      <p className={styles.popText}>
         {inGrace
           ? <>Reassine em até {graceDays} dia{graceDays === 1 ? '' : 's'} para manter o saldo acumulado.</>
           : daysUntilEmpty !== null
             ? <>No ritmo atual, zera em ~{daysUntilEmpty} dia{daysUntilEmpty === 1 ? '' : 's'}.</>
             : 'Sem consumo recente registrado.'}
-      </div>
+      </p>
       {!noQuota && (
-        <div style={{ fontSize: 10.5, color: 'var(--color-text-tertiary)', lineHeight: 1.5 }}>
+        <p className={styles.popNote}>
           O que não for usado no mês continua no saldo — nodes acumulam
           enquanto a assinatura estiver ativa.
-        </div>
+        </p>
       )}
 
-      <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
-        <Link href="/app/billing" onClick={onClose} className="spn-ghost"
-              style={{ flex: 1, textAlign: 'center', lineHeight: '34px', padding: 0, textDecoration: 'none' }}>
-          Comprar avulso
-        </Link>
-        {/* Era #1D9E75 literal — o verde que o contrato tirou da ação. */}
-        <Link href="/app/billing" onClick={onClose} className="spn-cta"
-              style={{ flex: 1, width: 'auto', minHeight: 34, fontSize: 11.5, padding: '0 12px', textDecoration: 'none' }}>
+      <div className={styles.popActions}>
+        <Link href="/app/billing" onClick={onClose} className={styles.pill}>
           Ver planos
+        </Link>
+        <Link href="/app/billing" onClick={onClose} className={styles.linkCta}>
+          Comprar avulso
         </Link>
       </div>
     </div>
@@ -353,36 +308,28 @@ function BalancePopover({ planId, planBalance, planTotal, extraBalance, graceDay
 
 function Sparkline({ days }: { days: { day: string; nodes: number }[] }) {
   if (days.length === 0) return (
-    <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', padding: '10px 0' }}>
-      Sem consumo nos últimos 7 dias.
-    </div>
+    <p className={styles.sparkEmpty}>Sem consumo nos últimos 7 dias.</p>
   )
   const max = Math.max(...days.map(d => d.nodes), 1)
   const todayLabel = new Date().toISOString().slice(0, 10)
   return (
     <div>
-      <div style={{
-        display: 'flex', alignItems: 'flex-end', gap: 4, height: 48,
-      }}>
+      <div className={styles.spark}>
         {days.map((d, i) => {
           const h = (d.nodes / max) * 100
           const isToday = d.day === todayLabel
           return (
-            <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-              <div style={{
-                width: '100%', height: `${Math.max(h, 4)}%`,
-                background: isToday ? 'var(--color-accent)' : 'var(--color-surface-hover)',
-                borderRadius: 2,
-                transition: 'height 0.4s',
-              }} title={`${d.day}: ${d.nodes} nodes`} />
+            <div key={i} className={styles.sparkCol}>
+              <div
+                className={`${styles.sparkBar} ${isToday ? styles.sparkToday : ''}`}
+                style={{ height: `${Math.max(h, 4)}%` }}
+                title={`${d.day}: ${nf.format(d.nodes)} nodes`}
+              />
             </div>
           )
         })}
       </div>
-      <div style={{
-        display: 'flex', justifyContent: 'space-between',
-        fontSize: 9, color: 'var(--color-text-tertiary)', marginTop: 6,
-      }}>
+      <div className={styles.sparkAxis}>
         <span>7d atrás</span>
         <span>hoje</span>
       </div>

@@ -165,7 +165,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
       if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
       if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos gerar agora.')
       setOutputs(data.outputs); setSelected(0); setShowOriginal(false)
-      if (data.failed > 0) setError(`Uma das opções falhou; devolvemos ${data.refunded} nodes.`)
+      if (data.failed > 0) setError(`${data.failed === 1 ? 'Uma das opções falhou' : 'Algumas opções falharam'}; devolvemos ${data.refunded} nodes.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não conseguimos gerar agora.')
     } finally {
@@ -361,7 +361,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
       <div className="spn-glass spn-render-stage" style={S.stage}>
         <div style={S.stageBody}>
           <div style={S.topbar}>
-            <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : `OPÇÃO ${selected + 1}`) : 'REFERÊNCIA'}</span>
+            <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER') : 'REFERÊNCIA'}</span>
             <span style={{ display: 'flex', gap: 14 }}>
               {preview && !loading && (
                 <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>trocar imagem</button>
@@ -380,9 +380,9 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
           {stageImage ? (
             <div style={S.frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={stageImage} alt={current && !showOriginal ? `Render, opção ${selected + 1}` : 'Imagem de referência'} style={S.img} />
+              <img src={stageImage} alt={current && !showOriginal ? (outputs.length > 1 ? `Render, opção ${selected + 1}` : 'Render') : 'Imagem de referência'} style={S.img} />
               {(loading || preparing) && (
-                <div style={S.overlay} role="status">{loading ? `Gerando ${q.options === 2 ? 'duas opções' : 'a imagem'}…` : 'Lendo o projeto…'}</div>
+                <div style={S.overlay} role="status">{loading ? (q.options > 1 ? `Gerando ${q.options} opções…` : 'Gerando a imagem…') : 'Lendo o projeto…'}</div>
               )}
             </div>
           ) : (

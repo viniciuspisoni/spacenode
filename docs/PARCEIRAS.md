@@ -15,8 +15,11 @@ quando o indicado paga a primeira fatura da assinatura e a cada renovação paga
 Starter e Office são planos legados e não geram prêmios. Faturas de troca de
 plano, faturas sem valor pago, cadastros gratuitos e pagamentos pendentes não
 geram prêmios. Após o encerramento da assinatura, não há prêmio no ciclo
-seguinte. O que já entrou fica no saldo extra, sem prazo de validade e sem
-conversão em dinheiro.
+seguinte. O que já entrou fica no saldo extra, sem conversão em dinheiro.
+Prêmios concedidos a partir de 7 de dezembro de 2026 valem 12 meses, como os
+nodes extras comprados (proposta da regra de dezembro/2026, à espera do OK do
+dono — `referralNodesExpiry` em `lib/billing/nodes.ts`); os de antes seguem
+sem prazo de validade.
 
 ## Implementação
 

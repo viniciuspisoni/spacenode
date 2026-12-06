@@ -36,6 +36,7 @@ import { PRESET_LABELS_EN } from '@/lib/sketchup/preset-labels-en'
 import { PLUGIN_VERSION, PLUGIN_RBZ_PATH, PLUGIN_RELEASE_NOTE } from '@/lib/sketchup/plugin-release'
 import {
   APRESENTAR_TOOLS,
+  apresentarToolNodes,
   HUMANIZED_PLAN_PROJECT_TYPES,
   HUMANIZED_PLAN_STYLES,
   HUMANIZED_PLAN_LEVELS,
@@ -293,7 +294,8 @@ export async function handleCatalog(req: NextRequest, platform: IntegrationPlatf
     // paralela, corte) e manda pra mesma rota que o site usa. Os presets vêm
     // daqui pra não existir uma segunda lista em Ruby.
     plan: {
-      nodes: APRESENTAR_TOOLS.humanized_plan.nodes ?? 0,
+      // Mesma função que a rota usa para debitar (era o 20 desatualizado).
+      nodes: apresentarToolNodes(APRESENTAR_TOOLS.humanized_plan),
       cutHeightM: 1.2,
       projectTypes: HUMANIZED_PLAN_PROJECT_TYPES,
       styles: HUMANIZED_PLAN_STYLES.map(s => ({ id: s.id, label: s.label, desc: s.desc })),

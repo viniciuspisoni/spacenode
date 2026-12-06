@@ -1,16 +1,17 @@
-// Renderizar 3.0 — geração. Interno (lib/render3/access) até o lançamento.
+// Renderizar 3.0 — geração. Aberto atrás de RENDER3_ENABLED (lib/render3/access).
 //
 // Fluxo, na ordem:
-//   1. portão (flag + equipe interna) e validação — tudo antes de cobrar
+//   1. portão (RENDER3_ENABLED + login) e validação — tudo antes de cobrar
 //   2. débito do clique inteiro (consume_workspace_nodes, igual ao Renderizar)
-//   3. uma opção por variante do motor, em paralelo no fal (Rigel: base + v2;
-//      Antares, Altair e Sirius: 1 opção)
+//   3. uma opção por variante do motor, em paralelo no fal (hoje os quatro
+//      motores têm 1 opção; o Rigel deixou de gerar base + v2 em 03/12)
 //   4. por opção: correção de exposição (grátis) → bucket → linha em renders
 //   5. estorno da parte de cada opção que falhou (todas falharam = estorno total)
 //
 // Sem juiz e sem retry por nota: no bench o juiz LLM não concordou com o
-// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. A
-// "segunda chance" do 3.0 é a 2ª opção do Rigel.
+// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. Não há
+// "segunda chance" automática: o Rigel entrega uma imagem só (decisão do dono,
+// 03/12, pelo custo) e quem não gostou clica em "Renderizar de novo".
 
 import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'

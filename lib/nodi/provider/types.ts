@@ -25,6 +25,10 @@ export interface NodiProviderResult {
   confidence: NodiConfidence
   /** true = o próprio modelo reconhece que não fecha a resposta com segurança. */
   needsSupport: boolean
+  /** modelo que respondeu, quando o provedor sabe (Gateway: pode ser a reserva) */
+  model?: string
+  /** custo da chamada em US$, quando o provedor informa */
+  costUsd?: number
 }
 
 export interface NodiAiProvider {
