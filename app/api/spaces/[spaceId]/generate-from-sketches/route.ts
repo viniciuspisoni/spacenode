@@ -11,6 +11,7 @@
 // GEOMÉTRICA (Image #1); a referência do projeto entra apenas como identidade
 // visual (Image #2). Nunca invertido.
 
+import { batchFailureMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { createClient } from '@/lib/supabase/server'
@@ -225,7 +226,7 @@ export async function POST(
         errors.push({
           sketch_url: sk.url,
           label:      sk.label,
-          error:      'Falha ao gerar. Tente novamente.',
+          error:      batchFailureMessage(r.reason, 'Falha ao gerar. Tente novamente.'),
         })
       }
     })

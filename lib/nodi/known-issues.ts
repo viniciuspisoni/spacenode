@@ -18,6 +18,14 @@ interface KnownIssuePattern extends KnownIssue {
 }
 
 const KNOWN_ISSUES: KnownIssuePattern[] = [
+  // Antes de insufficient_balance: a mensagem da cota também fala em nodes.
+  {
+    id: 'member_quota_exceeded',
+    patterns: [/cota de nodes/i, /member_quota_exceeded/i],
+    cause: 'Quem gerencia a sua equipe definiu uma cota mensal de nodes para você, e ela acabou neste mês. O saldo do escritório pode ter nodes sobrando.',
+    suggestion: 'Peça a quem gerencia a equipe para aumentar a sua cota na tela Equipe, em Pessoas. A cota volta a zero na virada do mês.',
+    priority: 'low',
+  },
   {
     id: 'insufficient_balance',
     patterns: [/nodes? insuficientes?/i, /saldo insuficiente/i, /insufficient_balance/i],

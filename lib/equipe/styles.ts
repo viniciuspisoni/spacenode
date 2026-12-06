@@ -3,8 +3,14 @@
 // Um estilo guarda as escolhas do Renderizar 3.0 que dão a cara do escritório:
 // luz, luminárias, motor e o texto de cena ("Acrescentar à cena"). O gestor
 // cria; todo o time aplica no Renderizar 3.0 com um clique, e o padrão já vem
-// aplicado ao abrir a ferramenta. Materiais por amostra ficam fora: a amostra é
-// presa à superfície lida em cada print.
+// aplicado ao abrir a ferramenta.
+//
+// Materiais: o estilo guarda também uma pequena biblioteca de amostras do
+// escritório (foto + nome, coluna workspace_styles.samples). Elas NÃO entram
+// sozinhas na geração: a amostra é presa à superfície lida em cada print, então
+// no Renderizar 3.0 cada superfície ganha "do escritório" para escolher uma
+// delas com um clique. A rota do Renderizar 3.0 aceita essas URLs para quem é
+// da equipe (lib/equipe/server: teamMaterialUrls).
 //
 // A lista de luzes repete RENDER3_LIGHTS (lib/render3/prompt) de propósito:
 // prompt.ts puxa lib/prompts inteiro e este arquivo vai para o cliente. O teste
@@ -24,6 +30,15 @@ const FIXTURES: readonly FixtureLights[] = ['preserve', 'on', 'off']
 export const MAX_TEAM_STYLES = 12
 export const TEAM_STYLE_NAME_MAX = 60
 export const TEAM_STYLE_SCENE_MAX = 500
+/** Bate com o CHECK da coluna workspace_styles.samples (migration 20261206). */
+export const MAX_STYLE_MATERIALS = 6
+export const MATERIAL_NAME_MAX = 40
+
+/** Amostra de material do escritório: a foto (área render-material do bucket) e o nome. */
+export interface TeamMaterial {
+  url: string
+  name: string
+}
 
 export interface TeamStyle {
   id: string
@@ -33,6 +48,7 @@ export interface TeamStyle {
   /** null = o motor padrão do Renderizar 3.0. */
   engine: Render3EngineId | null
   sceneText: string
+  materials: TeamMaterial[]
   isDefault: boolean
 }
 
@@ -46,6 +62,36 @@ function isLight(v: unknown): v is Render3Light {
 }
 function isFixtures(v: unknown): v is FixtureLights {
   return typeof v === 'string' && (FIXTURES as readonly string[]).includes(v)
+}
+
+/** Formato da URL pública de uma amostra enviada pela área render-material. A
+ *  posse (de quem é a pasta) é checada no servidor, não aqui. */
+const MATERIAL_URL_RE = /^https:\/\/[^/\s]+\/storage\/v1\/object\/public\/space-mestres\/[0-9a-f-]{36}\/render\/material\/[\w.-]+$/i
+
+export function isMaterialUrl(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= 500 && MATERIAL_URL_RE.test(v)
+}
+
+/** A amostra foi enviada por esta pessoa (pasta dela no bucket)? */
+export function isOwnMaterialUrl(url: string, userId: string): boolean {
+  return isMaterialUrl(url) && url.includes(`/space-mestres/${userId}/render/material/`)
+}
+
+/** Lista de materiais vinda do corpo ou do banco: só URL válida, nome limpo,
+ *  sem repetir foto, no máximo MAX_STYLE_MATERIALS. */
+function parseMaterials(v: unknown): TeamMaterial[] | null {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v)) return null
+  const out: TeamMaterial[] = []
+  const seen = new Set<string>()
+  for (const raw of v) {
+    const m = (raw ?? {}) as Record<string, unknown>
+    if (!isMaterialUrl(m.url)) return null
+    if (seen.has(m.url)) continue
+    seen.add(m.url)
+    out.push({ url: m.url, name: clean(m.name, MATERIAL_NAME_MAX) || `Material ${out.length + 1}` })
+  }
+  return out.length > MAX_STYLE_MATERIALS ? null : out
 }
 
 /** Valida o corpo de criação/edição. Campos fora do catálogo são recusados. */
@@ -62,9 +108,13 @@ export function parseStyleInput(body: unknown):
   const engine = b.engine === null || b.engine === undefined || b.engine === '' ? null : b.engine
   if (engine !== null && !isRender3EngineId(engine)) return { ok: false, error: 'Motor inválido.' }
   const sceneText = clean(b.sceneText, TEAM_STYLE_SCENE_MAX)
+  const materials = parseMaterials(b.materials)
+  if (!materials) {
+    return { ok: false, error: `Materiais inválidos. Envie as amostras de novo (até ${MAX_STYLE_MATERIALS}).` }
+  }
   return {
     ok: true,
-    value: { name, light, fixtures, engine, sceneText, isDefault: b.isDefault === true },
+    value: { name, light, fixtures, engine, sceneText, materials, isDefault: b.isDefault === true },
   }
 }
 
@@ -77,18 +127,44 @@ export function rowToStyle(row: Record<string, unknown>): TeamStyle {
     fixtures:  isFixtures(row.fixtures) ? row.fixtures : 'preserve',
     engine:    isRender3EngineId(row.engine) ? row.engine : null,
     sceneText: typeof row.scene_text === 'string' ? row.scene_text : '',
+    // Banco sem a coluna (antes da migration) ou lista estragada → sem materiais.
+    materials: parseMaterials(row.samples) ?? [],
     isDefault: row.is_default === true,
   }
 }
 
-export function styleToRow(s: TeamStyleInput) {
+/**
+ * Estilo → linha. `samples` só vai quando há materiais ou quando é preciso
+ * limpar os que o estilo tinha (`clearMaterials`): assim, num banco ainda sem a
+ * coluna (antes da migration 20261206), estilo sem material continua salvando.
+ */
+export function styleToRow(s: TeamStyleInput, opts: { clearMaterials?: boolean } = {}) {
   return {
     name: s.name,
     light: s.light,
     fixtures: s.fixtures,
     engine: s.engine,
     scene_text: s.sceneText,
+    ...(s.materials.length || opts.clearMaterials ? { samples: s.materials } : {}),
   }
+}
+
+/**
+ * Materiais oferecidos no Renderizar 3.0: os do estilo aplicado primeiro,
+ * depois os dos outros estilos, sem repetir foto.
+ */
+export function teamMaterials(list: Pick<TeamStyle, 'id' | 'materials'>[], activeId: string | null): TeamMaterial[] {
+  const ordered = [...list].sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId))
+  const seen = new Set<string>()
+  const out: TeamMaterial[] = []
+  for (const s of ordered) {
+    for (const m of s.materials) {
+      if (seen.has(m.url)) continue
+      seen.add(m.url)
+      out.push(m)
+    }
+  }
+  return out
 }
 
 /** "Entardecer · luminárias acesas · Rigel 3.0". O texto de cena fica de fora. */

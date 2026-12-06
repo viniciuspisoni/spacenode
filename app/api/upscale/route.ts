@@ -1,3 +1,4 @@
+import { debitRefusalMessage, debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { observeApiCall } from '@/lib/costs/observe'
 // POST /api/upscale — módulo Ampliar v2 (abas Resolução e Aprimorar).
 //
@@ -184,7 +185,7 @@ export async function POST(req: NextRequest) {
     if (debitErr) {
       if (debitErr.code === 'P0001') {
         return NextResponse.json(
-          { code: 'insufficient_balance', error: 'insufficient_balance', required: cost, message: 'Saldo insuficiente' },
+          { code: debitRefusalCode(debitErr), error: debitRefusalCode(debitErr), required: cost, message: debitRefusalMessage(debitErr, 'Saldo insuficiente') },
           { status: 402 },
         )
       }

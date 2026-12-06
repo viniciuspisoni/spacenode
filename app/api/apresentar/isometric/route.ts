@@ -1,3 +1,4 @@
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { fal } from '@fal-ai/client'
 import { createClient } from '@/lib/supabase/server'
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
       console.error('[apresentar/isometric] consume_nodes_v2 error:', debitError)
       if (debitError.code === 'P0001') {
         return NextResponse.json(
-          { error: `Nodes insuficientes. Necessários: ${nodesToCharge}.` },
+          { error: debitRefusalMessage(debitError, `Nodes insuficientes. Necessários: ${nodesToCharge}.`) },
           { status: 402 }
         )
       }

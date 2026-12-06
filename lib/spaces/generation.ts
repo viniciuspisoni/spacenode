@@ -26,6 +26,7 @@
 //
 // SERVER-ONLY (importa sharp via geometry-score) — consumir apenas de rotas.
 
+import { debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { fal } from '@fal-ai/client'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { refundNodes } from '@/lib/billing/refund-nodes'
@@ -164,7 +165,7 @@ export async function generateVista(args: VistaGenerationArgs) {
       amount:        costPerVista,
     })
     if (debitErr) {
-      if (debitErr.code === 'P0001') throw new Error('insufficient_balance')
+      if (debitErr.code === 'P0001') throw new Error(debitRefusalCode(debitErr))
       throw new Error('debit_failed: ' + debitErr.message)
     }
     debited = true

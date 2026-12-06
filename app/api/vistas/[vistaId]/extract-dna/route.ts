@@ -7,6 +7,7 @@
 // outra luz divergem da Vista Mestre de propósito) → persistência → retorno.
 // Refund best-effort em falha pós-débito.
 
+import { debitRefusalMessage, debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -69,10 +70,10 @@ export async function POST(
       if (debitErr.code === 'P0001') {
         return NextResponse.json(
           {
-            error:     'insufficient_balance',
+            error:     debitRefusalCode(debitErr),
             available: 0,
             required:  DNA_EXTRACTION_COST,
-            message:   `Saldo insuficiente. Necessários: ${DNA_EXTRACTION_COST} nodes.`,
+            message:   debitRefusalMessage(debitErr, `Saldo insuficiente. Necessários: ${DNA_EXTRACTION_COST} nodes.`),
           },
           { status: 402 },
         )

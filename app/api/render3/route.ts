@@ -12,6 +12,7 @@
 // rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. A
 // "segunda chance" do 3.0 é a 2ª opção do Rigel.
 
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -21,6 +22,8 @@ import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
 import { canUseRender3 } from '@/lib/render3/access'
+import { teamMaterialUrls } from '@/lib/equipe/server'
+import { isMaterialUrl } from '@/lib/equipe/styles'
 import {
   RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
   isRender3EngineId, render3Nodes, render3Shares,
@@ -44,6 +47,14 @@ function ownedUrl(url: unknown, userId: string, dir: string): url is string {
   if (typeof url !== 'string') return false
   try { assertSafeFetchUrl(url) } catch { return false }
   return url.includes(`${BUCKET_PATH}${userId}/${dir}/`)
+}
+
+/** Material de um estilo da equipe (Equipe 3.0): a foto é de quem montou o
+ *  estilo, então não passa no ownedUrl de quem está gerando. */
+function teamMaterial(url: unknown, teamUrls: ReadonlySet<string>): url is string {
+  if (!isMaterialUrl(url) || !teamUrls.has(url)) return false
+  try { assertSafeFetchUrl(url) } catch { return false }
+  return true
 }
 
 interface OptionResult {
@@ -92,10 +103,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `No máximo ${RENDER3_MAX_SAMPLES} amostras.` }, { status: 400 })
   }
   const sampleSpecs: Array<{ url: string; surface: string; where: string }> = []
+  // A lista de materiais da equipe só é lida se alguma amostra não for da pessoa.
+  let teamUrls: Set<string> | null = null
   for (const raw of rawSamples) {
     const s = (raw ?? {}) as Record<string, unknown>
     const surface = text(s.surface, 60)
-    if (!surface || !ownedUrl(s.url, user.id, 'render/material')) {
+    let allowed = ownedUrl(s.url, user.id, 'render/material')
+    if (!allowed && isMaterialUrl(s.url)) {
+      teamUrls ??= await teamMaterialUrls(admin, user.id)
+      allowed = teamMaterial(s.url, teamUrls)
+    }
+    if (!surface || !allowed) {
       return NextResponse.json({ error: 'Amostra inválida. Envie a amostra de novo.' }, { status: 400 })
     }
     sampleSpecs.push({ url: s.url as string, surface, where: text(s.where, 160) })
@@ -121,7 +139,7 @@ export async function POST(req: NextRequest) {
   const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
   if (debitError) {
     if (debitError.code === 'P0001') {
-      return NextResponse.json({ error: `Nodes insuficientes. Necessários: ${nodes}.` }, { status: 402 })
+      return NextResponse.json({ error: debitRefusalMessage(debitError, `Nodes insuficientes. Necessários: ${nodes}.`) }, { status: 402 })
     }
     console.error('[render3] débito falhou:', debitError)
     return NextResponse.json({ error: 'Erro ao processar saldo.' }, { status: 500 })

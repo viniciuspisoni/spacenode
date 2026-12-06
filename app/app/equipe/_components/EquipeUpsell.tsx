@@ -14,7 +14,7 @@ const PERKS = [
   { h: 'Revise.', p: 'A equipe envia a imagem; você aprova ou pede ajuste com um comentário. Cada um recebe a resposta por email.' },
   { h: 'Acompanhe.', p: 'Um mural com tudo o que o escritório gerou, por pessoa, período e ferramenta.' },
   { h: 'Controle.', p: 'Nodes por pessoa e por mês, até quando o saldo dura e a planilha do mês para repassar o custo por projeto.' },
-  { h: 'Padronize.', p: 'Estilos do escritório no Renderizar 3.0: luz, motor e texto de cena aplicados com um clique.' },
+  { h: 'Padronize.', p: 'Estilos do escritório no Renderizar 3.0: luz, motor, texto de cena e materiais, aplicados com um clique.' },
 ]
 
 export default function EquipeUpsell({ workspaceName, people, isManager }: {

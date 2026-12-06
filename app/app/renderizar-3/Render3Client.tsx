@@ -4,6 +4,7 @@
 //   • sem Interior/Exterior e sem Cena: a leitura do print decide
 //   • Luz: Original / Dia / Entardecer / Noite + luminárias
 //   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
+//     (e "do escritório" quando a equipe salvou materiais nos estilos)
 //   • Motor: Rigel, Antares, Quasar 3.0 ou Sirius 3.0 (lib/render3/config)
 //   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
 //   • "Acrescentar à cena": texto opcional
@@ -15,7 +16,7 @@ import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-light
 import type { Render3Light } from '@/lib/render3/prompt'
 import type { Render3EngineId } from '@/lib/render3/config'
 import type { Render3Surface } from '@/lib/render3/read'
-import { matchesStyle, styleSummary, type TeamStyle } from '@/lib/equipe/styles'
+import { matchesStyle, styleSummary, teamMaterials, type TeamStyle } from '@/lib/equipe/styles'
 import {
   ChoiceGroup, ContextPanel, PillGroup, RowIcon, SettingGroup, SettingRow, summarize,
 } from '@/components/app/glass'
@@ -74,6 +75,8 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   /** Amostra por superfície (chave = nome da superfície no painel). */
   const [samples, setSamples] = useState<Record<string, string>>({})
   const [uploadingSample, setUploadingSample] = useState<string | null>(null)
+  /** Superfície com a lista "do escritório" aberta. */
+  const [pickFor, setPickFor] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,11 +86,13 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 
   const q = engines.find(x => x.id === engine) ?? engines[0]
   const sampleCount = Object.keys(samples).length
+  // Materiais dos estilos da equipe: os do estilo aplicado primeiro.
+  const officeMaterials = teamMaterials(teamStyles, styleId)
 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
   const handleFile = async (file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
-    setError(null); setOutputs([]); setSamples({}); setSurfaces([]); setInputUrl(null)
+    setError(null); setOutputs([]); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
     setPreview(URL.createObjectURL(file)); setPreparing(true)
     try {
       const { key } = await uploadDirect(file, 'render-source', {}, { confirm: false })
@@ -264,33 +269,61 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
             <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
               Estas são as superfícies que lemos no seu projeto. Para trocar uma delas, anexe a
               <strong> foto do produto</strong>: cor e padrão são reproduzidos só naquela superfície.
+              {officeMaterials.length > 0 && <> Ou use um material do escritório.</>}
             </p>
             {!readingOk && (
               <p className="spn-hint">Não conseguimos ler as superfícies desta imagem. Você ainda pode renderizar normalmente.</p>
             )}
-            {surfaces.map(s => (
-              <div key={s.nome} className="spn-field" style={S.surfaceRow}>
-                <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-                  <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
-                  <span style={S.surfaceSub}>{s.material}</span>
-                </span>
-                {samples[s.nome] ? (
-                  <span style={S.chip}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb} />
-                    <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
-                      onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
-                  </span>
-                ) : (
-                  <label className="spn-pill" style={{ ...S.add, ...((uploadingSample !== null || sampleCount >= MAX_SAMPLES) ? { opacity: 0.5, cursor: 'not-allowed' } : null) }}>
-                    {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
-                      disabled={uploadingSample !== null || sampleCount >= MAX_SAMPLES}
-                      onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
-                  </label>
-                )}
-              </div>
-            ))}
+            {surfaces.map(s => {
+              const full = uploadingSample !== null || sampleCount >= MAX_SAMPLES
+              return (
+                <div key={s.nome} className="spn-field" style={{ display: 'grid', gap: 10 }}>
+                  <div style={S.surfaceRow}>
+                    <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                      <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
+                      <span style={S.surfaceSub}>{s.material}</span>
+                    </span>
+                    {samples[s.nome] ? (
+                      <span style={S.chip}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb}
+                          title={officeMaterials.find(m => m.url === samples[s.nome])?.name} />
+                        <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
+                          onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
+                      </span>
+                    ) : (
+                      <span style={S.chip}>
+                        {officeMaterials.length > 0 && (
+                          <button type="button" className="spn-pill" style={{ ...S.add, ...(full ? S.addOff : null) }}
+                            disabled={full} aria-expanded={pickFor === s.nome}
+                            onClick={() => setPickFor(p => (p === s.nome ? null : s.nome))}>
+                            do escritório
+                          </button>
+                        )}
+                        <label className="spn-pill" style={{ ...S.add, ...(full ? S.addOff : null) }}>
+                          {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
+                          <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+                            disabled={full}
+                            onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
+                        </label>
+                      </span>
+                    )}
+                  </div>
+                  {pickFor === s.nome && !samples[s.nome] && (
+                    <div style={S.office} role="group" aria-label={`Materiais do escritório para ${s.nome}`}>
+                      {officeMaterials.map(m => (
+                        <button key={m.url} type="button" style={S.officeBtn}
+                          onClick={() => { setSamples(prev => ({ ...prev, [s.nome]: m.url })); setPickFor(null) }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={m.url} alt="" style={S.officeImg} />
+                          <span style={S.officeName}>{m.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             {sampleCount >= MAX_SAMPLES && <p className="spn-hint">Máximo de {MAX_SAMPLES} amostras por imagem.</p>}
           </ContextPanel>
 
@@ -399,7 +432,12 @@ const S: Record<string, React.CSSProperties> = {
   optionImg: { width: 120, height: 90, objectFit: 'cover', borderRadius: 7 },
   surfaceRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   surfaceSub: { fontSize: 11, color: 'var(--color-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer' },
+  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer', fontFamily: 'inherit' },
+  addOff: { opacity: 0.5, cursor: 'not-allowed' },
+  office: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 8 },
+  officeBtn: { display: 'grid', gap: 4, padding: 4, borderRadius: 8, border: '1px solid var(--glass-line)', background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', minWidth: 0 },
+  officeImg: { width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 5 },
+  officeName: { fontSize: 10, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   chip: { display: 'inline-flex', alignItems: 'center', gap: 4 },
   thumb: { width: 26, height: 26, borderRadius: 4, objectFit: 'cover', border: '0.5px solid var(--glass-line-strong)' },
   remove: { fontSize: 13, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1 },

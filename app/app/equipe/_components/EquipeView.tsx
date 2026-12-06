@@ -232,7 +232,7 @@ export default function EquipeView(p: EquipeViewProps) {
                 <span className={styles.sectionN}>{n('estilo')}</span>
                 <h2 className={styles.h2} id="eq-estilo">Estilo da equipe</h2>
               </div>
-              <p className={styles.note}>A luz, o motor e o texto de cena do escritório, salvos para todo mundo usar no Renderizar 3.0.</p>
+              <p className={styles.note}>A luz, o motor, o texto de cena e os materiais do escritório, salvos para todo mundo usar no Renderizar 3.0.</p>
             </div>
             <TeamStyles styles={p.styles} isManager={p.isManager} engines={p.engines} render3Href={p.render3Href} />
           </section>

@@ -2,8 +2,10 @@
 //   • quem tem o módulo: do Pro em diante, pelo plano do DONO;
 //   • consumo por mês no fuso de Brasília, projeção do saldo e o CSV do mês
 //     (BOM para o Excel em português e fórmula no começo vira texto);
-//   • estilos da equipe: só valores do catálogo do Renderizar 3.0;
-//   • revisão: quem pode aprovar, pedir ajuste e cancelar.
+//   • estilos da equipe: só valores do catálogo do Renderizar 3.0, e materiais
+//     só da área de amostras do bucket;
+//   • revisão: quem pode aprovar, pedir ajuste e cancelar;
+//   • débito recusado: a cota do membro tem mensagem própria.
 
 import { describe, expect, it } from 'vitest'
 import { getSeatLimit, hasMemberQuotas, hasTeamModule } from '@/lib/plans'
@@ -12,11 +14,21 @@ import {
   summarizeUsage, toCsv, brtDateTime,
 } from '@/lib/equipe/usage'
 import {
-  MAX_TEAM_STYLES, TEAM_STYLE_LIGHTS, matchesStyle, parseStyleInput, rowToStyle, styleSummary,
+  MAX_STYLE_MATERIALS, MAX_TEAM_STYLES, TEAM_STYLE_LIGHTS, isMaterialUrl, isOwnMaterialUrl, matchesStyle,
+  parseStyleInput, rowToStyle, styleSummary, styleToRow, teamMaterials,
 } from '@/lib/equipe/styles'
 import { canActOnReview, cleanNote, noteRequired, statusAfter } from '@/lib/equipe/reviews'
 import { isGenerationKind, isTeamTool, toolOfGeneration } from '@/lib/equipe/tools'
 import { RENDER3_LIGHTS } from '@/lib/render3/prompt'
+import {
+  MEMBER_QUOTA_MESSAGE, batchFailureMessage, debitRefusalCode, debitRefusalMessage, isMemberQuotaError,
+} from '@/lib/workspaces/debit-errors'
+
+// URL pública de amostra no formato do getPublicUrl (área render-material).
+const OWNER = '11111111-2222-4333-8444-555555555555'
+const MEMBER = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+const matUrl = (uid: string, n: string) =>
+  `https://proj.supabase.co/storage/v1/object/public/space-mestres/${uid}/render/material/1765000000000-abc${n.padStart(3, '0')}.jpg`
 
 describe('módulo Equipe por plano', () => {
   it('existe do Pro em diante, com assentos diferentes', () => {
@@ -126,12 +138,12 @@ describe('estilos da equipe', () => {
 
   it('aceita um estilo válido e limpa o texto', () => {
     const r = parseStyleInput({ name: '  Entardecer   do escritório ', light: 'entardecer', fixtures: 'on', engine: 'rigel', sceneText: ' plantas  na varanda ', isDefault: true })
-    expect(r).toEqual({ ok: true, value: { name: 'Entardecer do escritório', light: 'entardecer', fixtures: 'on', engine: 'rigel', sceneText: 'plantas na varanda', isDefault: true } })
+    expect(r).toEqual({ ok: true, value: { name: 'Entardecer do escritório', light: 'entardecer', fixtures: 'on', engine: 'rigel', sceneText: 'plantas na varanda', materials: [], isDefault: true } })
   })
 
   it('motor vazio = padrão do app; campos ausentes = neutros', () => {
     const r = parseStyleInput({ name: 'Base', engine: '' })
-    expect(r).toEqual({ ok: true, value: { name: 'Base', light: 'original', fixtures: 'preserve', engine: null, sceneText: '', isDefault: false } })
+    expect(r).toEqual({ ok: true, value: { name: 'Base', light: 'original', fixtures: 'preserve', engine: null, sceneText: '', materials: [], isDefault: false } })
   })
 
   it('recusa nome vazio e valores fora do catálogo', () => {
@@ -144,7 +156,56 @@ describe('estilos da equipe', () => {
 
   it('linha do banco com valor que saiu do catálogo volta ao neutro', () => {
     expect(rowToStyle({ id: 1, name: 'Velho', light: 'aurora', fixtures: 'x', engine: 'pulsar', scene_text: null, is_default: true }))
-      .toEqual({ id: '1', name: 'Velho', light: 'original', fixtures: 'preserve', engine: null, sceneText: '', isDefault: true })
+      .toEqual({ id: '1', name: 'Velho', light: 'original', fixtures: 'preserve', engine: null, sceneText: '', materials: [], isDefault: true })
+  })
+
+  it('materiais: só foto da área de amostras do bucket, nome limpo, sem repetir, até 6', () => {
+    const r = parseStyleInput({
+      name: 'Claro',
+      materials: [
+        { url: matUrl(OWNER, 'a'), name: '  Porcelanato   marmo ' },
+        { url: matUrl(OWNER, 'a'), name: 'repetido' },
+        { url: matUrl(OWNER, 'b'), name: '' },
+      ],
+    })
+    expect(r.ok && r.value.materials).toEqual([
+      { url: matUrl(OWNER, 'a'), name: 'Porcelanato marmo' },
+      { url: matUrl(OWNER, 'b'), name: 'Material 2' },
+    ])
+    // Outra área do bucket, outro bucket ou http puro: recusa.
+    expect(parseStyleInput({ name: 'x', materials: [{ url: matUrl(OWNER, 'a').replace('/render/material/', '/render/source/') }] }).ok).toBe(false)
+    expect(parseStyleInput({ name: 'x', materials: [{ url: matUrl(OWNER, 'a').replace('space-mestres', 'outro') }] }).ok).toBe(false)
+    expect(parseStyleInput({ name: 'x', materials: [{ url: matUrl(OWNER, 'a').replace('https:', 'http:') }] }).ok).toBe(false)
+    expect(parseStyleInput({ name: 'x', materials: 'foto' }).ok).toBe(false)
+    const seven = Array.from({ length: MAX_STYLE_MATERIALS + 1 }, (_, i) => ({ url: matUrl(OWNER, String(i)), name: `m${i}` }))
+    expect(parseStyleInput({ name: 'x', materials: seven }).ok).toBe(false)
+  })
+
+  it('materiais: banco sem a coluna ou com lista estragada → sem materiais', () => {
+    expect(rowToStyle({ id: 'a', name: 'S' }).materials).toEqual([])
+    expect(rowToStyle({ id: 'a', name: 'S', samples: [{ url: 'javascript:alert(1)' }] }).materials).toEqual([])
+    expect(rowToStyle({ id: 'a', name: 'S', samples: [{ url: matUrl(OWNER, 'a'), name: 'Carvalho' }] }).materials)
+      .toEqual([{ url: matUrl(OWNER, 'a'), name: 'Carvalho' }])
+    // Sem material, a linha não leva a coluna nova (banco antes da migration salva igual)...
+    const base = { name: 'S', light: 'dia' as const, fixtures: 'on' as const, engine: null, sceneText: '', materials: [] }
+    expect('samples' in styleToRow(base)).toBe(false)
+    // ...menos para limpar os materiais que o estilo tinha.
+    expect(styleToRow(base, { clearMaterials: true }).samples).toEqual([])
+    expect(styleToRow({ ...base, materials: [{ url: matUrl(OWNER, 'a'), name: 'A' }] }).samples).toHaveLength(1)
+  })
+
+  it('materiais: a foto é de quem está na pasta', () => {
+    expect(isOwnMaterialUrl(matUrl(OWNER, 'a'), OWNER)).toBe(true)
+    expect(isOwnMaterialUrl(matUrl(OWNER, 'a'), MEMBER)).toBe(false)
+    expect(isMaterialUrl(matUrl(MEMBER, 'a'))).toBe(true)
+  })
+
+  it('no Renderizar 3.0, os materiais do estilo aplicado vêm primeiro, sem repetir', () => {
+    const a = { id: 's1', materials: [{ url: matUrl(OWNER, 'a'), name: 'A' }, { url: matUrl(OWNER, 'b'), name: 'B' }] }
+    const b = { id: 's2', materials: [{ url: matUrl(OWNER, 'c'), name: 'C' }, { url: matUrl(OWNER, 'a'), name: 'A de novo' }] }
+    expect(teamMaterials([a, b], 's2').map(m => m.name)).toEqual(['C', 'A de novo', 'B'])
+    expect(teamMaterials([a, b], null).map(m => m.name)).toEqual(['A', 'B', 'C'])
+    expect(teamMaterials([], null)).toEqual([])
   })
 
   it('o painel avisa "ajustado" quando sai do estilo', () => {
@@ -215,5 +276,31 @@ describe('ferramentas', () => {
     expect(isTeamTool('vega')).toBe(false)
     expect(isGenerationKind('render')).toBe(true)
     expect(isGenerationKind('video')).toBe(false)
+  })
+})
+
+describe('recusa do débito: cota do membro x falta de saldo', () => {
+  const quota = { code: 'P0001', message: 'member_quota_exceeded' }
+  const saldo = { code: 'P0001', message: 'insufficient_nodes' }
+
+  it('separa a cota do membro da falta de saldo', () => {
+    expect(isMemberQuotaError(quota)).toBe(true)
+    expect(isMemberQuotaError(saldo)).toBe(false)
+    expect(isMemberQuotaError({ code: '23505', message: 'member_quota_exceeded' })).toBe(false)
+    expect(isMemberQuotaError(null)).toBe(false)
+  })
+
+  it('a cota tem texto e código próprios; o resto segue como era', () => {
+    expect(debitRefusalMessage(quota, 'Nodes insuficientes.')).toBe(MEMBER_QUOTA_MESSAGE)
+    expect(debitRefusalMessage(saldo, 'Nodes insuficientes.')).toBe('Nodes insuficientes.')
+    expect(debitRefusalCode(quota)).toBe('member_quota_exceeded')
+    expect(debitRefusalCode(saldo)).toBe('insufficient_balance')
+    expect(MEMBER_QUOTA_MESSAGE).not.toMatch(/insuficiente/i)
+  })
+
+  it('no lote do Spaces, só a cota escapa da mensagem genérica', () => {
+    expect(batchFailureMessage(new Error('member_quota_exceeded'), 'Falha.')).toBe(MEMBER_QUOTA_MESSAGE)
+    expect(batchFailureMessage(new Error('insufficient_balance'), 'Falha.')).toBe('Falha.')
+    expect(batchFailureMessage('member_quota_exceeded', 'Falha.')).toBe('Falha.')
   })
 })

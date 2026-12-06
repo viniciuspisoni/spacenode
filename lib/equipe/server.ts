@@ -18,7 +18,7 @@ import { sanitizeRenderListRow } from '@/lib/history/redact'
 import type { RenderItem } from '@/lib/history/list-types'
 import { TEAM_TOOL_LABELS, toolOfGeneration, type GenerationKind, type TeamTool } from './tools'
 import { isReviewStatus } from './reviews'
-import { rowToStyle, type TeamStyle } from './styles'
+import { isOwnMaterialUrl, rowToStyle, type TeamMaterial, type TeamStyle } from './styles'
 import type { UsageRow } from './usage'
 import type { ReviewWithImage, TeamGeneration, TeamMember, TeamReview } from './types'
 
@@ -347,7 +347,9 @@ export async function listStyles(
 ): Promise<{ styles: TeamStyle[]; available: boolean }> {
   const { data, error } = await admin
     .from('workspace_styles')
-    .select('id, name, light, fixtures, engine, scene_text, is_default, created_at')
+    // '*' e não a lista de colunas: banco sem a coluna samples (antes da
+    // migration 20261206) segue listando os estilos, só sem materiais.
+    .select('*')
     .eq('workspace_id', workspaceId)
     .order('is_default', { ascending: false })
     .order('created_at', { ascending: true })
@@ -356,6 +358,27 @@ export async function listStyles(
     return { styles: [], available: !isMissingRelation(error) }
   }
   return { styles: ((data ?? []) as Row[]).map(rowToStyle), available: true }
+}
+
+/**
+ * Fotos de material que esta pessoa pode usar no Renderizar 3.0 sem ser dona
+ * do arquivo: as dos estilos da equipe dela (Pro em diante). Vazio fora de
+ * equipe ou abaixo do Pro.
+ */
+export async function teamMaterialUrls(admin: SupabaseClient, userId: string): Promise<Set<string>> {
+  const ctx = await getTeamContext(admin, userId)
+  if (!ctx?.teamEnabled) return new Set()
+  const { styles } = await listStyles(admin, ctx.ws.workspaceId)
+  return new Set(styles.flatMap(s => s.materials.map(m => m.url)))
+}
+
+/**
+ * Quem salva um estilo só põe nele fotos que ELE enviou (pasta dele no bucket)
+ * ou que o estilo já tinha (um admin editando o estilo que o dono montou).
+ * Impede apontar o estilo para o arquivo de outra pessoa.
+ */
+export function foreignMaterial(materials: TeamMaterial[], userId: string, keep: ReadonlySet<string>): boolean {
+  return materials.some(m => !keep.has(m.url) && !isOwnMaterialUrl(m.url, userId))
 }
 
 // ── Consumo ─────────────────────────────────────────────────────────────────
