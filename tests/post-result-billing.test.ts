@@ -7,7 +7,7 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (tabl
   ? { select: () => ({ eq: () => ({ single: async () => ({ data: { stripe_customer_id: null, stripe_subscription_id: null } }) }) }) }
   : table === 'asaas_contracts'
     ? { select: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) }) }
-    : { select: () => ({ eq: () => ({ eq: () => ({ gt: () => ({ order: async () => ({ data: [] }) }) }) }) }) },
+    : { select: () => ({ eq: () => ({ eq: () => ({ gt: () => ({ order: () => ({ order: async () => ({ data: [] }) }) }) }) }) }) },
 }) }))
 vi.mock('@/app/app/billing/BillingClient', () => ({ BillingClient: () => null }))
 import BillingPage from '@/app/app/billing/page'
