@@ -68,6 +68,12 @@ describe('runNodiV2 com o Gateway', () => {
     expect(answer?.usage).toMatchObject({ model: 'openai/gpt-6.2-sol', tier: 'brain', costUsd: 0.0007 })
   })
 
+  it('conta grátis fica no Luna mesmo pedindo plano', async () => {
+    vi.stubEnv('NODI_V2_PROVIDER', 'gateway')
+    await runNodiV2({ ...input('Me ajuda a planejar o cronograma de entrega do projeto?'), allowBrain: false })
+    expect(seen.opts[0].tier).toBe('fast')
+  })
+
   it('sem a flag: nível não aparece na telemetria', async () => {
     vi.stubEnv('NODI_V2_PROVIDER', '')
     const answer = await runNodiV2(input('o que consigo fazer aqui?'))

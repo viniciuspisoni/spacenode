@@ -43,6 +43,8 @@ export interface OrchestratorInput {
   /** V4: necessários pro autopiloto executar (chamada interna autenticada) */
   origin?: string
   cookie?: string
+  /** Conta grátis fica no Luna: o Sol (planejamento) é dos planos pagos. */
+  allowBrain?: boolean
 }
 
 const FINAL_FALLBACK_TEXT =
@@ -123,7 +125,7 @@ export async function runNodiV2(input: OrchestratorInput): Promise<NodiV2Answer 
 
   // Gateway: Luna por padrão, Sol para planejamento. O Gemini ignora o nível.
   const gateway = nodiV2Provider() === 'gateway'
-  const tier = pickNodiV2Tier(input.message)
+  const tier = input.allowBrain === false ? 'fast' : pickNodiV2Tier(input.message)
   const session = createNodiLlmSession({
     system: NODI_V2_SYSTEM_PROMPT + modeBlock(settings.mode),
     tools: toDeclarations(tools),

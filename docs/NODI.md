@@ -291,7 +291,9 @@ de entrada, 90-230 de saída).
 
 ### Variáveis (.env.example)
 
-`NODI_V2_ENABLED`, `NODI_INTERNAL_USERS_ONLY` (default FECHADO),
+`NODI_V2_ENABLED`, `NODI_V2_AUDIENCE` (`equipe` | `pagantes` | `todos`;
+padrão equipe), `NODI_INTERNAL_USERS_ONLY` (legado; default FECHADO),
+`NODI_V2_FREE_DAILY_LIMIT`, `NODI_V2_FREE_MONTHLY_LIMIT`,
 `NODI_MULTIMODAL_ENABLED`, `NODI_PROJECT_MEMORY_ENABLED`,
 `NODI_SUPERVISED_ACTIONS_ENABLED`, `NODI_V2_MODEL`, `NODI_V2_USE_VERTEX`
 (+ envs `GOOGLE_VERTEX_*` já existentes), `NODI_V2_DAILY_LIMIT`,
@@ -314,7 +316,32 @@ vazio = Gemini), `NODI_V2_GATEWAY_FAST_MODEL` e `NODI_V2_GATEWAY_BRAIN_MODEL`
 4. Vercel: paridade de envs + redeploy. Manter `NODI_INTERNAL_USERS_ONLY`
    sem valor (fechado) até validar com a equipe.
 5. Acompanhar `nodi_events` (v2_chat/v2_fallback/answer_feedback) por alguns
-   dias antes de considerar abrir (`NODI_INTERNAL_USERS_ONLY=0`).
+   dias antes de considerar abrir (`NODI_V2_AUDIENCE`, abaixo).
+
+### Público e tetos por nível (12/2026)
+
+`NODI_V2_AUDIENCE` decide quem vê o copiloto (`resolveNodiV2Access` em
+`lib/nodi/v2/flags.ts`; as rotas da V2, V3 e V4 passam todas por ele):
+
+| Valor | Quem entra | Nível |
+|---|---|---|
+| `equipe` (padrão) | só a equipe interna | `staff` |
+| `pagantes` | equipe + contas com assinatura ou contrato ativo | `staff` / `paid` |
+| `todos` | todo usuário logado | `staff` / `paid` / `free` |
+
+Sem `NODI_V2_AUDIENCE` vale o legado: `NODI_INTERNAL_USERS_ONLY=0` = `todos`.
+
+"Pagante" vem de `isPayingAccount` (`lib/billing/paying.ts`), nunca de
+`profiles.plan` (cortesias e a conta do dono têm plano pago sem pagar):
+assinatura do Stripe (`stripe_subscription_id` com plano pago) ou contrato do
+Asaas com `status='active'` e `ends_at` no futuro. Em escritório vale a conta
+do dono do workspace ativo, então o membro de um escritório pagante entra.
+
+Tetos: `staff` e `paid` usam `NODI_V2_DAILY_LIMIT`/`NODI_V2_MONTHLY_LIMIT`
+(80/1200) e o roteamento completo (Luna + Sol). `free` usa
+`NODI_V2_FREE_DAILY_LIMIT`/`NODI_V2_FREE_MONTHLY_LIMIT` (10/100) e fica só no
+Luna, como o estudo pede: o CAPTCHA do cadastro ainda não é validado no
+Supabase. O `v2_chat` grava o nível em `access`.
 
 ## V3 — execução direta pelo chat (2026-07-18)
 
@@ -373,9 +400,13 @@ cada uma executada pela rota do próprio módulo (`lib/nodi/v4/executor.ts`):
 Limites atuais: Animar segue via pré-voo + ferramenta preenchida; o Editar
 3.0 entra quando a #376 for mergeada (o passo 3 do estudo, "Editar
 conversando", depende dele). Amostras de material do Renderizar 3.0 não passam
-pelo chat: só na página. O copiloto continua só da equipe
-(`NODI_INTERNAL_USERS_ONLY`); abrir para pagantes precisa de um portão que leia
-a assinatura (não `profiles.plan`), a definir depois da troca para o Asaas.
+pelo chat: só na página. O copiloto abre para pagantes com
+`NODI_V2_AUDIENCE=pagantes` (ver "Público e tetos por nível").
+
+Limite diário do autopiloto: até 12/2026 a chave `auto` não estava na lista
+da telemetria, o `sanitizeEventMeta` a descartava e `getAutoSpentToday`
+somava sempre 0, então `maxNodesPerDay` nunca disparava (o limite por ação
+funcionava). `auto` e `access` agora são chaves só do servidor.
 
 ## Pendências e decisões em aberto
 

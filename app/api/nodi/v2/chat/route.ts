@@ -14,7 +14,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isNodiEnabled } from '@/lib/nodi/flags'
 import { openUpload } from '@/lib/nodi/v2/uploads'
 import { readSettings } from '@/lib/nodi/v4/settings'
-import { capabilitiesFor, isNodiV2EnabledFor, withModules3 } from '@/lib/nodi/v2/flags'
+import { capabilitiesFor, resolveNodiV2Access, withModules3 } from '@/lib/nodi/v2/flags'
 import { checkUserBudget } from '@/lib/nodi/v2/budget'
 import { canUseKnowledgeShortcut } from '@/lib/nodi/v2/routing'
 import { runNodiV2 } from '@/lib/nodi/v2/orchestrator'
@@ -78,10 +78,10 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
 
   const admin = createAdminClient()
-  const v2Allowed = await isNodiV2EnabledFor(admin, user)
-  if (!v2Allowed) return NextResponse.json({ error: 'Não disponível' }, { status: 404 })
+  const access = await resolveNodiV2Access(admin, user)
+  if (!access.allowed || !access.level) return NextResponse.json({ error: 'Não disponível' }, { status: 404 })
 
-  const budget = await checkUserBudget(admin, user.id)
+  const budget = await checkUserBudget(admin, user.id, access.level)
   if (!budget.allowed) {
     return NextResponse.json({ error: budget.reason }, { status: 429 })
   }
@@ -121,6 +121,7 @@ export async function POST(req: Request) {
     requireConfirmation: body?.requireConfirmation === true,
     origin: new URL(req.url).origin,
     cookie: req.headers.get('cookie') ?? '',
+    allowBrain: access.level !== 'free',
   })
 
   if (answer) {
@@ -133,6 +134,7 @@ export async function POST(req: Request) {
         tokens_in: answer.usage?.inputTokens ?? 0,
         tokens_out: answer.usage?.outputTokens ?? 0,
         duration_ms: answer.usage?.durationMs ?? 0,
+        access: access.level,
         ...(answer.usage?.model ? { model: answer.usage.model } : {}),
         ...(answer.usage?.tier ? { tier: answer.usage.tier } : {}),
         ...(answer.usage?.costUsd !== undefined ? { cost_usd: answer.usage.costUsd } : {}),

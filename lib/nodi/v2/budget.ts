@@ -29,21 +29,43 @@ export const V2_LIMITS = {
   perMonth: Number(process.env.NODI_V2_MONTHLY_LIMIT ?? 1200),
 } as const
 
+/**
+ * Teto da conta grátis (só quando NODI_V2_AUDIENCE=todos): poucas mensagens e
+ * só o Luna. O CAPTCHA do cadastro ainda não é validado pelo Supabase, então
+ * conta descartável não pode virar uso ilimitado de IA.
+ */
+export const V2_FREE_LIMITS = {
+  perDay: Number(process.env.NODI_V2_FREE_DAILY_LIMIT ?? 10),
+  perMonth: Number(process.env.NODI_V2_FREE_MONTHLY_LIMIT ?? 100),
+} as const
+
 export interface BudgetCheck {
   allowed: boolean
   /** mensagem amigável quando negado */
   reason?: string
 }
 
-/** Caps por usuário (minuto/dia/mês). Fail-open por baixo (rate_limits). */
-export async function checkUserBudget(admin: SupabaseClient, userId: string): Promise<BudgetCheck> {
+/** Caps por usuário (minuto/dia/mês), menores no grátis. Fail-open por baixo (rate_limits). */
+export async function checkUserBudget(
+  admin: SupabaseClient,
+  userId: string,
+  level: 'staff' | 'paid' | 'free' = 'paid',
+): Promise<BudgetCheck> {
+  const caps = level === 'free' ? V2_FREE_LIMITS : V2_LIMITS
   const [minute, day, month] = await Promise.all([
     rateLimit(admin, `nodi-v2-min:${userId}`, V2_LIMITS.perMinute, 60),
-    rateLimit(admin, `nodi-v2-day:${userId}`, V2_LIMITS.perDay, 86_400),
-    rateLimit(admin, `nodi-v2-mon:${userId}`, V2_LIMITS.perMonth, 2_592_000),
+    rateLimit(admin, `nodi-v2-day:${userId}`, caps.perDay, 86_400),
+    rateLimit(admin, `nodi-v2-mon:${userId}`, caps.perMonth, 2_592_000),
   ])
   if (!minute.allowed) return { allowed: false, reason: 'Muitas mensagens em sequência. Aguarde alguns segundos.' }
-  if (!day.allowed) return { allowed: false, reason: 'O limite diário do assistente foi atingido. Ele volta amanhã — o suporte continua disponível.' }
+  if (!day.allowed) {
+    return {
+      allowed: false,
+      reason: level === 'free'
+        ? `Você usou as ${caps.perDay} mensagens de hoje do assistente no plano grátis. Ele volta amanhã; nos planos pagos o limite é maior.`
+        : 'O limite diário do assistente foi atingido. Ele volta amanhã — o suporte continua disponível.',
+    }
+  }
   if (!month.allowed) return { allowed: false, reason: 'O limite mensal do assistente foi atingido. O suporte continua disponível.' }
   return { allowed: true }
 }
