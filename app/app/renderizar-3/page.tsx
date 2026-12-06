@@ -8,8 +8,8 @@ import { getTeamContext, listStyles } from '@/lib/equipe/server'
 import type { TeamStyle } from '@/lib/equipe/styles'
 import Render3Client, { type Render3EngineView } from './Render3Client'
 
-// Renderizar 3.0 — fechado até o lançamento (RENDER3_ENABLED + equipe).
-// Para todo o resto a página não existe.
+// Renderizar 3.0 — aberto a todo usuário logado quando RENDER3_ENABLED=1
+// (lib/render3/access). Com a chave desligada a página não existe.
 //
 // Equipe 3.0: no Pro em diante (plano do dono do escritório) o painel ganha a
 // linha "Estilo da equipe". ?estilo=<id> (vindo da tela Equipe) escolhe o
