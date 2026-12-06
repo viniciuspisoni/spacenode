@@ -17,7 +17,7 @@ import type {
 
 // ── Planta Humanizada ────────────────────────────────────────────────────────
 
-const PROJECT_TYPE_HINT: Record<HumanizedPlanProjectType, string> = {
+export const PROJECT_TYPE_HINT: Record<HumanizedPlanProjectType, string> = {
   apartamento:  'residential apartment floor plan',
   casa:         'single-family house floor plan',
   comercial:    'commercial retail floor plan',
@@ -25,7 +25,7 @@ const PROJECT_TYPE_HINT: Record<HumanizedPlanProjectType, string> = {
   paisagismo:   'landscape design plan with planting beds, paving, and outdoor zones',
 }
 
-const STYLE_DIRECTIVE: Record<HumanizedPlanStyle, string> = {
+export const STYLE_DIRECTIVE: Record<HumanizedPlanStyle, string> = {
   clean_tecnico:
     'CLEAN TECHNICAL render style: precise line work, neutral palette (greys, soft beige, white), restrained furniture icons, no decorative excess. Premium technical drawing aesthetic.',
   imobiliario_premium:
@@ -38,7 +38,7 @@ const STYLE_DIRECTIVE: Record<HumanizedPlanStyle, string> = {
     'CONTEMPORARY style: balanced technical drawing with photoreal furniture, mid-warm palette, layered shadows, modern dwelling aesthetic. Sophisticated yet readable.',
 }
 
-const LEVEL_DIRECTIVE: Record<HumanizedPlanLevel, string> = {
+export const LEVEL_DIRECTIVE: Record<HumanizedPlanLevel, string> = {
   leve:
     'LIGHT humanization: keep the technical drawing dominant; add only essential furniture silhouettes and minimal floor tone. Walls and dimensions remain the visual focus.',
   equilibrado:
@@ -75,7 +75,7 @@ export interface HumanizedPlanPromptOpts {
 
 // Escalada de retry — reforça o frame "TRACE, não inspiração" sem mencionar
 // que houve tentativa anterior (o modelo não a vê).
-function buildPlanEscalation(attempt: number): string {
+export function buildPlanEscalation(attempt: number): string {
   if (attempt <= 1) return ''
   return (
     'ABSOLUTE STRUCTURAL PRIORITY: treat the original floor plan as a fixed template that you TRACE, never as ' +
@@ -88,7 +88,7 @@ function buildPlanEscalation(attempt: number): string {
 
 // Papel do mapa de bordas anexado nos retries (condicionamento estrutural).
 // Sem menção a perspectiva/pontos de fuga — planta é ortográfica top-down.
-function buildPlanEdgeMapBlock(imageIndex: number | null | undefined): string {
+export function buildPlanEdgeMapBlock(imageIndex: number | null | undefined): string {
   if (!imageIndex) return ''
   return (
     `STRUCTURAL CONSTRAINT MAP: image #${imageIndex} is an automatically extracted edge/line map of the original ` +

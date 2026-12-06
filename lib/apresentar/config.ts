@@ -6,8 +6,14 @@
 //
 // Quando adicionar novo preset, trocar engine ou liberar a Prancha IA,
 // edita só este arquivo. UI, API e histórico leem daqui.
+//
+// Preço: nas ferramentas com motor de imagem, `nodes` NÃO é um número escrito
+// aqui — sai de getNodesCost(engine, resolution), a mesma tabela que a rota
+// usa para debitar. Até 04/12/2026 a Planta e as Isométricas mostravam 20 na
+// tela (e no catálogo do plugin) enquanto a rota cobrava 30, porque o Vega 2K
+// subiu de 20 para 30 em lib/engines.ts e o número daqui ficou para trás.
 
-import type { EngineId, Resolution } from '@/lib/engines'
+import { getNodesCost, type EngineId, type Resolution } from '@/lib/engines'
 
 // ── Tool types ───────────────────────────────────────────────────────────────
 
@@ -39,7 +45,7 @@ export const APRESENTAR_TOOLS: Record<ApresentarToolId, ApresentarTool> = {
     longDesc:   'Humaniza uma planta baixa técnica com mobiliário, vegetação, texturas e nomes de ambientes — preservando paredes, aberturas e proporções.',
     status:     'novo',
     available:  true,
-    nodes:      20, // Vega (nano-banana-pro) @ 2K
+    nodes:      getNodesCost('vega', '2k'), // Vega (nano-banana-pro) @ 2K — mesma fonte da rota
     ctaLabel:   'Gerar planta humanizada',
     engine:     'vega',
     resolution: '2k',
@@ -52,7 +58,7 @@ export const APRESENTAR_TOOLS: Record<ApresentarToolId, ApresentarTool> = {
     longDesc:   'Transforma uma imagem, screenshot ou vista de modelo 3D em uma vista isométrica/axonométrica premium para apresentação de projeto.',
     status:     'novo',
     available:  true,
-    nodes:      20, // Vega (nano-banana-pro) @ 2K
+    nodes:      getNodesCost('vega', '2k'), // Vega (nano-banana-pro) @ 2K — mesma fonte da rota
     ctaLabel:   'Gerar isométrica',
     engine:     'vega',
     resolution: '2k',
@@ -230,6 +236,16 @@ export interface CarouselGeneratedCopy {
 
 export function getApresentarTool(id: ApresentarToolId): ApresentarTool {
   return APRESENTAR_TOOLS[id]
+}
+
+/**
+ * Nodes que a ferramenta cobra por geração — o MESMO número que a tela mostra
+ * e que a rota debita. Com motor de imagem, vem da tabela de lib/engines;
+ * sem motor (Prancha, Moodboard), do `nodes` fixo da ferramenta.
+ */
+export function apresentarToolNodes(tool: ApresentarTool): number {
+  if (tool.engine && tool.resolution) return getNodesCost(tool.engine, tool.resolution)
+  return tool.nodes ?? 0
 }
 
 export function isApresentarToolId(value: unknown): value is ApresentarToolId {
