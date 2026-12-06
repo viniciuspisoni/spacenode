@@ -6,7 +6,8 @@
 // via SEEDREAM_ROUTE=ark / EDIT_V3_SEEDREAM_ROUTE=ark, processa em Singapura;
 // a OpenAI entrou em 2026-09 com o GPT Image 2.5 do motor Orion, atrás de
 // ORION_INTERNAL_ENABLED, processa nos EUA e retém log de abuso por 30 dias),
-// Stripe (pagamentos). Terceiros de marketing (tag do Google Ads + Meta Pixel)
+// Stripe e Asaas (pagamentos; o Asaas entrou em 2026-12 com o plano anual e os
+// nodes extras no Pix ou no cartão). Terceiros de marketing (tag do Google Ads + Meta Pixel)
 // entram SOMENTE com consentimento explícito — cookie sn_consent, opt-in, ver
 // lib/analytics/consent.ts e components/analytics/ConsentBanner.tsx (2026-09-15;
 // em 2026-09-19 o aviso virou três categorias — Necessários, Análise e
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 }
 
-const UPDATED_AT = '21 de outubro de 2026'
+const UPDATED_AT = '7 de dezembro de 2026'
 
 export default function PrivacidadePage() {
   return (
@@ -39,7 +40,7 @@ export default function PrivacidadePage() {
           Resumo em linguagem simples: coletamos o necessário para operar a plataforma — seus dados de
           cadastro, as imagens que você envia e registros técnicos de uso. Suas imagens são processadas por
           provedores de IA contratados <Strong>apenas para gerar os seus resultados</Strong>; não usamos seu
-          conteúdo para treinar modelos próprios nem vendemos dados. Pagamentos ficam com a Stripe. Cookies
+          conteúdo para treinar modelos próprios nem vendemos dados. Pagamentos ficam com a Stripe e o Asaas. Cookies
           de marketing de terceiros (Google e Meta) só carregam se você aceitar no aviso de cookies.
           Imagens geradas integralmente com nodes grátis de teste ou cortesia podem ser usadas na
           divulgação da SpaceNode após o seu aceite expresso da autorização da cláusula 8 dos Termos. Este
@@ -77,8 +78,11 @@ export default function PrivacidadePage() {
             geração, e os resultados gerados (imagens e vídeos), organizados em projetos e histórico.
           </LI>
           <LI>
-            <Strong>Pagamento:</Strong> processado pela Stripe. Recebemos identificadores da transação, plano
-            contratado e status do pagamento — <Strong>não armazenamos o número completo do seu cartão</Strong>.
+            <Strong>Pagamento:</Strong> processado pela Stripe, na assinatura mensal, e pelo Asaas, no plano
+            anual e nos nodes extras. Os dados pedidos na página de pagamento do Asaas (nome, CPF ou CNPJ,
+            telefone, endereço e cartão) são informados diretamente a ele. Recebemos identificadores da
+            transação e do cliente, plano contratado, forma e status do pagamento —{' '}
+            <Strong>não armazenamos o número completo do seu cartão</Strong>.
           </LI>
           <LI>
             <Strong>Uso técnico:</Strong> registros de acesso (endereço IP, data e hora, conforme o art. 15 do
@@ -165,7 +169,8 @@ export default function PrivacidadePage() {
           <LI><Strong>Google Cloud</Strong> e <Strong>fal.ai</Strong> — processamento de IA das suas gerações;</LI>
           <LI><Strong>BytePlus Pte. Ltd.</Strong> (ModelArk, modelos Seedream da ByteDance) — processamento de IA de gerações e edições de imagem;</LI>
           <LI><Strong>OpenAI</Strong> (modelos GPT Image) — processamento de IA de gerações de imagem;</LI>
-          <LI><Strong>Stripe</Strong> — processamento de pagamentos.</LI>
+          <LI><Strong>Stripe</Strong> — processamento de pagamentos da assinatura mensal;</LI>
+          <LI><Strong>Asaas</Strong> — processamento de pagamentos no Pix e no cartão (plano anual e nodes extras).</LI>
         </UL>
         <P>
           Esses provedores atuam sob contratos com deveres de proteção de dados. Também podemos compartilhar

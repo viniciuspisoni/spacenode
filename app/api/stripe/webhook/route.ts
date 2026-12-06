@@ -297,6 +297,23 @@ async function findProfileByStripeIds(
   return null
 }
 
+/**
+ * O usuário tem um anual ativo pago pelo Asaas? É o caminho de quem passa do
+ * mensal do Stripe para o anual: desliga a renovação no portal e compra o
+ * anual, e por alguns dias as duas coisas convivem. Nesse caso o fim (ou a
+ * troca) da assinatura do Stripe não pode mexer no plano: quem manda é o
+ * contrato do Asaas. Sem a tabela (antes da migration), não há contrato.
+ */
+async function hasActiveAsaasContract(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('asaas_contracts')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .limit(1)
+  return (data?.length ?? 0) > 0
+}
+
 export async function POST(req: NextRequest) {
   const stripe    = new Stripe(process.env.STRIPE_SECRET_KEY!)
   const body      = await req.text()
@@ -632,7 +649,12 @@ export async function POST(req: NextRequest) {
     const active = sub.status === 'active' || sub.status === 'trialing'
     if (active && match) {
       const owner = await findProfileByStripeIds(supabase, sub.id, customerId)
-      if (owner) {
+      if (owner && await hasActiveAsaasContract(supabase, owner.id)) {
+        console.log(
+          `[stripe webhook] subscription.updated ${sub.id} ignorado: user ${owner.id} ` +
+          'tem anual ativo no Asaas, que governa o plano'
+        )
+      } else if (owner) {
         const updates: Record<string, unknown> = {
           plan:                   match.plan.id,
           stripe_subscription_id: sub.id,
@@ -693,6 +715,25 @@ export async function POST(req: NextRequest) {
     const canceling = await findProfileByStripeIds(supabase, subscriptionId, customerId)
     if (!canceling) {
       console.error('[stripe webhook] subscription.deleted sem profile:', sub.id)
+      return NextResponse.json({ received: true })
+    }
+
+    // Passou para o anual do Asaas: o mensal acabou, o plano não. Só desliga
+    // o vínculo com a assinatura do Stripe (é ele que trava o checkout).
+    if (await hasActiveAsaasContract(supabase, canceling.id)) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ stripe_subscription_id: null })
+        .eq('id', canceling.id)
+        .eq('stripe_subscription_id', subscriptionId)
+      if (error) {
+        console.error('[stripe webhook] desvincular assinatura falhou:', error)
+        return NextResponse.json({ error: 'db' }, { status: 500 })
+      }
+      console.log(
+        `[stripe webhook] mensal ${subscriptionId} encerrado; user ${canceling.id} ` +
+        'segue no anual do Asaas — plano e saldo intactos'
+      )
       return NextResponse.json({ received: true })
     }
 

@@ -10,6 +10,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getActiveWorkspace } from '@/lib/workspaces/context'
+import { getSeatLimit, hasMemberQuotas } from '@/lib/plans'
 import { TeamManager, type ManagerMember, type ManagerInvite } from '@/components/app/TeamManager'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,8 @@ type MemberRow = {
   nodes:        number
   favoritas:    number
   lastActivity: string | null
+  cap:          number | null
+  monthNodes:   number
 }
 
 const ROLE_LABEL: Record<MemberRow['role'], string> = {
@@ -41,6 +44,9 @@ export default async function EquipePage() {
 
   const admin = createAdminClient()
   const isManager = ws.role === 'owner' || ws.role === 'admin'
+
+  const { data: ownerProf } = await admin.from('profiles').select('plan').eq('id', ws.ownerId).maybeSingle()
+  const seatLimit = getSeatLimit(ownerProf?.plan)
 
   const [membersRes, usageRes, invitesRes] = await Promise.all([
     admin
@@ -64,6 +70,23 @@ export default async function EquipePage() {
     (usageRes.data ?? []).map((u) => [u.user_id as string, u]),
   )
 
+  // Cota mensal por membro. Consulta à parte e tolerante: antes da migration
+  // 20261203120000 a coluna não existe e a tela segue sem cotas.
+  const capsRes = await admin
+    .from('workspace_members')
+    .select('user_id, monthly_node_cap')
+    .eq('workspace_id', ws.workspaceId)
+    .eq('status', 'active')
+    .not('monthly_node_cap', 'is', null)
+  const capByUser = new Map<string, number>(
+    (capsRes.data ?? []).map((c) => [c.user_id as string, Number(c.monthly_node_cap)]),
+  )
+  const monthByUser = new Map<string, number>()
+  await Promise.all([...capByUser.keys()].map(async (uid) => {
+    const { data } = await admin.rpc('member_month_nodes', { p_workspace: ws.workspaceId, p_user: uid })
+    monthByUser.set(uid, Number(data ?? 0))
+  }))
+
   let rows: MemberRow[] = (membersRes.data ?? []).map((m) => {
     const prof = (m as unknown as { profile: { full_name: string | null; email: string } }).profile
     const u = usageByUser.get(m.user_id as string)
@@ -76,6 +99,8 @@ export default async function EquipePage() {
       nodes:        Number(u?.nodes ?? 0),
       favoritas:    Number(u?.favoritas ?? 0),
       lastActivity: (u?.last_activity as string | null) ?? null,
+      cap:          capByUser.get(m.user_id as string) ?? null,
+      monthNodes:   monthByUser.get(m.user_id as string) ?? 0,
     }
   })
 
@@ -101,6 +126,8 @@ export default async function EquipePage() {
       name:   prof?.full_name || prof?.email || '—',
       role:   m.role as ManagerMember['role'],
       isSelf: m.user_id === user.id,
+      cap:        capByUser.get(m.user_id as string) ?? null,
+      monthNodes: monthByUser.get(m.user_id as string) ?? 0,
     }
   })
   const managerInvites: ManagerInvite[] = (invitesRes.data ?? []).map((i) => ({
@@ -152,9 +179,17 @@ export default async function EquipePage() {
           <SummaryCard label="Nodes consumidos" value={totalNodes.toLocaleString('pt-BR')} />
         </div>
 
-        {/* Gestão da equipe (só owner/admin) */}
+        {/* Gestão da equipe (só owner/admin). O limite de assentos vem do plano
+            do dono — abaixo do Pro é 1 (sem Equipe), então o próprio card de
+            convite já nasce travado com o aviso de upgrade. Quem já tinha
+            equipe formada antes deste gate (ou ficou acima do limite após um
+            downgrade) continua podendo usar e gerenciar/remover membros —
+            só não convida mais gente até liberar um assento ou fazer upgrade. */}
         {isManager && (
-          <TeamManager members={managerMembers} invites={managerInvites} />
+          <TeamManager
+            members={managerMembers} invites={managerInvites} seatLimit={seatLimit}
+            quotasEnabled={hasMemberQuotas(ownerProf?.plan)}
+          />
         )}
 
         {/* Tabela de membros — tabela é texto corrido: vai sobre vidro,
@@ -193,6 +228,11 @@ export default async function EquipePage() {
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 1 }}>
                     {ROLE_LABEL[r.role]}
+                    {r.cap !== null && r.role !== 'owner' && (
+                      <span style={{ color: r.monthNodes >= r.cap ? 'var(--color-error)' : undefined }}>
+                        {' · '}cota no mês: {r.monthNodes.toLocaleString('pt-BR')} de {r.cap.toLocaleString('pt-BR')}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -206,11 +246,11 @@ export default async function EquipePage() {
           ))}
         </section>
 
-        {/* Estado individual / convite */}
-        {isSolo && (
+        {/* Estado individual — o card de convite acima do TeamManager já cobre
+            o CTA (convidar ou upgrade); aqui só o recado pra quem não gerencia. */}
+        {isSolo && !isManager && (
           <div className="spn-empty" style={{ marginTop: 18 }}>
-            Por enquanto só você está neste workspace. O convite de membros por email
-            chega na próxima fase — aí o consumo de cada pessoa do escritório aparece aqui.
+            Por enquanto só você está neste workspace.
           </div>
         )}
 
