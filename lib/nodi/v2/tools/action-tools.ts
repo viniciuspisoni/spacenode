@@ -4,9 +4,16 @@
 // plano, chamado, proposta de ação, memória) que o painel renderiza e o
 // usuário confirma. Iniciar geração vira um PRÉ-VOO com custo calculado pelas
 // tabelas reais + saldo real do pagador + riscos — nunca nodes silenciosos.
+//
+// Execução direta (V3) cobre o Renderizar clássico, o Renderizar 3.0 e o
+// Ampliar 3.0: cada um vira uma intent assinada que o executor leva à rota do
+// próprio módulo (lib/nodi/v4/executor).
 
 import { ENGINE_ORDER, isValidCombination, getNodesCost, type EngineId, type Resolution } from '@/lib/engines'
 import { signIntent } from '../../v3/intents'
+import { render3Cost, resolveRender3Engine, resolveRender3Light, resolveUpscale3Factor, upscale3Cost } from '../../v3/modules3'
+import { RENDER3_ENGINES } from '@/lib/render3/config'
+import { RENDER3_LIGHTS, type Render3Light } from '@/lib/render3/prompt'
 import { resolveUploadImages } from '../uploads'
 import { resolveGenerationImages } from '../images'
 import { getVideoModel, listAvailableVideoModels } from '@/lib/video/models'
@@ -22,6 +29,9 @@ import type {
   PromptSuggestion, SupervisedAction, SupervisedActionType,
 } from '../types'
 import type { NodiTool, ToolContext } from './registry'
+import type { NodiV2Capabilities } from '../flags'
+
+type Modules3 = Pick<NodiV2Capabilities, 'render3' | 'upscale3'>
 
 const MODULE_IDS = ['renderizar', 'spaces', 'editar', 'ampliar', 'animar', 'finalizar', 'planta_humanizada'] as const
 const ACTION_TYPES: SupervisedActionType[] = ['navigate', 'fill_prompt', 'apply_settings', 'start_generation']
@@ -46,9 +56,15 @@ function moduleLabel(moduleId: string): string {
   return getEnabledModules().find(m => m.id === moduleId)?.label ?? moduleId
 }
 
-/** Custo real de uma combinação módulo+settings, quando computável. */
-export function estimateCost(moduleId: string, settings: Record<string, string>): number | null {
+/** Custo real de uma combinação módulo+settings, quando computável. Os
+ *  módulos 3.0 só entram quando liberados para o usuário (`modules3`). */
+export function estimateCost(moduleId: string, settings: Record<string, string>, modules3: Modules3 = {}): number | null {
   try {
+    if (moduleId === 'renderizar' && modules3.render3) {
+      const engine3 = resolveRender3Engine(settings.engine)
+      if (engine3) return render3Cost(engine3)
+    }
+    if (moduleId === 'ampliar' && modules3.upscale3) return upscale3Cost()
     if (moduleId === 'renderizar' || moduleId === 'spaces') {
       const engine = settings.engine as EngineId
       const resolution = (settings.resolution ?? '2k') as Resolution
@@ -99,7 +115,7 @@ async function buildPreflight(
     settings,
     prompt,
     imageLabel,
-    estimatedNodes: estimateCost(moduleId, settings),
+    estimatedNodes: estimateCost(moduleId, settings, ctx.capabilities),
     balance: payer?.totalBalance ?? null,
   }
   return { ...base, risks: preflightRisks(base) }
@@ -124,7 +140,7 @@ export const actionTools: NodiTool[] = [
         moduleLabel: moduleLabel(args.module_id as string),
         engine: settings.engine ?? settings.model,
         settings,
-        estimatedNodes: estimateCost(args.module_id as string, settings) ?? undefined,
+        estimatedNodes: estimateCost(args.module_id as string, settings, ctx.capabilities) ?? undefined,
         rationale: clampText(String(args.justificativa), 400),
       }
       return { output: { recomendacao_registrada: rec }, artifact: { recommendation: rec } }
@@ -173,7 +189,7 @@ export const actionTools: NodiTool[] = [
       },
       required: ['objetivo', 'etapas'],
     },
-    handler: async (args) => {
+    handler: async (args, ctx) => {
       const rawSteps = Array.isArray(args.etapas) ? args.etapas.slice(0, 7) : []
       const steps: PlanStep[] = []
       for (const [i, raw] of rawSteps.entries()) {
@@ -194,7 +210,7 @@ export const actionTools: NodiTool[] = [
           goal: s.meta,
           engine: settings.engine ?? settings.model,
           settings: Object.keys(settings).length ? settings : undefined,
-          estimatedNodes: estimateCost(s.module_id, settings) ?? undefined,
+          estimatedNodes: estimateCost(s.module_id, settings, ctx.capabilities) ?? undefined,
         })
       }
       if (!steps.length) return { output: { erro: 'nenhuma etapa válida — use module_id existente e meta curta' } }
@@ -243,7 +259,7 @@ export const actionTools: NodiTool[] = [
   },
   {
     name: 'propor_acao',
-    description: 'Propõe UMA ação na interface (o usuário confirma no painel): navigate (rota interna), fill_prompt (preencher direção criativa no módulo), apply_settings (engine/resolução etc.) ou start_generation (pré-voo com custo e saldo). No Renderizar, start_generation com origem (source_kind+source_id de uma geração do usuário, ou a imagem anexada) e projeto (interior|exterior) vira EXECUÇÃO DIRETA: após confirmar, a geração roda pelo chat.',
+    description: 'Propõe UMA ação na interface (o usuário confirma no painel): navigate (rota interna), fill_prompt (preencher direção criativa no módulo), apply_settings (engine/resolução etc.) ou start_generation (pré-voo com custo e saldo). No Renderizar, start_generation com origem (source_kind+source_id de uma geração do usuário, ou a imagem anexada) e projeto (interior|exterior) vira EXECUÇÃO DIRETA: após confirmar, a geração roda pelo chat. Renderizar 3.0: module_id renderizar com settings.engine = id do motor 3.0 (consultar_engines) e settings.luz opcional (original|dia|entardecer|noite). Ampliar 3.0: module_id ampliar com settings.escala 2x|4x e a origem (amplia o RESULTADO da geração; não precisa de projeto).',
     spec: {
       tipo: { type: 'string', required: true, enum: ACTION_TYPES },
       rotulo: { type: 'string', required: true, maxLen: 80 },
@@ -282,8 +298,30 @@ export const actionTools: NodiTool[] = [
       if (Object.keys(settings).length) ctx.scratch.lastSettings = { ...settings }
       if (prompt) ctx.scratch.lastPrompt = prompt
 
+      // Renderizar 3.0 / Ampliar 3.0: nome do usuário → valor da rota.
+      const engine3 = moduleId === 'renderizar' ? resolveRender3Engine(settings.engine) : null
+      if (engine3) {
+        if (!ctx.capabilities.render3) {
+          return { output: { erro: 'o Renderizar 3.0 ainda não está liberado para esta conta — use um motor do Renderizar (consultar_engines)' } }
+        }
+        const light = resolveRender3Light(settings.luz ?? settings.light)
+        if (!light) return { output: { erro: `luz inválida — use ${RENDER3_LIGHTS.join('|')}` } }
+        settings.engine = engine3
+        settings.luz = light
+        delete settings.light
+      }
+      const upscale3 = moduleId === 'ampliar' && ctx.capabilities.upscale3 === true
+      if (upscale3) {
+        const factor = resolveUpscale3Factor(settings.escala ?? settings.fator ?? settings.factor ?? settings.scale)
+        if (!factor) return { output: { erro: 'escala inválida — o Ampliar faz 2x ou 4x' } }
+        settings.escala = `${factor}x`
+        delete settings.fator
+        delete settings.factor
+        delete settings.scale
+      }
+
       // validação dura das combinações que conhecemos
-      if (settings.engine && (moduleId === 'renderizar' || moduleId === 'spaces')) {
+      if (!engine3 && settings.engine && (moduleId === 'renderizar' || moduleId === 'spaces')) {
         const engine = settings.engine as EngineId
         const resolution = (settings.resolution ?? '2k') as Resolution
         if (!ENGINE_ORDER.includes(engine) || !isValidCombination(engine, resolution)) {
@@ -296,43 +334,75 @@ export const actionTools: NodiTool[] = [
 
       if (tipo === 'start_generation') {
         const preflight = await buildPreflight(ctx, moduleId, settings, prompt, args.imagem_rotulo as string | undefined)
+        if (engine3) preflight.engine = RENDER3_ENGINES[engine3].name
+        const cost = preflight.estimatedNodes
         const action: SupervisedAction = {
           id: actionId(), type: tipo,
-          label: preflight.estimatedNodes !== null ? `Gerar por ${preflight.estimatedNodes} nodes` : label,
+          label: cost === null ? label
+            : upscale3 ? `Ampliar ${settings.escala} por ${cost} nodes`
+            : `Gerar por ${cost} nodes`,
           moduleId, prompt, settings, preflight,
         }
 
-        // V3: origem resolvível + projeto + custo computável → intent assinada
-        // (confirmar EXECUTA; sem isso, confirmar abre a ferramenta preenchida).
-        if (ctx.capabilities.execute && moduleId === 'renderizar' && preflight.estimatedNodes !== null) {
+        // V3: origem resolvível + projeto (no render) + custo computável →
+        // intent assinada (confirmar EXECUTA; sem isso, confirmar abre a
+        // ferramenta preenchida).
+        const kind = moduleId === 'renderizar' ? (engine3 ? 'render3' : 'render') : upscale3 ? 'upscale3' : null
+        if (ctx.capabilities.execute && kind && cost !== null) {
           const uploaded = ctx.request.attachment?.kind === 'upload' ? ctx.request.attachment : null
           const srcKind = uploaded?.kind ?? (args.source_kind as string) ?? ctx.request.attachment?.kind
           const srcId = uploaded?.id ?? (args.source_id as string) ?? ctx.request.attachment?.id
           const projeto = args.projeto as 'interior' | 'exterior' | undefined
-          if (srcKind && srcId && projeto) {
+          if (srcKind && srcId && (projeto || kind === 'upscale3')) {
             const imgs = srcKind === 'upload'
               ? await resolveUploadImages(ctx.admin, ctx.userId, srcId)
               : await resolveGenerationImages(
                   ctx.supabase, ctx.userId, srcKind as Parameters<typeof resolveGenerationImages>[2], srcId,
                 )
-            const inputUrl = imgs?.inputUrl ?? imgs?.outputUrl
-            if (inputUrl) {
+            // Render parte do PRINT (a saída anterior pode já ter deriva de
+            // material); o Ampliar amplia o RESULTADO.
+            const sourceUrl = kind === 'upscale3'
+              ? imgs?.outputUrl ?? imgs?.inputUrl
+              : imgs?.inputUrl ?? imgs?.outputUrl
+            if (sourceUrl) {
               action.executable = true
-              action.intentToken = signIntent({
-                userId: ctx.userId,
-                action: 'render',
-                cost: preflight.estimatedNodes,
-                params: {
-                  inputUrl,
-                  // The previous output may already contain material drift.
-                  // Keep the selected generation's input as material authority.
-                  projectType: projeto,
-                  engine: settings.engine ?? 'vega',
-                  resolution: settings.resolution ?? '2k',
-                  refinementText: prompt,
-                },
-              })
-              preflight.imageLabel = srcKind === 'upload' ? 'Print enviado' : (preflight.imageLabel ?? `${imgs!.label} existente`)
+              if (kind === 'render') {
+                action.intentToken = signIntent({
+                  userId: ctx.userId,
+                  action: 'render',
+                  cost,
+                  params: {
+                    inputUrl: sourceUrl,
+                    projectType: projeto!,
+                    engine: settings.engine ?? 'vega',
+                    resolution: settings.resolution ?? '2k',
+                    refinementText: prompt,
+                  },
+                })
+              } else if (kind === 'render3') {
+                action.intentToken = signIntent({
+                  userId: ctx.userId,
+                  action: 'render3',
+                  cost,
+                  params: {
+                    sourceUrl,
+                    engine: engine3!,
+                    projectType: projeto!,
+                    light: settings.luz as Render3Light,
+                    ...(prompt ? { sceneText: prompt.slice(0, 500) } : {}),
+                  },
+                })
+              } else {
+                action.intentToken = signIntent({
+                  userId: ctx.userId,
+                  action: 'upscale3',
+                  cost,
+                  params: { sourceUrl, factor: settings.escala === '4x' ? 4 : 2 },
+                })
+              }
+              preflight.imageLabel = srcKind === 'upload'
+                ? (kind === 'upscale3' ? 'Imagem enviada' : 'Print enviado')
+                : (preflight.imageLabel ?? `${imgs!.label} existente`)
               preflight.risks = preflightRisks(preflight)
             }
           }

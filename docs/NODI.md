@@ -26,7 +26,9 @@ lib/nodi/
   telemetry.ts        eventos sem conteúdo sensível (whitelist dura)
   provider/
     types.ts          interface NodiAiProvider (camada independente de fornecedor)
+    shared.ts         prompt com as regras duras + leitura da resposta (comum)
     gemini.ts         provedor Gemini (reusa lib/gemini)
+    gateway.ts        provedor GPT-6 Luna via AI Gateway, com a base inteira
     index.ts          resolução por env NODI_AI_PROVIDER
 
 app/api/nodi/
@@ -57,6 +59,8 @@ sucesso do avatar e botão de confirmação do chamado).
 3. Provedor de IA configurado → responde ANCORADO nos candidatos da base
    (nunca inventa valor/recurso; o prompt exige JSON com confiança).
    Erro do provedor cai no passo 4 — nunca vira erro para o usuário.
+   Teto diário por usuário (`NODI_AI_DAILY_CAP`, padrão 40; 0 desliga a IA):
+   passou dele, segue para o passo 4 sem erro e o evento leva `ai_capped`.
 4. Sem resposta segura → o Nodi diz isso com franqueza e oferece o fluxo de
    problema/suporte. Nada de resposta inventada.
 
@@ -115,6 +119,30 @@ Regras:
 Sem provedor configurado, o Nodi continua funcionando 100% determinístico
 (base de conhecimento + fluxo de problema) — é o fallback permanente.
 
+### Provedor `gateway` (GPT-6 Luna, 12/2026)
+
+`NODI_AI_PROVIDER=gateway` é o passo 1 do estudo do assistente do 3.0
+(`docs/ASSISTENTE-3.0-ESTUDO-2026-12.md`). Diferença para o Gemini: além dos
+candidatos, o Luna recebe a **base inteira** como prefixo fixo do sistema. A
+busca por palavra-chave erra pergunta escrita de outro jeito; com a base
+inteira o modelo acha a entrada certa e continua preso às mesmas regras duras
+(`provider/shared.ts`). O prefixo igual em toda chamada aproveita o cache.
+
+Mesma configuração do copiloto: retenção zero obrigatória, raciocínio low,
+saída estruturada, reservas Muse Ember e Haiku 5.5, e
+`NODI_V2_GATEWAY_FAST_MODEL` troca o modelo. Credencial: OIDC da Vercel.
+
+Teste ao vivo em 05/12 (`tests/nodi/provider-gateway-live.test.ts`, só com
+`NODI_GATEWAY_LIVE=1`): 6 perguntas escritas como cliente escreve, ~1,3 s e
+≈ US$ 0,00007 cada com o cache (a primeira, US$ 0,0004). Respondeu da base,
+encaminhou ao suporte o que a base não cobre (plano para 50 usuários, anual
+com a flag desligada, projeto arquitetônico) e recusou o fora de escopo.
+
+Atenção: com a base inteira no prompt, **uma entrada errada vira resposta
+errada com confiança alta**. O teste achou uma: `renderizar-como` dizia "não
+há plugin", e a extensão do SketchUp está em produção desde 09/2026
+(corrigido em 05/12). Revisar a base quando um recurso entra ou sai.
+
 ## Chamados
 
 - Tabela `nodi_tickets` (RLS: usuário insere/lê só os próprios; triagem via
@@ -134,6 +162,8 @@ Sem provedor configurado, o Nodi continua funcionando 100% determinístico
 whitelist (`panel_open`, `question_asked`, `answer_kb/ai/none`,
 `problem_flow_started`, `diagnose_run`, `ticket_created`, `action_clicked`,
 `provider_error`), rota, módulo e slugs (`kb`, `confidence`, `category`…).
+Do servidor também saem `model`, `tier`, `cost_usd` e `ai_capped` (copiloto e
+ajuda pelo Gateway); o painel não consegue gravar essas chaves.
 Deny-all no browser; só rotas gravam (admin client). Inerte até a migration.
 
 ## Segurança e privacidade
@@ -182,8 +212,18 @@ o usuário sempre recebe resposta.
 
 | Uso | Modelo | Notas |
 |---|---|---|
-| Orquestrador | `gemini-2.5-flash` (`NODI_V2_MODEL`) | thinking 0, ≤900 tokens/turno, temp 0.2 |
-| Visão (tools) | `gemini-2.5-flash` via `lib/gemini` | só quando a tool é chamada; ≤2 por request |
+| Orquestrador | `gemini-3.8-flash` (`NODI_V2_MODEL`) | thinking 0, ≤900 tokens/turno, temp 0.2 |
+| Orquestrador com `NODI_V2_PROVIDER=gateway` | `openai/gpt-6-luna` (conversa) e `openai/gpt-6.2-sol` (planejar) via AI Gateway | retenção zero, raciocínio low, ≤2.500 tokens/turno, último passo sem tools; reservas Muse Ember/Haiku 5.5 e Sonnet 5.5 |
+| Visão (tools) | `gemini-3.8-flash` via `lib/gemini` | só quando a tool é chamada; ≤2 por request; continua no Gemini mesmo com o Gateway |
+
+Com o Gateway (desligado por padrão): `lib/nodi/v2/llm-gateway.ts`, nível
+escolhido por `pickNodiV2Tier` (`lib/nodi/v2/routing.ts`): Sol só para
+planejar o projeto, cronograma, roteiro de entrega e segunda opinião; "plano"
+sozinho fica no Luna (é o plano de assinatura). Credencial: OIDC da Vercel ou
+`AI_GATEWAY_API_KEY`. Teste ao vivo de 04/12/2026: Luna US$ 0,0003 e Sol
+US$ 0,0047 por conversa com tools (`tests/nodi/v2-gateway-live.test.ts`,
+pulado sem `NODI_GATEWAY_LIVE=1`). Estudo e bench:
+`docs/ASSISTENTE-3.0-ESTUDO-2026-12.md`.
 
 Referência de preço (2026): flash ≈ US$0,30/1M entrada · US$2,50/1M saída;
 imagem conta como entrada (~250–500 tokens típicos por imagem 1080p). Pior
@@ -251,11 +291,15 @@ de entrada, 90-230 de saída).
 
 ### Variáveis (.env.example)
 
-`NODI_V2_ENABLED`, `NODI_INTERNAL_USERS_ONLY` (default FECHADO),
+`NODI_V2_ENABLED`, `NODI_V2_AUDIENCE` (`equipe` | `pagantes` | `todos`;
+padrão equipe), `NODI_INTERNAL_USERS_ONLY` (legado; default FECHADO),
+`NODI_V2_FREE_DAILY_LIMIT`, `NODI_V2_FREE_MONTHLY_LIMIT`,
 `NODI_MULTIMODAL_ENABLED`, `NODI_PROJECT_MEMORY_ENABLED`,
 `NODI_SUPERVISED_ACTIONS_ENABLED`, `NODI_V2_MODEL`, `NODI_V2_USE_VERTEX`
 (+ envs `GOOGLE_VERTEX_*` já existentes), `NODI_V2_DAILY_LIMIT`,
-`NODI_V2_MONTHLY_LIMIT`.
+`NODI_V2_MONTHLY_LIMIT`, `NODI_V2_PROVIDER` (`gateway` liga o AI Gateway;
+vazio = Gemini), `NODI_V2_GATEWAY_FAST_MODEL` e `NODI_V2_GATEWAY_BRAIN_MODEL`
+(trocam Luna/Sol sem deploy de código; modelo trocado vai sem reserva).
 
 ### Checklist de ativação interna
 
@@ -272,7 +316,32 @@ de entrada, 90-230 de saída).
 4. Vercel: paridade de envs + redeploy. Manter `NODI_INTERNAL_USERS_ONLY`
    sem valor (fechado) até validar com a equipe.
 5. Acompanhar `nodi_events` (v2_chat/v2_fallback/answer_feedback) por alguns
-   dias antes de considerar abrir (`NODI_INTERNAL_USERS_ONLY=0`).
+   dias antes de considerar abrir (`NODI_V2_AUDIENCE`, abaixo).
+
+### Público e tetos por nível (12/2026)
+
+`NODI_V2_AUDIENCE` decide quem vê o copiloto (`resolveNodiV2Access` em
+`lib/nodi/v2/flags.ts`; as rotas da V2, V3 e V4 passam todas por ele):
+
+| Valor | Quem entra | Nível |
+|---|---|---|
+| `equipe` (padrão) | só a equipe interna | `staff` |
+| `pagantes` | equipe + contas com assinatura ou contrato ativo | `staff` / `paid` |
+| `todos` | todo usuário logado | `staff` / `paid` / `free` |
+
+Sem `NODI_V2_AUDIENCE` vale o legado: `NODI_INTERNAL_USERS_ONLY=0` = `todos`.
+
+"Pagante" vem de `isPayingAccount` (`lib/billing/paying.ts`), nunca de
+`profiles.plan` (cortesias e a conta do dono têm plano pago sem pagar):
+assinatura do Stripe (`stripe_subscription_id` com plano pago) ou contrato do
+Asaas com `status='active'` e `ends_at` no futuro. Em escritório vale a conta
+do dono do workspace ativo, então o membro de um escritório pagante entra.
+
+Tetos: `staff` e `paid` usam `NODI_V2_DAILY_LIMIT`/`NODI_V2_MONTHLY_LIMIT`
+(80/1200) e o roteamento completo (Luna + Sol). `free` usa
+`NODI_V2_FREE_DAILY_LIMIT`/`NODI_V2_FREE_MONTHLY_LIMIT` (10/100) e fica só no
+Luna, como o estudo pede: o CAPTCHA do cadastro ainda não é validado no
+Supabase. O `v2_chat` grava o nível em `access`.
 
 ## V3 — execução direta pelo chat (2026-07-18)
 
@@ -292,9 +361,52 @@ Invariantes que a V3 NÃO quebra: custo sempre explícito antes; débito só ap�
 confirmação; nada de caminho paralelo de cobrança; intent adulterada/vencida/
 de outro usuário é recusada (tests/nodi/v3-intents.test.ts).
 
-Limites atuais: só Renderizar executa (Ampliar/Animar seguem via pré-voo +
-ferramenta preenchida — próximos candidatos, mesmos moldes); a origem precisa
-ser uma geração existente (upload novo continua na página da ferramenta).
+### Nodi executa o 3.0 (12/2026)
+
+Passo 2 da ordem de construção do estudo do assistente
+(`docs/ASSISTENTE-3.0-ESTUDO-2026-12.md`). A intent passou a ter três ações,
+cada uma executada pela rota do próprio módulo (`lib/nodi/v4/executor.ts`):
+
+| Ação | Quando | Rota chamada | Imagem de partida |
+|---|---|---|---|
+| `render` | Renderizar com motor clássico (Vega/Pulsar/Quasar) | `/api/generate` | o print da geração escolhida |
+| `render3` | Renderizar com motor 3.0 (Rigel/Antares/Quasar 3.0/Sirius) | `/api/render3` | o print da geração escolhida |
+| `upscale3` | Ampliar com o Ampliar 3.0 ligado | `/api/upscale3` | o RESULTADO da geração escolhida |
+
+- **Nomes do usuário → valores da rota** (`lib/nodi/v3/modules3.ts`): "Rigel
+  3.0" → `rigel`; "Quasar 3.0" → `altair` (id interno), enquanto "quasar"
+  sozinho continua sendo o Quasar clássico; luz `original|dia|entardecer|noite`
+  (vazia = a do print); escala `2x|4x` (vazia = 2x).
+- **Custo** sempre das tabelas do módulo: `render3Nodes` e `UPSCALE3_NODES`.
+  Mudou o preço lá, muda a proposta do Nodi.
+- **Imagem de partida**: as rotas do 3.0 só confiam nas próprias áreas do
+  Storage. Antes de chamar a rota, o executor copia a imagem
+  (`lib/nodi/v3/sources.ts`): o print normalizado vai para `render3-source`
+  (sem a leitura do Gemini da `/api/render3/read`: o tipo de projeto já vem da
+  proposta) e a imagem do Ampliar vira uma key do upload direto em
+  `upscale/source`. Se a cópia falhar, a rota nem é chamada e nada é cobrado.
+- **Quem vê**: o Nodi só oferece o 3.0 a quem a rota aceitaria
+  (`withModules3` reusa `canUseRender3` e `canUseUpscale3`), e a rota confere
+  de novo na execução. Hoje o Renderizar 3.0 é só da equipe até a #370 e o
+  Ampliar 3.0 é de todo usuário logado com `UPSCALE3_ENABLED=1`.
+- **Resultado**: o Rigel entrega duas opções; o painel mostra as duas, lado a
+  lado, e o custo exibido é o débito real que a rota informa (opção que falhou
+  já estornada). A revisão automática (original × resultado) vale para render;
+  no Ampliar não roda.
+- `consultar_engines` traz `renderizar_3` (nome, opções por clique, custo; sem
+  descrição, como no seletor do 3.0) e `ampliar_3` quando liberados.
+- Telemetria: `v3_executed` com `kind` = `render|render3|upscale3`.
+
+Limites atuais: Animar segue via pré-voo + ferramenta preenchida; o Editar
+3.0 entra quando a #376 for mergeada (o passo 3 do estudo, "Editar
+conversando", depende dele). Amostras de material do Renderizar 3.0 não passam
+pelo chat: só na página. O copiloto abre para pagantes com
+`NODI_V2_AUDIENCE=pagantes` (ver "Público e tetos por nível").
+
+Limite diário do autopiloto: até 12/2026 a chave `auto` não estava na lista
+da telemetria, o `sanitizeEventMeta` a descartava e `getAutoSpentToday`
+somava sempre 0, então `maxNodesPerDay` nunca disparava (o limite por ação
+funcionava). `auto` e `access` agora são chaves só do servidor.
 
 ## Pendências e decisões em aberto
 
@@ -304,9 +416,10 @@ ser uma geração existente (upload novo continua na página da ferramenta).
    memória e tetos de uso estão operacionais.
 2. **Flag desligado** — ligar com `NODI_ENABLED=1` (dev primeiro; Vercel +
    redeploy depois).
-3. **IA desligada** — decisão de custo/fornecedor em aberto. Ligar =
-   `NODI_AI_PROVIDER=gemini` (reusa `GEMINI_API_KEY` já existente). Custo
-   estimado baixo (gemini-2.5-flash, ~450 tokens de saída por pergunta livre).
+3. **IA desligada** — fornecedor decidido em 12/2026: `NODI_AI_PROVIDER=gateway`
+   (GPT-6 Luna, ≈ US$ 0,00007 por pergunta; ver "Provedor `gateway`" acima).
+   Ligar depois do lançamento do 3.0, com `NODI_AI_DAILY_CAP` se o padrão
+   de 40 por dia não servir. `gemini` continua possível.
 4. **Painel admin de chamados** — V1 entrega o endpoint staff (`?all=1`);
    UI dedicada fica para quando houver volume.
 5. **Enriquecimento por página** — o evento `spn:nodi:context`

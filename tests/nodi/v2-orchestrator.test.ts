@@ -25,6 +25,7 @@ vi.mock('@/lib/nodi/v2/llm', async (importOriginal) => {
           return { type: 'text', text: `resposta final após ${calls} passos` }
         },
         usage: () => ({ inputTokens: 100, outputTokens: 50 }),
+        modelId: () => 'modelo-teste',
       }
     },
   }

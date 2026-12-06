@@ -91,6 +91,10 @@ interface PanelMsg {
   v2?: NodiV2Answer
   /** kind 'executed': imagem gerada (URL assinada — expira; Histórico é o acervo) */
   outputUrl?: string
+  /** kind 'executed': todas as imagens (o Rigel 3.0 entrega duas opções) */
+  outputUrls?: string[]
+  /** kind 'executed': o que foi executado (título do cartão) */
+  executedKind?: 'render' | 'render3' | 'upscale3'
   generationRef?: NodiAttachment
   projectScope?: string | null
   /** V4: avaliação visual pós-execução */
@@ -376,10 +380,15 @@ export default function NodiPanel({ context, onClose }: { context: NodiContext; 
     setBootstrapEpoch(n => n + 1)
     setAvatarFlash('success')
     window.setTimeout(() => setAvatarFlash(null), 2600)
+    const urls = res.data.outputUrls?.length ? res.data.outputUrls : [res.data.outputUrl]
     append({
       id: newId(), role: 'nodi', kind: 'executed',
-      text: `Pronto — ${res.data.cost} nodes debitados. Está no Histórico também.`,
+      text: urls.length > 1
+        ? `Pronto — ${urls.length} opções por ${res.data.cost} nodes. Estão no Histórico também.`
+        : `Pronto — ${res.data.cost} nodes debitados. Está no Histórico também.`,
       outputUrl: res.data.outputUrl,
+      outputUrls: urls,
+      executedKind: res.data.kind,
       generationRef: res.data.renderId ? { kind: 'render', id: res.data.renderId } : undefined,
       projectScope: context.projectId ?? null,
       review: res.data.review ?? undefined,
@@ -1331,11 +1340,8 @@ function Message(props: MessageProps) {
     return (
       <div className="spn-nodi-msg spn-nodi-msg--nodi spn-nodi-msg--block">
         <div className="spn-nodi-card spn-nodi-card--success">
-          <strong>Geração concluída</strong>
-          {msg.outputUrl && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img className="spn-nodi-result" src={msg.outputUrl} alt="Resultado da geração feita pelo Nodi" />
-          )}
+          <strong>{msg.executedKind === 'upscale3' ? 'Ampliação concluída' : 'Geração concluída'}</strong>
+          <ResultImages urls={msg.outputUrls ?? (msg.outputUrl ? [msg.outputUrl] : [])} />
           {msg.text && <p>{msg.text}</p>}
           {msg.review && <ReviewBlock review={msg.review} reference={msg.review.reference ?? msg.generationRef} projectScope={msg.projectScope} onFollowUp={props.onReviewFollowUp} />}
           {msg.actions && msg.actions.length > 0 && (
@@ -1396,6 +1402,26 @@ function Message(props: MessageProps) {
   )
 }
 
+/** Imagens de uma execução pelo chat. Com mais de uma (Rigel 3.0), lado a lado e numeradas. */
+function ResultImages({ urls }: { urls: string[] }) {
+  if (!urls.length) return null
+  if (urls.length === 1) {
+    /* eslint-disable-next-line @next/next/no-img-element */
+    return <img className="spn-nodi-result" src={urls[0]} alt="Resultado gerado pelo Nodi" />
+  }
+  return (
+    <div className="spn-nodi-results">
+      {urls.map((url, i) => (
+        <figure key={url} className="spn-nodi-results__item">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="spn-nodi-result" src={url} alt={`Opção ${i + 1} gerada pelo Nodi`} />
+          <figcaption>Opção {i + 1}</figcaption>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
 function ActionBtn({ label, onClick, tone, disabled }: { label: string; onClick: () => void; tone?: 'green'; disabled?: boolean }) {
   return (
     <button
@@ -1419,8 +1445,7 @@ function V2Message(props: MessageProps & { answer: NodiV2Answer }) {
       {answer.executed && (
         <div className="spn-nodi-card spn-nodi-card--success">
           <strong>{answer.executed.auto ? 'Executado pelo autopiloto' : 'Geração concluída'} — {answer.executed.cost} nodes</strong>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="spn-nodi-result" src={answer.executed.outputUrl} alt="Resultado gerado pelo Nodi" />
+          <ResultImages urls={answer.executed.outputUrls ?? [answer.executed.outputUrl]} />
           {answer.review && <ReviewBlock review={answer.review} reference={answer.review.reference ?? msg.generationRef} projectScope={msg.projectScope} onFollowUp={props.onReviewFollowUp} />}
           <div className="spn-nodi-actions">
             <ActionBtn label="Abrir no Histórico" onClick={() => props.onAction({ type: 'navigate', label: 'hist', href: '/app/history' }, msg.id)} />

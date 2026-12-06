@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { actionTools, estimateCost } from '@/lib/nodi/v2/tools/action-tools'
-import { verifyIntent } from '@/lib/nodi/v3/intents'
+import { verifyIntent, type RenderIntent } from '@/lib/nodi/v3/intents'
 import type { ToolContext } from '@/lib/nodi/v2/tools/registry'
 
 vi.mock('@/lib/workspaces/balance', () => ({ getPayerBalance: async () => ({ totalBalance: 500 }) }))
@@ -27,7 +27,8 @@ it('uses the server cost and resolved print in the confirmation card and intent'
   expect(proposal?.label).toBe(`Gerar por ${cost} nodes`)
   expect(proposal?.preflight?.imageLabel).toBe('Print enviado')
   expect(proposal?.preflight?.risks.join(' ')).not.toContain('Nenhuma imagem')
-  const intent = verifyIntent(proposal!.intentToken!, 'owner')
+  const intent = verifyIntent(proposal!.intentToken!, 'owner') as RenderIntent | null
+  expect(intent?.action).toBe('render')
   expect(intent?.cost).toBe(cost)
   expect(intent?.params.inputUrl).toContain('/signed')
 })
@@ -42,7 +43,7 @@ it('refaz pela entrada da geração sem perpetuar materiais alterados do resulta
     tipo: 'start_generation', rotulo: 'Refazer', module_id: 'renderizar', projeto: 'interior',
     settings: { engine: 'vega', resolution: '2k' }, prompt: 'Preserve os materiais da entrada.',
   }, ctx)
-  const intent = verifyIntent(result.artifact!.proposals![0].intentToken!, 'owner')
+  const intent = verifyIntent(result.artifact!.proposals![0].intentToken!, 'owner') as RenderIntent | null
   expect(intent?.params.inputUrl).toBe('https://test.supabase.co/original')
   expect(intent?.params.anchorUrl).toBeUndefined()
   expect(intent?.params.refinementText).toContain('Preserve os materiais')
