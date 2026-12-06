@@ -193,6 +193,13 @@ describe('renderCardLabels', () => {
     expect(L.sub.startsWith('Vídeo 5s')).toBe(true)
   })
 
+  it('Planta 3.0 com motor do 3.0 continua cartão de planta, não Renderizar 3.0', () => {
+    const L = renderCardLabels({ ...baseRender, ambient: 'planta humanizada', style: 'imobiliario_premium', lighting: 'equilibrado', engine: 'nb21' })
+    expect(L.module).toBe('render')
+    expect(L.title).toBe('Planta humanizada')
+    expect(L.engine).toBe('Quasar 3.0')
+  })
+
   it('clássico não repete o título na segunda linha', () => {
     const L = renderCardLabels({ ...baseRender, ambient: 'interior', style: 'interior', lighting: 'noite', engine: 'vega' })
     expect(L.module).toBe('render')
