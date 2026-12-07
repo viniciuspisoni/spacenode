@@ -295,27 +295,19 @@
 .companiesHead h2 span { display: block; color: var(--mute); }
 .companyList { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .company {
-  display: grid;
-  grid-template-columns: 1fr minmax(240px, 380px);
-  align-items: center;
-  gap: 24px;
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
   color: #3a3a38;
 }
 .company:hover, .companyActive { color: var(--ink); }
 .companyActive { border-bottom-color: var(--blue); }
-.companyInfo { opacity: 0.55; transition: opacity 0.3s; }
-.company:hover .companyInfo, .companyActive .companyInfo { opacity: 1; }
 .companyName {
+  display: block;
   font-size: clamp(32px, 5.2vw, 76px);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.05em;
 }
-.companyInfo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
-.companyInfo strong { font-weight: 500; color: var(--ink); }
-.companyInfo span { color: var(--mute); }
 .companiesLead {
   margin: 56px 0 0;
   max-width: 44ch;
@@ -739,7 +731,6 @@
   .stepsGrid { grid-template-columns: 1fr; }
   .step, .step + .step { padding: 28px 0; border-left: 0; border-bottom: 1px solid var(--line); }
   .step h3 { margin-top: 20px; }
-  .company { grid-template-columns: 1fr; gap: 8px; }
   .galleryGrid { grid-template-columns: 1fr; }
   .facts { grid-template-columns: 1fr 1fr; row-gap: 40px; }
   .sketchupSteps { grid-template-columns: 1fr; }
