@@ -1,9 +1,18 @@
 // Editar 3.0 — lógica pura (sem rede): preço, leitura, roteamento e região.
 import { describe, expect, it } from 'vitest'
-import { EDIT3_KINDS, EDIT3_MAX_AREAS, edit3Nodes, edit3Options, edit3Shares, edit3SplitsAreas, type Edit3Kind } from '@/lib/edit3/config'
+import { EDIT3_KINDS, EDIT3_KINDS_OFF, EDIT3_MAX_AREAS, edit3Nodes, edit3Options, edit3Shares, edit3SplitsAreas, type Edit3Kind } from '@/lib/edit3/config'
 import { kindFor, parseEdit3Reading } from '@/lib/edit3/interpret'
 import { applyKindRules, insertBox } from '@/lib/edit3/segment'
 import { bboxOf, boxMask, coverage, fitAspect, outputSize, planCrop, recolorInMask, recompose, removalMask, splitAreas } from '@/lib/edit3/region'
+
+describe('tipos desligados (07/12)', () => {
+  it('inserir está desligado; os outros seguem no ar', () => {
+    expect(EDIT3_KINDS_OFF.has('inserir')).toBe(true)
+    for (const k of ['pintura', 'exposicao', 'movel', 'luz', 'remover', 'piso', 'amostra'] as Edit3Kind[]) {
+      expect(EDIT3_KINDS_OFF.has(k)).toBe(false)
+    }
+  })
+})
 
 describe('preço (tabela fechada pelo dono em 02/12)', () => {
   it('cada tipo custa o combinado', () => {

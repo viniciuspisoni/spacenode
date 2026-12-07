@@ -24,7 +24,7 @@ import { uploadToStorage } from '@/lib/ai/image-provider'
 import { fetchStorageBuffer } from '@/lib/storage/fetch'
 import { canUseEdit3 } from '@/lib/edit3/access'
 import {
-  EDIT3_KINDS, EDIT3_MASK_AREA, EDIT3_MAX_AREAS, edit3SplitsAreas, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA, edit3Shares, isEdit3Kind,
+  EDIT3_KINDS, EDIT3_KINDS_OFF, EDIT3_OFF_MESSAGE, EDIT3_MASK_AREA, EDIT3_MAX_AREAS, edit3SplitsAreas, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA, edit3Shares, isEdit3Kind,
 } from '@/lib/edit3/config'
 import { Edit3EngineError, runEdit3Areas } from '@/lib/edit3/engines'
 import { hexRgb, maskFromImage, splitAreas } from '@/lib/edit3/region'
@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
 
   if (!isEdit3Kind(body.kind)) return NextResponse.json({ error: 'Pedido inválido. Confira de novo.' }, { status: 400 })
   const kind = body.kind
+  if (EDIT3_KINDS_OFF.has(kind)) return NextResponse.json({ error: EDIT3_OFF_MESSAGE }, { status: 400 })
   const spec = EDIT3_KINDS[kind]
   const attempt = body.attempt === 2 ? 2 : 1
   const engine = attempt === 2 ? spec.retryEngine : spec.engine
