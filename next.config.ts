@@ -38,6 +38,12 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // 07/12/2026: a LP da 3.0 virou a home. Links antigos (anúncios, posts, bio) em /3
+  // seguem funcionando — a query string (UTMs) é preservada no redirect.
+  // Temporário (307) de propósito: browsers não cacheiam, então dá pra reverter.
+  async redirects() {
+    return [{ source: '/3', destination: '/', permanent: false }]
+  },
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }]
   },
