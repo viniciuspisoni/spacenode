@@ -258,6 +258,16 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
     }
   }
 
+  // Novo render: limpa só o ciclo da imagem atual e mantém luz, motor,
+  // estilo e cena — o mesmo comportamento do "Iniciar novo render" do 2.x.
+  const handleNewRender = () => {
+    if (loading || preparing) return
+    track('cta_clicked', { cta: 'render_new', version: '3.0' })
+    if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview)
+    setPreview(null); setInputUrl(null); setOutputs([]); setSelected(0); setShowOriginal(false)
+    setSurfaces([]); setSamples({}); setPickFor(null); setReadingOk(true); setError(null)
+  }
+
   const luzSummary = summarize([
     LIGHT_LABELS[light],
     fixtures === 'preserve' ? '' : `luminárias ${FIXTURE_LIGHT_LABELS[fixtures].toLowerCase()}`,
@@ -429,6 +439,23 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 
         <div className="spn-dock spn-glass spn-glass--chrome">
           {error && <div className="spn-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
+          {current && !loading ? (
+            // Com o render pronto, o principal é baixar (feedback da Muda,
+            // 07/12): gerar de novo e começar outro passam a ser secundários.
+            <div style={S.resultDock}>
+              <button type="button" className="spn-cta"
+                onClick={() => { track('cta_clicked', { cta: 'render_download', version: '3.0' }); downloadImage(current.url) }}>
+                Baixar render ↓
+              </button>
+              <div style={S.resultRow}>
+                <button type="button" className="spn-ghost" onClick={handleGenerate}
+                  disabled={!inputUrl || uploadingSample !== null}>
+                  Renderizar de novo · {q.nodes} nodes
+                </button>
+                <button type="button" className="spn-ghost" onClick={handleNewRender}>Novo render</button>
+              </div>
+            </div>
+          ) : (
           <div className="spn-cost">
             <div className="spn-cost-figures">
               <div className="spn-cost-main">{q.nodes} nodes</div>
@@ -441,9 +468,10 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
             </div>
             <button type="button" className="spn-cta" onClick={handleGenerate}
               disabled={loading || preparing || !inputUrl || uploadingSample !== null}>
-              {loading ? 'Renderizando…' : outputs.length ? 'Renderizar de novo' : 'Renderizar'}
+              {loading ? 'Renderizando…' : 'Renderizar'}
             </button>
           </div>
+          )}
         </div>
       </div>
 
@@ -528,6 +556,8 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 }
 
 const S: Record<string, React.CSSProperties> = {
+  resultDock: { display: 'grid', gap: 8 },
+  resultRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
   panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
   topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
