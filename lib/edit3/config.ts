@@ -5,7 +5,8 @@
 //     (6/6 na rodada 3; mesma qualidade da fal por ~metade do custo)
 //   • pintura lisa de parede/teto/rodapé → recolor, sem IA (4/5, grátis)
 //   • móvel, marcenaria, inserir → MAI-Image-2.7 Flash, 2 opções
-//   • remover → Bria Eraser, 1 opção; "Tentar de novo" vai para o Flash
+//   • remover → MAI-Image-2.7 Flash, 2 opções (o Bria Eraser apagava os vizinhos
+//     dentro do retângulo: carrinho, prateleira, puxadores; saiu em 07/12)
 //   • aplicar amostra → FLUX.2 Pro (3/3; o FLUX.2 [dev] reprovou)
 //   • luz no ambiente → MAI-Image-2.7 Flash na imagem inteira, 1 opção
 //   • só exposição → curva tonal, sem IA
@@ -28,7 +29,7 @@ export interface Edit3KindSpec {
   /** Nome curto na interface. */
   label: string
   engine: Edit3Engine
-  /** Motor do "Tentar de novo" (o remover troca o Bria pelo Flash). */
+  /** Motor do "Tentar de novo". */
   retryEngine: Edit3Engine
   mode: Edit3Mode
   /** Opções por clique. */
@@ -77,9 +78,11 @@ export const EDIT3_KINDS: Record<Edit3Kind, Edit3KindSpec> = {
     options: 1, needsMask: false, estUsd: 0.045 + EDIT3_READ_USD, actionType: 'refine_area',
   }),
   remover: spec({
-    // Bria US$ 0,04 + leitura + seleção ≈ US$ 0,046 → 10.
-    kind: 'remover', label: 'Remover', engine: 'bria', retryEngine: 'flash', mode: 'local',
-    options: 1, needsMask: true, estUsd: 0.04 + local, actionType: 'remove',
+    // 2 × Flash (US$ 0,0135) + leitura + seleção ≈ US$ 0,033 → 10. Era o Bria
+    // (US$ 0,04, 1 opção), que apagava o que estava em volta no retângulo e
+    // inventava nicho; o Flash tirou só o objeto pedido nos 5 casos do bench.
+    kind: 'remover', label: 'Remover', engine: 'flash', retryEngine: 'flash', mode: 'local',
+    options: 2, needsMask: true, estUsd: 2 * 0.0135 + local, actionType: 'remove',
   }),
   piso: spec({
     // BytePlus ~US$ 0,02 + US$ 0,008 por entrada (preço de revendedor; conferir

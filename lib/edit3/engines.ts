@@ -116,6 +116,11 @@ const maiUsd = (out: { width: number; height: number }, extra = 0) =>
  * Nas falhas de 03/12 ficou entre 0,000 e 0,009; num objeto de verdade passa de 0,1.
  */
 export const INSERT_MIN_CHANGE = 0.05
+/**
+ * O mesmo para o remover: no bench (07/12) toda remoção certa mudou de 0,29 a
+ * 0,52 do retângulo; devolver a imagem igual fica perto de 0.
+ */
+export const REMOVE_MIN_CHANGE = 0.05
 
 const featherFor =(kind: Edit3Kind) => (kind === 'inserir' || kind === 'amostra' || kind === 'remover' ? 3 : 1.5)
 
@@ -224,9 +229,13 @@ export async function runEdit3Option(input: Edit3RunInput): Promise<Edit3RunOutp
     matchColor: kind !== 'movel',
     adoptPx: kind === 'inserir' ? Math.round(Math.max(box.width, box.height) * 0.5) : 0,
   })
-  // Inserir que não desenhou nada vira falha: a rota estorna a parte desta opção.
+  // Inserir que não desenhou nada, ou remover que não tirou nada, vira falha:
+  // a rota estorna a parte desta opção.
   if (kind === 'inserir' && comp.changedFrac < INSERT_MIN_CHANGE) {
     throw new Edit3EngineError(`inserir: o motor não desenhou o objeto (mudança ${comp.changedFrac.toFixed(3)})`)
+  }
+  if (kind === 'remover' && comp.changedFrac < REMOVE_MIN_CHANGE) {
+    throw new Edit3EngineError(`remover: o motor não tirou o objeto (mudança ${comp.changedFrac.toFixed(3)})`)
   }
   return { png: comp.png, provider, model, requestId, usd, region }
 }
