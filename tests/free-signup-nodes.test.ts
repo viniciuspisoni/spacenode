@@ -49,13 +49,18 @@ describe('uma oferta só: banco, schema e copy', () => {
   it('landing e app só anunciam o número do cadastro vigente', () => {
     // Frases de OFERTA de cadastro — custo de geração ("com 0 nodes" de saldo,
     // "até 40 nodes em 4K") fica de fora de propósito.
+    // O número vem escrito à mão ("80 nodes grátis") ou da própria constante
+    // ("{FREE_SIGNUP_NODES} nodes grátis" no JSX, "${FREE_SIGNUP_NODES}" em
+    // template string), que é o jeito certo e conta como oferta vigente.
+    const N = String.raw`(\d+|\$?\{FREE_SIGNUP_NODES\})`
     const patterns = [
-      /(\d+)\s+nodes?\s+grátis/gi,
-      /grátis\s+(?:—\s+|com\s+)(\d+)\s+nodes/gi,
-      /cadastro\s+(?:dá|oferece)\s+(\d+)\s+nodes/gi,
-      /conta gratuita de (\d+) nodes/gi,
-      /\bos (\d+) nodes de cadastro/gi,
-    ]
+      String.raw`${N}\s+nodes?\s+grátis`,
+      String.raw`grátis\s+(?:—\s+|com\s+)${N}\s+nodes`,
+      String.raw`cadastro\s+(?:dá|oferece)\s+${N}\s+nodes`,
+      String.raw`conta gratuita de ${N} nodes`,
+      String.raw`\bos ${N} nodes de cadastro`,
+    ].map(source => new RegExp(source, 'gi'))
+    const valueOf = (captured: string) => (/^\d+$/.test(captured) ? Number(captured) : FREE_SIGNUP_NODES)
     const found: Array<{ where: string; value: number }> = []
     const walk = (dir: string) => {
       for (const name of readdirSync(join(__dirname, '..', dir))) {
@@ -64,12 +69,14 @@ describe('uma oferta só: banco, schema e copy', () => {
         else if (/\.(ts|tsx)$/.test(name)) {
           const src = readFileSync(join(__dirname, '..', rel), 'utf8')
           for (const re of patterns) {
-            for (const m of src.matchAll(re)) found.push({ where: rel, value: Number(m[1]) })
+            for (const m of src.matchAll(re)) found.push({ where: rel, value: valueOf(m[1]) })
           }
         }
       }
     }
     ;['app', 'components', 'lib'].forEach(walk)
+    // Trava de sanidade: se os padrões pararem de pegar a copy real (texto
+    // reescrito, pasta movida), o teste não pode passar com zero achados.
     expect(found.length).toBeGreaterThan(20)
     expect(found.filter(f => f.value !== FREE_SIGNUP_NODES)).toEqual([])
   })
