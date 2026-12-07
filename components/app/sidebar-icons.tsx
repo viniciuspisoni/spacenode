@@ -141,6 +141,17 @@ export const IconTeam = (p: IconProps = {}) => (
   </SVG>
 )
 
+// Indicação: um nó que se liga a outros dois (o "compartilhar" no vocabulário
+// de nós da marca). Distinto da Equipe, que são pessoas.
+export const IconPartners = (p: IconProps = {}) => (
+  <SVG {...p}>
+    <circle cx="6.5" cy="12" r="2.6" />
+    <circle cx="17.5" cy="6" r="2.6" />
+    <circle cx="17.5" cy="18" r="2.6" />
+    <path d="M8.8 10.75l6.4-3.5M8.8 13.25l6.4 3.5" />
+  </SVG>
+)
+
 export const IconIdentity = (p: IconProps = {}) => (
   <SVG {...p}>
     <rect x="2.5" y="4.5" width="19" height="15" rx="2.4" />

@@ -31,11 +31,48 @@ sem prazo de validade.
   de prêmios, protegendo contra reentregas do Stripe.
 - `lumen_packs` continua sendo a bolsa de Nodes extras que o consumo já usa. A
   coluna `source_type` separa compras de indicações no extrato.
-- `/app/parcerias` mostra link, indicados, potencial por ciclo e histórico.
+- `/app/parcerias` mostra link, indicados, potencial por ciclo e histórico
+  (tela 3.0, abaixo).
+
+## Tela (Parcerias 3.0, 07/12/2026)
+
+`app/app/parcerias/page.tsx` só busca dados; a apresentação é
+`_components/ParceriasView.tsx` (identidade do 3.0, os mesmos tokens do
+Dashboard e da Equipe, escuro e claro, em `Parcerias.module.css`). As regras
+ficam em `lib/referrals/view.ts`, com testes em `tests/referrals.test.ts`.
+
+- **Abertura:** o link com "Copiar link", "Enviar no WhatsApp" (mensagem
+  pronta com o link) e o compartilhar do sistema onde o navegador tem (celular).
+  O link vem de `NEXT_PUBLIC_APP_URL` (sem ela, `https://spacenode.app`): o
+  que a tela mostra é o que copia, também num preview.
+- **Números:** assinando agora, nodes por ciclo e nodes recebidos (quanto
+  ainda está no saldo e o primeiro vencimento). Sem indicações, a tela não
+  mostra zeros: abre "Como funciona" primeiro.
+- **01 Indicações:** e-mail mascarado, data do cadastro, situação (Assinando,
+  Plano sem prêmio, Assinatura encerrada, Aguardando assinatura), nodes do
+  próximo pagamento e o total já recebido.
+- **02 Nodes recebidos:** um prêmio por linha, com a validade ("vale até",
+  "sem prazo de validade") e quanto ainda está no saldo, usado ou vencido.
+- **03 Como funciona:** três passos, a tabela por plano e as regras.
+
+A tela diz o mesmo que o webhook faz:
+
+- **Prêmio:** a tabela de `grant_referral_nodes`, inclusive o valor fixo de 200
+  (`referrals.reward_override_nodes`) das parcerias antigas, que vale também
+  para Starter e Office. Se a coluna não existir no banco, a tela lê sem ela.
+- **Assinando** é ter assinatura de verdade: `stripe_subscription_id` gravado
+  com plano pago, ou contrato anual do Asaas ativo (a regra de
+  `lib/billing/paying.ts`). Plano pago de cortesia aparece como aguardando,
+  porque não gera prêmio.
+- **Validade:** sai de `referralNodesExpiry`. Se ela voltar a devolver `null`,
+  o texto da tela passa sozinho para "não vencem".
 
 ## Publicação
 
-Aplicar a migration no banco de produção antes de publicar o código. A migration
-foi aplicada e testada no projeto Supabase de desenvolvimento em 2026-10-02;
-o teste de crédito dos três planos e de idempotência foi desfeito por rollback.
-O banco de produção ainda não recebeu a migration.
+A migration foi aplicada e testada no projeto Supabase de desenvolvimento em
+2026-10-02; o teste de crédito dos três planos e de idempotência foi desfeito
+por rollback. Em 07/12/2026 o banco de produção já tinha `referrals` (com
+`reward_override_nodes`), `lumen_packs.source_type` e `expires_at` e a
+`grant_referral_nodes` de 4 parâmetros. A tabela de produção tem ainda colunas
+de uma versão anterior (`status`, `revoked_at`, `fraud_flags`, `hold_until`…)
+que o repositório não descreve e que nem a RPC nem a tela usam.

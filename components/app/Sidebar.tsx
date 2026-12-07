@@ -13,7 +13,7 @@ import {
   IconProjects, IconDashboard, IconHistory,
   IconGenerate, IconSpaces, IconRetocar, IconEnhance, IconVideo, IconFinalizar,
   IconHumanizedPlan, IconBlocos3D, IconIsometric, IconBoard, IconMoodboard,
-  IconTeam, IconIdentity, IconAccount, IconPlans, IconGuide,
+  IconTeam, IconPartners, IconIdentity, IconAccount, IconPlans, IconGuide,
 } from './sidebar-icons'
 import { TOUR_START_EVENT } from './WelcomeTour'
 import { getSidebarModules, isModuleEnabled, type SidebarModule } from '@/lib/nav/modules-config'
@@ -99,7 +99,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Escritório',
     items: [
       { label: 'Equipe',     href: '/app/equipe',            exact: false, Icon: IconTeam      },
-      { label: 'Parcerias',  href: '/app/parcerias',         exact: false, Icon: IconTeam      },
+      { label: 'Parcerias',  href: '/app/parcerias',         exact: false, Icon: IconPartners  },
       { label: 'Identidade', href: '/app/settings/identity', exact: false, Icon: IconIdentity },
       { label: 'Conta',      href: '/app/conta',             exact: false, Icon: IconAccount  },
       { label: 'Planos',     href: '/app/billing',           exact: false, Icon: IconPlans    },
