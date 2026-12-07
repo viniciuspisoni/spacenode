@@ -180,7 +180,7 @@ export interface NodiV2Answer {
     renderId: string | null
     cost: number
     auto: boolean
-    /** Renderizar 3.0 com mais de uma opção (Rigel): todas as imagens, a 1ª é outputUrl. */
+    /** Renderizar 3.0 com mais de uma opção (motor com variantes): todas as imagens, a 1ª é outputUrl. */
     outputUrls?: string[]
   }
   /** V4: avaliação visual pós-execução + decisão determinística */

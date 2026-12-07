@@ -91,7 +91,7 @@ interface PanelMsg {
   v2?: NodiV2Answer
   /** kind 'executed': imagem gerada (URL assinada — expira; Histórico é o acervo) */
   outputUrl?: string
-  /** kind 'executed': todas as imagens (o Rigel 3.0 entrega duas opções) */
+  /** kind 'executed': todas as imagens (motor 3.0 com mais de uma variante entrega mais de uma) */
   outputUrls?: string[]
   /** kind 'executed': o que foi executado (título do cartão) */
   executedKind?: 'render' | 'render3' | 'upscale3'
@@ -1402,7 +1402,7 @@ function Message(props: MessageProps) {
   )
 }
 
-/** Imagens de uma execução pelo chat. Com mais de uma (Rigel 3.0), lado a lado e numeradas. */
+/** Imagens de uma execução pelo chat. Com mais de uma (motor 3.0 com variantes), lado a lado e numeradas. */
 function ResultImages({ urls }: { urls: string[] }) {
   if (!urls.length) return null
   if (urls.length === 1) {
