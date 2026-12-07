@@ -1,8 +1,9 @@
 // Animar 3.0 · motores, preço e o que cada um faz.
 //
 // Dois motores, à escolha do usuário (decisão do dono, 06/12/2026), com nome
-// de estrela + "3.0" como no Renderizar 3.0. Os nomes são provisórios até o
-// dono batizar; o id interno é o que fica gravado.
+// de estrela + "3.0" como no Renderizar 3.0. Nomes batizados pelo dono em
+// 07/12/2026; moram em lib/animar3/names (client-safe). O id interno é o que
+// fica gravado.
 //
 //   • Polaris 3.0 = MiniMax H3 Max com câmera controlada (fal), 768p. A câmera
 //     anda um caminho curto passado quadro a quadro (lib/animar3/camera). No
@@ -20,8 +21,9 @@ import { RENDER3_USD_PER_NODE_CAP } from '@/lib/render3/config'
 import type { TakeId } from '@/lib/video/direction/takes'
 import type { DurationId } from '@/lib/video/direction/engines'
 import { H3_TAKES, h3ShortPoses } from './camera'
+import { ANIMAR3_ENGINE_NAMES, type Animar3EngineId } from './names'
 
-export type Animar3EngineId = 'polaris' | 'capella'
+export type { Animar3EngineId } from './names'
 
 export interface Animar3EngineInput {
   imageUrl: string
@@ -54,7 +56,7 @@ export const ANIMAR3_DELIVERY_USD = 0.02
 export const ANIMAR3_ENGINES: Record<Animar3EngineId, Animar3EngineSpec> = {
   polaris: {
     id: 'polaris',
-    name: 'Polaris 3.0',
+    name: ANIMAR3_ENGINE_NAMES.polaris,
     endpoint: 'minimax/h3-max/camera-controls',
     resolution: '768p',
     // fal: US$ 0,08/s a 768P (05/12/2026). 1080P é refino do 768P a 0,16/s,
@@ -80,7 +82,7 @@ export const ANIMAR3_ENGINES: Record<Animar3EngineId, Animar3EngineSpec> = {
   },
   capella: {
     id: 'capella',
-    name: 'Capella 3.0',
+    name: ANIMAR3_ENGINE_NAMES.capella,
     endpoint: 'kling/v4/image-to-video',
     resolution: '1080p',
     // fal: 1080p cotado a US$ 1,175 por 5 s (26/11/2026).

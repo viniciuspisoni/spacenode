@@ -154,6 +154,8 @@ describe('bucket architect-identity', () => {
 // ── Rota PUT /api/users/me/identity ──────────────────────────────────────────
 
 const upload = vi.fn()
+const upserted = vi.fn()
+const ownerPlan = vi.hoisted(() => ({ value: 'free' as string }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: USER } } }) } }),
 }))
@@ -167,11 +169,14 @@ vi.mock('@/lib/supabase/admin', () => ({
         }),
       }),
     },
-    from: () => ({
-      upsert: (row: Record<string, unknown>) => ({
-        select: () => ({ single: async () => ({ data: row, error: null }) }),
-      }),
-    }),
+    from: (table: string) => table === 'profiles'
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { plan: ownerPlan.value }, error: null }) }) }) }
+      : {
+          upsert: (row: Record<string, unknown>) => {
+            upserted(row)
+            return { select: () => ({ single: async () => ({ data: row, error: null }) }) }
+          },
+        },
   }),
 }))
 
@@ -232,5 +237,77 @@ describe('PUT /api/users/me/identity', () => {
     const res = await putLogo(big, 'logo.png', 'image/png')
     expect(res.status).toBe(400)
     expect(upload).not.toHaveBeenCalled()
+  })
+})
+
+// ── Textos e white-label na mesma rota (layout 3.0, dez/2026) ────────────────
+
+describe('PUT /api/users/me/identity — campos', () => {
+  beforeEach(() => {
+    upserted.mockReset()
+    ownerPlan.value = 'free'
+  })
+
+  async function put(fields: Record<string, string>) {
+    const fd = new FormData()
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+    const { PUT } = await import('@/app/api/users/me/identity/route')
+    return PUT(new NextRequest('https://spacenode.app/api/users/me/identity', { method: 'PUT', body: fd }))
+  }
+
+  it('white-label no plano free → 403 e nada é gravado', async () => {
+    const res = await put({ name: 'Escritório', white_label_enabled: '1' })
+    expect(res.status).toBe(403)
+    expect(upserted).not.toHaveBeenCalled()
+  })
+
+  it('white-label no Pro grava', async () => {
+    ownerPlan.value = 'pro'
+    const res = await put({ name: 'Escritório', white_label_enabled: '1' })
+    expect(res.status).toBe(200)
+    expect(upserted.mock.calls[0][0]).toMatchObject({ white_label_enabled: true })
+  })
+
+  it('desligar white-label vale em qualquer plano', async () => {
+    const res = await put({ white_label_enabled: '0' })
+    expect(res.status).toBe(200)
+    expect(upserted.mock.calls[0][0]).toMatchObject({ white_label_enabled: false })
+  })
+
+  it('e-mail inválido → 400 com o campo', async () => {
+    const res = await put({ name: 'Escritório', email_contact: 'contato@' })
+    expect(res.status).toBe(400)
+    expect((await res.json()).field).toBe('email')
+    expect(upserted).not.toHaveBeenCalled()
+  })
+
+  it('nome vazio → 400', async () => {
+    const res = await put({ name: '   ' })
+    expect(res.status).toBe(400)
+  })
+
+  it('grava textos limpos, social com https e cor minúscula', async () => {
+    const res = await put({
+      name: '  Studio   X ', subtitle: '', email_contact: 'Contato@Studio.com',
+      social_link: 'instagram.com/studio', footer_message: '',
+      accent_color_mode: 'fixed', accent_color_fixed: '#2A4877',
+    })
+    expect(res.status).toBe(200)
+    expect(upserted.mock.calls[0][0]).toMatchObject({
+      name: 'Studio X', subtitle: null, email_contact: 'contato@studio.com',
+      social_link: 'https://instagram.com/studio', footer_message: null,
+      accent_color_mode: 'fixed', accent_color_fixed: '#2a4877',
+    })
+  })
+
+  it('cor inválida → 400', async () => {
+    const res = await put({ accent_color_fixed: 'azul' })
+    expect(res.status).toBe(400)
+  })
+
+  it('campo não enviado não é tocado', async () => {
+    const res = await put({ footer_message: 'confidencial' })
+    expect(res.status).toBe(200)
+    expect(Object.keys(upserted.mock.calls[0][0]).sort()).toEqual(['footer_message', 'user_id'])
   })
 })

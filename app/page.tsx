@@ -1,64 +1,35 @@
-'use client'
+// Página inicial: a landing da SpaceNode 3.0 (antes em /3, que agora redireciona
+// para cá pelo next.config.ts). A landing anterior saiu do ar em 07/12/2026.
+//
+// Casca server-side só com a metadata; a página é client (scroll).
 
-import ForceDarkScope from '@/lib/theme/ForceDarkScope'
-import Navbar from '@/components/Navbar'
-import Hero from '@/components/Hero'
-import FinalCTA from '@/components/FinalCTA'
-import Footer from '@/components/Footer'
-import { Ambient } from '@/components/landing/Ambient'
-import { Projects } from '@/components/landing/Projects'
-import { ProjectsFilm } from '@/components/landing/ProjectsFilm'
-import { Differentiators } from '@/components/landing/Differentiators'
-import { HowItWorks } from '@/components/landing/HowItWorks'
-import LpViewPing from '@/components/marketing/LpViewPing'
-import { track } from '@/lib/analytics/client'
-import { SketchUpBand } from '@/components/landing/SketchUpBand'
-import { PricingToggle } from '@/components/landing/PricingToggle'
-import { FAQ } from '@/components/landing/FAQ'
-import { MobileCTA } from '@/components/landing/MobileCTA'
-import { IdentityLaunchBanner } from '@/components/IdentityLaunchBanner'
-import { AiTechnologyCarousel } from '@/components/landing/AiTechnologyCarousel'
+import type { Metadata } from 'next'
+import { Lp3 } from '@/components/landing3/Lp3'
 
-export default function Home() {
-  return (
-    <main className="spn-landing" onClick={event => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      const link = target.closest<HTMLAnchorElement>('a[href]')
-      if (!link) return
-      const destination = new URL(link.href)
-      if (destination.origin !== window.location.origin || destination.pathname !== '/login' || destination.searchParams.get('mode') !== 'signup') return
-      track('cta_clicked', {
-        lp: 'home-presentation-v1',
-        cta: link.closest('[data-cta-position]')?.getAttribute('data-cta-position') ?? 'navigation',
-      })
-    }}>
-      <ForceDarkScope />
-      <Ambient />
+const TITLE = 'SpaceNode 3.0 — Do SketchUp ao real'
+const DESCRIPTION = 'O render que lê o seu projeto antes de desenhar. Mesma câmera, mesma geometria, outra realidade.'
 
-      <Navbar />
-      <LpViewPing slug="home-presentation-v1" />
-      <Hero />
-      <AiTechnologyCarousel />
-      <HowItWorks />
-      <ProjectsFilm />
-      <Projects />
-      <Differentiators />
-      <PricingToggle />
-      <SketchUpBand />
-      <FAQ />
-      <FinalCTA />
-      <IdentityLaunchBanner />
-      <Footer />
-      <MobileCTA label="Testar no meu projeto grátis" />
+// A imagem de compartilhamento é o arquivo app/opengraph-image.jpg (print e render lado a
+// lado). O openGraph/twitter daqui sobrescreve o título e o texto padrão do app/layout.tsx.
+export const metadata: Metadata = {
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: { canonical: '/' },
+  openGraph: {
+    title: TITLE,
+    description: DESCRIPTION,
+    url: 'https://spacenode.app',
+    siteName: 'SpaceNode',
+    locale: 'pt_BR',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
+}
 
-      <style jsx>{`
-        .spn-landing {
-          position: relative;
-          min-height: 100vh;
-          background: var(--color-bg);
-        }
-      `}</style>
-    </main>
-  )
+export default function Page() {
+  return <Lp3 />
 }

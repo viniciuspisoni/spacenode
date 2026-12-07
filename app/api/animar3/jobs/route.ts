@@ -12,6 +12,7 @@ import { canUseAnimar3 } from '@/lib/animar3/access'
 import {
   ANIMAR3_ENGINES, animar3Nodes, animar3Unsupported, isAnimar3EngineId,
 } from '@/lib/animar3/engines'
+import { animar3ProductId } from '@/lib/animar3/names'
 import { buildTransitionDirection, TRANSITION_MOTION_ID } from '@/lib/animar3/brief'
 import { frameSize, prepareEndFrame } from '@/lib/animar3/frames'
 
@@ -90,9 +91,11 @@ export async function POST(req: NextRequest) {
   try {
     const { data: reservation, error: reserveError } = await admin.rpc('reserve_video_job', {
       p_user_id: user.id, p_request_id: requestId,
-      p_model_id: spec.endpoint, p_endpoint: spec.endpoint,
+      // model_id vira renders.style e volta ao navegador (job e galeria): vai o
+      // id de produto, e o endpoint fica só em provider_endpoint, no servidor.
+      p_model_id: animar3ProductId(engine), p_endpoint: spec.endpoint,
       p_duration: duration, p_aspect_ratio: format,
-      p_motion_id: motionId, p_video_type: `animar3-${engine}`,
+      p_motion_id: motionId, p_video_type: animar3ProductId(engine),
       p_input_url: src.url, p_prompt: prompt, p_negative_prompt: null,
       p_user_prompt: note || null, p_nodes_cost: nodes,
     })
