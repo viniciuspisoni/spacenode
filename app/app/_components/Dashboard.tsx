@@ -1,7 +1,8 @@
 // Dashboard (/app) na identidade do 3.0. Só apresentação: page.tsx busca os dados
 // e passa tudo pronto, para a tela poder ser montada sem sessão na verificação.
 // Ordem: abertura com o último render (ou o convite do primeiro), rascunho guardado,
-// os três tempos do primeiro projeto, números da conta, recentes e ferramentas.
+// os três tempos do primeiro projeto, números da conta, Parcerias, recentes e
+// ferramentas.
 
 import Link from 'next/link'
 import DashboardViewPing from '@/components/app/DashboardViewPing'
@@ -10,6 +11,7 @@ import styles from '../Dashboard.module.css'
 import DraftNotice from './DraftNotice'
 import GuideButton from './GuideButton'
 import { RecentCard, type RecentRender } from './RecentCard'
+import ReferralBand from './ReferralBand'
 import Retrospectiva from './Retrospectiva'
 
 export type DashboardTool = {
@@ -38,6 +40,8 @@ export interface DashboardProps {
   /** Retrospectiva do ano (cartões no estilo stories); null quando não se aplica.
    *  autoOpen = pode abrir sozinha (o tour de boas-vindas não está na fila). */
   retro?: { autoOpen: boolean } | null
+  /** Faixa de Parcerias (link de indicação); null para quem não a vê. */
+  referral?: { url: string; signups: number } | null
   /** Para testes e capturas; em produção é a hora do servidor. */
   now?: Date
 }
@@ -61,7 +65,7 @@ function coverOf(renders: RecentRender[]): RecentRender | null {
 
 export default function Dashboard({
   userId, firstName, planName, planTotal, planBalance, extraBalance,
-  totalRenders, monthRenders, renders, tools, render3, retro = null, now = new Date(),
+  totalRenders, monthRenders, renders, tools, render3, retro = null, referral = null, now = new Date(),
 }: DashboardProps) {
   const isNew = totalRenders === 0
   const cover = coverOf(renders)
@@ -185,6 +189,8 @@ export default function Dashboard({
             )}
           </div>
         </section>
+
+        {referral && <ReferralBand url={referral.url} signups={referral.signups} className={styles.section} />}
 
         {renders.length > 0 && (
           <section className={styles.section} aria-labelledby="dash-recent">

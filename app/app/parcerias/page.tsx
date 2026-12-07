@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { EXTRA_NODES_VALIDITY_MONTHS, NODES_RULE_EFFECTIVE_LABEL, referralNodesExpiry } from '@/lib/billing/nodes'
 import {
-  REFERRAL_REWARDS, isSubscribed, maskedEmail, parseExpiry, planName, referralReward, referralStatus,
+  isSubscribed, maskedEmail, parseExpiry, planName, referralLadder, referralReward, referralStatus,
   referralUrl, rewardState, summarizeRewards, type RewardPack,
 } from '@/lib/referrals/view'
 import ParceriasView, { type ReferralItem, type RewardItem } from './_components/ParceriasView'
@@ -133,10 +133,7 @@ export default async function ParceriasPage() {
       items={items}
       rewards={rewards}
       summary={summarizeRewards(packs, now)}
-      ladder={(Object.keys(REFERRAL_REWARDS) as (keyof typeof REFERRAL_REWARDS)[]).map(plan => ({
-        name: planName(plan) ?? plan,
-        nodes: REFERRAL_REWARDS[plan],
-      }))}
+      ladder={referralLadder()}
       validity={validity ? { months: EXTRA_NODES_VALIDITY_MONTHS, since: NODES_RULE_EFFECTIVE_LABEL } : null}
     />
   )

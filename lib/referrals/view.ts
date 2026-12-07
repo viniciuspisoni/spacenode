@@ -119,6 +119,35 @@ export function planName(plan: string | null | undefined): string | null {
   return isPaidPlanId(plan) ? getPlanById(plan)?.name ?? null : null
 }
 
+/** A tabela de prêmios com o nome de cada plano, na ordem do mais barato. */
+export function referralLadder(): { name: string; nodes: number }[] {
+  return (Object.keys(REFERRAL_REWARDS) as (keyof typeof REFERRAL_REWARDS)[])
+    .map(plan => ({ name: planName(plan) ?? plan, nodes: REFERRAL_REWARDS[plan] }))
+}
+
+/** "200 no Essence, 400 no Pro e 800 no Studio". */
+export function ladderSentence(): string {
+  const parts = referralLadder().map(r => `${num(r.nodes)} no ${r.name}`)
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : parts.join('')
+}
+
+// ── Faixa no Dashboard ────────────────────────────────────────────────────
+
+/** "Agora não" na faixa de Parcerias do Dashboard: lido no servidor, para a
+ * faixa não aparecer e sumir depois de carregar. Preferência de interface. */
+export const REFERRAL_BAND_COOKIE = 'spn_parcerias_dash'
+export const REFERRAL_BAND_SNOOZE_DAYS = 90
+
+/**
+ * A faixa aparece para quem já viu uma imagem pronta (sabe o que está
+ * indicando) e usa a própria conta. Membro do escritório de outra pessoa
+ * fica de fora: o prêmio cairia na conta pessoal, que ele não usa enquanto
+ * gera pelo saldo do escritório.
+ */
+export function showReferralBand(input: { hasResult: boolean; ownAccount: boolean; snoozed: boolean }): boolean {
+  return input.hasResult && input.ownAccount && !input.snoozed
+}
+
 // ── Compartilhar ──────────────────────────────────────────────────────────
 
 /** Link público de indicação. `base` vem de NEXT_PUBLIC_APP_URL. */

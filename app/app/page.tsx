@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -9,6 +10,7 @@ import { getEnabledModules } from '@/lib/nav/modules-config'
 import { canUseRender3 } from '@/lib/render3/access'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES } from '@/lib/render3/config'
 import { RETRO_MIN_RENDERS, isRetroLive, retroStart } from '@/lib/retrospectiva'
+import { REFERRAL_BAND_COOKIE, referralUrl, showReferralBand } from '@/lib/referrals/view'
 import Dashboard, { type DashboardTool } from './_components/Dashboard'
 import type { RecentRender } from './_components/RecentCard'
 
@@ -52,7 +54,7 @@ export default async function AppPage() {
 
   const admin = createAdminClient()
   const retroLive = isRetroLive()
-  const [payerBalance, recentResult, countResult, monthResult, render3, retroCount, onboardingRow] = await Promise.all([
+  const [payerBalance, recentResult, countResult, monthResult, render3, retroCount, onboardingRow, signupsResult, cookieStore] = await Promise.all([
     // Saldo/plano da bolsa (dono do workspace) — é dele que a geração debita.
     getPayerBalance(admin, user.id),
     supabase.from('renders')
@@ -82,6 +84,11 @@ export default async function AppPage() {
       .select('onboarding_completed_at')
       .eq('id', user.id)
       .maybeSingle(),
+    // Parcerias: quantas contas o link desta pessoa já trouxe (a faixa muda o título).
+    admin.from('referrals')
+      .select('*', { count: 'exact', head: true })
+      .eq('referrer_user_id', user.id),
+    cookies(),
   ])
 
   const planId = (payerBalance.planId as PlanId) ?? 'free'
@@ -89,6 +96,13 @@ export default async function AppPage() {
   // A retrospectiva é a porta de entrada da nova versão: só para quem já tem o 3.0.
   const retroEligible = retroLive && render3 && (retroCount.count ?? 0) >= RETRO_MIN_RENDERS
   const needsOnboarding = !!onboardingRow.data && onboardingRow.data.onboarding_completed_at === null
+  const referral = showReferralBand({
+    hasResult: (recentResult.data ?? []).some(r => r.status === 'completed'),
+    ownAccount: payerBalance.payerId === user.id,
+    snoozed: cookieStore.has(REFERRAL_BAND_COOKIE),
+  })
+    ? { url: referralUrl(process.env.NEXT_PUBLIC_APP_URL, user.id), signups: signupsResult.count ?? 0 }
+    : null
 
   return (
     <Dashboard
@@ -106,6 +120,7 @@ export default async function AppPage() {
       tools={TOOLS}
       render3={render3 ? { nodes: engine.nodes } : null}
       retro={retroEligible ? { autoOpen: !needsOnboarding } : null}
+      referral={referral}
     />
   )
 }

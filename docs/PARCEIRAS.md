@@ -67,6 +67,41 @@ A tela diz o mesmo que o webhook faz:
 - **Validade:** sai de `referralNodesExpiry`. Se ela voltar a devolver `null`,
   o texto da tela passa sozinho para "não vencem".
 
+## Divulgação no app (07/12/2026)
+
+**Faixa no Dashboard** (`app/app/_components/ReferralBand.tsx`), entre os
+números da conta e os recentes: "Indique quem projeta com você." (ou "Seu link
+já trouxe N cadastros."), a tabela de prêmios numa frase e as ações Copiar
+link, WhatsApp e Como funciona. Quem vê (`showReferralBand`):
+
+- quem já tem uma imagem pronta entre as recentes (sabe o que está indicando);
+- quem usa a própria conta. Membro do escritório de outra pessoa fica de fora:
+  o prêmio cairia na conta pessoal, que ele não usa enquanto gera pelo saldo do
+  escritório (ver "Em aberto");
+- quem não clicou em "Agora não" nos últimos 90 dias. A escolha fica no cookie
+  `spn_parcerias_dash`, lido no servidor para a faixa não piscar.
+
+**Medição**, no `cta_clicked` que o funil já tem (sem migration), com
+`source` = `dashboard` ou `pagina`: `parcerias_copiar` (cópia feita),
+`parcerias_whatsapp`, `parcerias_compartilhar` (envio concluído no
+compartilhar do sistema), `parcerias_ver` e `parcerias_dispensar`. No Meta o
+evento vai como personalizado e só com consentimento de marketing, como os
+demais cliques.
+
+## Em aberto
+
+- **E-mail sobre o programa.** A Política de Privacidade (cláusula de
+  comunicações) diz que novidades e ofertas dependem de consentimento, e o
+  único consentimento coletado é o de WhatsApp (`customer_contacts`,
+  `marketing_opt_in`, texto "pelo WhatsApp"). Um e-mail de indicação para a
+  base precisa antes de uma escolha própria para e-mail (Conta e cadastro, nova
+  versão do aviso, descadastro no rodapé). Decisão do dono.
+- **Membro de escritório que indica.** O prêmio vai para a conta pessoal dele,
+  e o consumo debita a bolsa do dono do workspace. Decidir se o prêmio deveria
+  ir para a bolsa do escritório.
+- **Link curto** (`/r/vinicius` em vez do UUID) pede uma coluna de código
+  único e a rota `/r/[code]` aceitando os dois formatos.
+
 ## Publicação
 
 A migration foi aplicada e testada no projeto Supabase de desenvolvimento em

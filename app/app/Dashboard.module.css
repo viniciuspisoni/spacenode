@@ -226,6 +226,30 @@
 .draftText strong { font-weight: 600; }
 .draftText span { color: var(--mute); }
 
+/* ── Parcerias (faixa) ───────────────────────────── */
+/* Programa de indicação entre os números da conta e os recentes: filetes em
+   cima e embaixo como a linha do plano, título no peso do nome do plano. */
+.refer { padding: 22px 0 26px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.referHead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+/* .refer na frente: .page button (font: inherit) venceria só a classe. */
+.refer .referSnooze {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--mute) !important;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.refer .referSnooze:hover { color: var(--ink) !important; }
+.referBody { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 20px 40px; margin-top: 18px; }
+.referText h2 { margin: 0; font-size: clamp(24px, 2.8cqi, 36px); font-weight: 600; line-height: 1.1; letter-spacing: -0.04em; }
+.referText p { margin: 10px 0 0; max-width: 60ch; font-size: 14px; line-height: 1.55; color: var(--mute); }
+.referActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.referActions button.ctaSmall { border: 0; font-size: 14px; font-weight: 500; cursor: pointer; }
+.referStatus { margin: 12px 0 0; font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
+.referStatus:empty { display: none; }
+
 /* ── Primeiro projeto (três tempos da LP) ─────────── */
 .steps {
   display: grid;
@@ -430,6 +454,7 @@
   .toolArrow { grid-column: 3; grid-row: 1; }
   .plan { grid-template-columns: minmax(0, 1fr) auto; }
   .planUsage { grid-column: 1 / -1; grid-row: 2; }
+  .referBody { grid-template-columns: minmax(0, 1fr); align-items: start; }
 }
 @container dash (max-width: 600px) {
   .facts, .steps { grid-template-columns: 1fr; }

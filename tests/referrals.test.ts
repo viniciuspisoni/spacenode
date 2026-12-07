@@ -2,12 +2,14 @@
 //   • o prêmio é o da RPC grant_referral_nodes, inclusive o valor fixo de 200;
 //   • "Assinando" exige assinatura de verdade, não só plano pago;
 //   • a validade dos prêmios ('infinity' = não vence) e o resumo do saldo;
-//   • o link e a mensagem de compartilhar.
+//   • o link e a mensagem de compartilhar;
+//   • quem vê a faixa de Parcerias no Dashboard.
 
 import { describe, expect, it } from 'vitest'
 import {
-  displayUrl, isSubscribed, maskedEmail, parseExpiry, planName, referralReward, referralStatus,
-  referralUrl, rewardState, shareMessage, summarizeRewards, whatsappHref, type RewardPack,
+  displayUrl, isSubscribed, ladderSentence, maskedEmail, parseExpiry, planName, referralLadder, referralReward,
+  referralStatus, referralUrl, rewardState, shareMessage, showReferralBand, summarizeRewards, whatsappHref,
+  type RewardPack,
 } from '@/lib/referrals/view'
 import { referralReward as fromIndex } from '@/lib/referrals'
 
@@ -139,5 +141,24 @@ describe('link e compartilhar', () => {
     expect(planName('office')).toBe('Office')
     expect(planName('free')).toBeNull()
     expect(planName(null)).toBeNull()
+  })
+})
+
+describe('faixa de Parcerias no Dashboard', () => {
+  it('aparece para quem já tem imagem pronta e usa a própria conta', () => {
+    expect(showReferralBand({ hasResult: true, ownAccount: true, snoozed: false })).toBe(true)
+  })
+
+  it('some sem imagem pronta, para membro de escritório e depois do "Agora não"', () => {
+    expect(showReferralBand({ hasResult: false, ownAccount: true, snoozed: false })).toBe(false)
+    expect(showReferralBand({ hasResult: true, ownAccount: false, snoozed: false })).toBe(false)
+    expect(showReferralBand({ hasResult: true, ownAccount: true, snoozed: true })).toBe(false)
+  })
+
+  it('a tabela e a frase saem dos mesmos valores da RPC', () => {
+    expect(referralLadder()).toEqual([
+      { name: 'Essence', nodes: 200 }, { name: 'Pro', nodes: 400 }, { name: 'Studio', nodes: 800 },
+    ])
+    expect(ladderSentence()).toBe('200 no Essence, 400 no Pro e 800 no Studio')
   })
 })
