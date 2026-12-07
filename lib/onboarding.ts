@@ -25,7 +25,8 @@ export const ONBOARDING_PATHS = {
     label: 'Um modelo 3D', detail: 'Tenho uma vista do SketchUp ou de outro modelador.',
     title: 'Escolha uma vista que conte seu projeto.',
     instruction: 'Exporte uma imagem do modelo. Comece com um ambiente ou uma fachada, em um enquadramento que você usaria na apresentação.',
-    action: 'Criar minha primeira imagem', href: '/app/generate?onboarding=model#guia',
+    action: 'Criar minha primeira imagem', href: '/app/renderizar-3?onboarding=model',
+    classicHref: '/app/generate?onboarding=model#guia',
     checklist: ['Uma vista com o projeto bem enquadrado', 'Imagem sem menus ou ferramentas por cima', 'Materiais visíveis, quando já definidos'],
   },
   render: {
@@ -39,10 +40,31 @@ export const ONBOARDING_PATHS = {
     label: 'Uma foto do projeto', detail: 'Quero explorar a visualização de um espaço.',
     title: 'Comece pela foto que mostra o espaço.',
     instruction: 'Escolha uma foto nítida, com o ambiente bem visível. Ela será a referência da visualização; confira os elementos do projeto no resultado.',
-    action: 'Visualizar meu espaço', href: '/app/generate?onboarding=photo#guia',
+    action: 'Visualizar meu espaço', href: '/app/renderizar-3?onboarding=photo',
+    classicHref: '/app/generate?onboarding=photo#guia',
     checklist: ['Foto nítida e bem iluminada', 'O ambiente inteiro no enquadramento', 'Uma intenção clara para a visualização'],
   },
 } as const
+
+/** Caminhos que começam no Renderizar (os outros vão ao Editar). */
+export type RenderOnboardingSource = 'model' | 'photo'
+
+/**
+ * Para onde leva cada caminho do "Como usar". O Renderizar 3.0 é o padrão:
+ * modelo e foto abrem nele, com o guia da primeira imagem. Com a chave
+ * RENDER3_ENABLED desligada a página 3.0 não existe, e os dois voltam ao
+ * Renderizar clássico com o guia aberto (#guia). Um render existente vai
+ * sempre ao Editar.
+ */
+export function onboardingHref(source: OnboardingSource, render3: boolean): string {
+  const path = ONBOARDING_PATHS[source]
+  return !render3 && 'classicHref' in path ? path.classicHref : path.href
+}
+
+/** Lê ?onboarding= no Renderizar 3.0: só modelo ou foto abrem o guia. */
+export function renderOnboardingSource(value: unknown): RenderOnboardingSource | null {
+  return value === 'model' || value === 'photo' ? value : null
+}
 
 /** Completion alone is not evidence of useful output. */
 export type ContinuationNeed = 'one_project' | 'recurring' | 'unknown'

@@ -9,11 +9,12 @@ import { ensureProfileRow } from '@/lib/profiles/ensure-profile'
 import GenerateClient from './GenerateClient'
 import { loadOwnSavedRenderReview } from '@/lib/ai/fidelity/saved-render-review'
 import { getFirstImageAccess } from '@/lib/nodi/first-image/access'
+import { renderOnboardingSource } from '@/lib/onboarding'
 
 export default async function GeneratePage({
   searchParams,
 }: {
-  searchParams: Promise<{ source?: string; return?: string; reuse?: string; classico?: string }>
+  searchParams: Promise<{ source?: string; return?: string; reuse?: string; classico?: string; onboarding?: string }>
 }) {
   const sp = await searchParams
   // ?return=spaces/new — veio do fluxo "Novo projeto" sem renders; ao concluir
@@ -37,6 +38,12 @@ export default async function GeneratePage({
   const render3Allowed = await canUseRender3(admin, { id: user.id, email: user.email })
   if (Object.keys(sp).length === 0 && render3Allowed) {
     redirect('/app/renderizar-3')
+  }
+  // Links antigos do "Como usar" (?onboarding=model|photo, só ele) seguem para
+  // o guia da primeira imagem do 3.0, que agora é o destino desses caminhos.
+  const onboarding = renderOnboardingSource(sp.onboarding)
+  if (onboarding && Object.keys(sp).length === 1 && render3Allowed) {
+    redirect(`/app/renderizar-3?onboarding=${onboarding}`)
   }
 
   // Tentativas com erro não removem o guia da primeira imagem concluída.

@@ -698,6 +698,15 @@ a.spn-glass--raised:focus-visible {
   background: var(--color-border-strong);
   flex-shrink: 0;
 }
+/* Celular: a régua cabe numa linha — só o passo aceso mostra o nome. Os
+   outros nomes saem da tela, mas seguem para o leitor de tela. */
+@media (max-width: 560px) {
+  .spn-guide-steps, .spn-guide-step { gap: 6px; }
+  .spn-guide-sep { display: none; }
+  .spn-guide-step:not(.spn-guide-step--active) .spn-guide-step-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
 .spn-guide-close {
   display: flex;
   align-items: center;

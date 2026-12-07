@@ -8,9 +8,19 @@
 //   • Motor: Rigel, Antares, Quasar 3.0 ou Sirius 3.0 (lib/render3/config)
 //   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
 //   • "Acrescentar à cena": texto opcional
+//   • Guia da primeira imagem (Render3Guide) para quem chega pelo "Como usar",
+//     por #guia ou na primeira visita sem render concluído
 
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { track } from '@/lib/analytics/client'
+import { openNodi } from '@/lib/nodi/events'
+import type { RenderOnboardingSource } from '@/lib/onboarding'
+import {
+  RENDER3_GUIDE_DISMISSED_KEY, RENDER3_GUIDE_SURFACE, RENDER3_GUIDE_VERSION,
+  render3GuidePhase, shouldOpenRender3Guide,
+} from '@/lib/onboarding/render3-guide'
+import Render3Guide, { type Render3GuideNext, type Render3GuidePanel } from '@/components/app/Render3Guide'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-lights'
 import type { Render3Light } from '@/lib/render3/prompt'
@@ -30,6 +40,17 @@ export interface Render3EngineView {
 
 type SheetId = 'luz' | 'materiais' | 'motor' | 'estilo'
 
+/** Guia da primeira imagem — decidido no servidor (page.tsx). */
+export interface Render3GuideSetup {
+  userId: string
+  /** ?onboarding= do "Como usar": modelo ou foto. */
+  source: RenderOnboardingSource | null
+  /** Conta sem render concluído: o guia abre sozinho até ser fechado. */
+  firstRender: boolean
+  /** NODI_ENABLED: mostra "Perguntar ao Nodi". */
+  nodi: boolean
+}
+
 const LIGHT_LABELS: Record<Render3Light, string> = {
   original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
 }
@@ -46,7 +67,9 @@ function downloadImage(url: string) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null }: {
+export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null, guide = null }: {
+  /** Guia da primeira imagem. Nulo = sem guia (ex.: testes de tela). */
+  guide?: Render3GuideSetup | null
   initialCredits: number
   engines: Render3EngineView[]
   defaultEngine: Render3EngineId
@@ -84,6 +107,67 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const [selected, setSelected] = useState(0)
   const [showOriginal, setShowOriginal] = useState(false)
 
+  // ── Guia da primeira imagem ───────────────────────────────────────────────
+  // Vindo do "Como usar" o servidor já sabe que abre; #guia e a primeira
+  // visita dependem do navegador e abrem depois de montar (sem mismatch).
+  const [guideOpen, setGuideOpen] = useState(Boolean(guide?.source))
+  const guideKey = guide ? `${RENDER3_GUIDE_DISMISSED_KEY}:${guide.userId}` : null
+  const guideSource = guide?.source ?? null
+  const firstRender = guide?.firstRender ?? false
+
+  useEffect(() => {
+    if (!guide) return
+    const raf = requestAnimationFrame(() => {
+      let dismissed = false
+      try { dismissed = !!guideKey && localStorage.getItem(guideKey) === '1' } catch {}
+      if (shouldOpenRender3Guide({ source: guideSource, hash: window.location.hash, firstRender, dismissed })) setGuideOpen(true)
+      // Recarregar a página não força o guia de novo: some o ?onboarding= e o #guia.
+      const url = new URL(window.location.href)
+      if (url.searchParams.has('onboarding') || url.hash === '#guia') {
+        url.searchParams.delete('onboarding')
+        window.history.replaceState(window.history.state, '', url.pathname + url.search)
+      }
+    })
+    return () => cancelAnimationFrame(raf)
+    // Só ao montar: as entradas vêm do servidor e não mudam na tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    track('renderizar_viewed', { first_render: firstRender, version: '3.0' })
+  }, [firstRender])
+
+  const guideEvent = useCallback((cta: string, props: Record<string, string | number | boolean | null> = {}) => {
+    track('cta_clicked', { cta, surface: RENDER3_GUIDE_SURFACE, source: guideSource, flow_version: RENDER3_GUIDE_VERSION, ...props })
+  }, [guideSource])
+
+  const guidePhase = render3GuidePhase({ preparing, ready: Boolean(inputUrl), loading, hasOutput: outputs.length > 0 })
+  const viewedPhase = useRef<string | null>(null)
+  useEffect(() => {
+    if (!guideOpen || viewedPhase.current === guidePhase) return
+    viewedPhase.current = guidePhase
+    guideEvent('onboarding_step_viewed', { step: guidePhase })
+  }, [guideOpen, guidePhase, guideEvent])
+
+  const closeGuide = (reason: 'close' | 'done') => {
+    setGuideOpen(false)
+    try { if (guideKey) localStorage.setItem(guideKey, '1') } catch {}
+    guideEvent(reason === 'done' ? 'onboarding_guide_completed' : 'onboarding_guide_dismissed', { step: guidePhase })
+  }
+  const openPanelFromGuide = (panel: Render3GuidePanel) => {
+    setSheet(panel)
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`r3-${panel}`)
+      target?.scrollIntoView({ block: 'nearest' })
+      target?.focus({ preventScroll: true })
+    })
+    guideEvent('onboarding_config_opened', { panel })
+  }
+  const askNodiFromGuide = () => {
+    guideEvent('onboarding_nodi_asked', { step: guidePhase })
+    openNodi({ kbId: 'renderizar-como', title: 'Como renderizo a partir do meu modelo?' })
+  }
+
   const q = engines.find(x => x.id === engine) ?? engines[0]
   const sampleCount = Object.keys(samples).length
   // Materiais dos estilos da equipe: os do estilo aplicado primeiro.
@@ -92,6 +176,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
   const handleFile = async (file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
+    track('render_reference_selected', { source: 'upload', version: '3.0' })
     setError(null); setOutputs([]); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
     setPreview(URL.createObjectURL(file)); setPreparing(true)
     try {
@@ -183,6 +268,10 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const motorSummary = `${q.name} · ${q.nodes} nodes`
   const current = outputs[selected]
   const stageImage = current && !showOriginal ? current.url : preview
+  const editHref = current
+    ? `/app/editar?source=${encodeURIComponent(current.url)}&source_type=render${current.renderId ? `&source_id=${current.renderId}` : ''}`
+    : null
+  const upscaleHref = current ? `/app/upscale?source=${encodeURIComponent(current.url)}` : null
 
   return (
     <div className="spn-tool spn-render-workspace">
@@ -360,9 +449,33 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 
       <div className="spn-glass spn-render-stage" style={S.stage}>
         <div style={S.stageBody}>
+          {guide && guideOpen && (
+            <div style={S.guideSlot}>
+              <Render3Guide
+                phase={guidePhase}
+                source={guideSource}
+                nodes={q.nodes}
+                engineName={q.name}
+                hasMaterials={surfaces.length > 0}
+                comparing={showOriginal}
+                editHref={editHref}
+                upscaleHref={upscaleHref}
+                onUpload={() => { fileRef.current?.click(); guideEvent('onboarding_upload_opened') }}
+                onOpenPanel={openPanelFromGuide}
+                onCompare={() => { setShowOriginal(v => !v); guideEvent('onboarding_compare_toggled', { original: !showOriginal }) }}
+                onNext={(action: Render3GuideNext) => guideEvent('render_next_action', { action })}
+                onDismiss={closeGuide}
+                onAskNodi={guide.nodi ? askNodiFromGuide : undefined}
+              />
+            </div>
+          )}
+
           <div style={S.topbar}>
             <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER') : 'REFERÊNCIA'}</span>
             <span style={{ display: 'flex', gap: 14 }}>
+              {guide && !guideOpen && (
+                <button type="button" style={S.linkBtn} onClick={() => { setGuideOpen(true); guideEvent('onboarding_guide_reopened') }}>guia</button>
+              )}
               {preview && !loading && (
                 <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>trocar imagem</button>
               )}
@@ -420,6 +533,7 @@ const S: Record<string, React.CSSProperties> = {
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
   switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
   linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' },
+  guideSlot: { flex: '0 0 auto' },
   stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
   stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
   frame: { position: 'relative', flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' },

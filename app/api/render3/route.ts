@@ -7,6 +7,8 @@
 //      motores têm 1 opção; o Rigel deixou de gerar base + v2 em 03/12)
 //   4. por opção: correção de exposição (grátis) → bucket → linha em renders
 //   5. estorno da parte de cada opção que falhou (todas falharam = estorno total)
+//   6. funil (depois da resposta): generation_completed por opção entregue e
+//      first_generation na primeira imagem da conta, iguais aos do clássico
 //
 // Sem juiz e sem retry por nota: no bench o juiz LLM não concordou com o
 // rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. Não há
@@ -14,7 +16,8 @@
 // 03/12, pelo custo) e quem não gostou clica em "Renderizar de novo".
 
 import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { trackServerEvent } from '@/lib/analytics/server'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerId } from '@/lib/workspaces/context'
@@ -211,7 +214,33 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Primeira imagem da conta? Lido antes das linhas novas entrarem em renders,
+  // com o mesmo critério do Renderizar clássico (render de interior/exterior).
+  const { data: previousRender } = await admin.from('renders')
+    .select('id').eq('user_id', user.id).eq('status', 'completed')
+    .in('style', ['interior', 'exterior']).limit(1).maybeSingle()
+
   const results = await Promise.all(variants.map((v, i) => runOption(v, shares[i])))
+
+  // Funil de ativação: sem isto, quem gera só no 3.0 não aparece como ativado
+  // nos painéis que leem eventos. Mesmas chaves de idempotência do clássico.
+  if (results.some(r => r.ok)) {
+    const firstRender = !previousRender
+    after(async () => {
+      for (const [i, r] of results.entries()) {
+        if (!r.ok) continue
+        await trackServerEvent(admin, {
+          event: 'generation_completed', userId: user.id, req, feature: 'renderizar',
+          dedupeKey: r.renderId ? `render:${r.renderId}` : null,
+          props: { engine: engineId, resolution: '2k', first_render: firstRender, nodes: shares[i], version: '3.0' },
+        })
+      }
+      if (firstRender) await trackServerEvent(admin, {
+        event: 'first_generation', userId: user.id, req, feature: 'renderizar',
+        dedupeKey: `first-render:${user.id}`,
+      })
+    })
+  }
 
   // ── Estorno da parte de quem falhou ────────────────────────────────────────
   const refund = results.reduce((sum, r, i) => sum + (r.ok ? 0 : shares[i]), 0)

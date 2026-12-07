@@ -13,15 +13,17 @@
 // resposta da base); quando a pessoa fecha o painel, o tour volta no mesmo
 // passo. Se o Nodi navegar para outra tela, o tour termina ali.
 //
-// Contrato preservado da introdução anterior: os mesmos destinos
-// (ONBOARDING_PATHS), os mesmos eventos de cta_clicked (agora com
-// flow_version) e a gravação de onboarding_completed_at ao dispensar ou começar.
+// Destinos (onboardingHref): modelo e foto abrem o Renderizar 3.0 com o guia
+// da primeira imagem; com RENDER3_ENABLED desligado, o clássico com #guia.
+// Um render existente vai ao Editar. Os eventos de cta_clicked seguem os
+// mesmos (com flow_version) e onboarding_completed_at é gravado ao dispensar
+// ou começar.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { track } from '@/lib/analytics/client'
-import { ONBOARDING_PATHS, type OnboardingSource } from '@/lib/onboarding'
+import { onboardingHref, type OnboardingSource } from '@/lib/onboarding'
 import { isModuleEnabled } from '@/lib/nav/modules-config'
 import { TOUR_FLOW_VERSION, TOUR_START_EVENT, buildTourSteps, type TourStep } from '@/lib/onboarding/tour'
 import { NODI_CLOSED_EVENT, openNodi, type NodiClosedDetail } from '@/lib/nodi/events'
@@ -32,10 +34,12 @@ export { TOUR_START_EVENT }
 const SURFACE = 'como_usar'
 type Outcome = 'dismissed' | 'started_render' | 'started_edit'
 
-export default function WelcomeTour({ needsOnboarding, nodiEnabled = false }: {
+export default function WelcomeTour({ needsOnboarding, nodiEnabled = false, render3Enabled = false }: {
   needsOnboarding: boolean
   /** NODI_ENABLED, lido no servidor pelo layout. */
   nodiEnabled?: boolean
+  /** RENDER3_ENABLED, lido no servidor pelo layout: decide o Renderizar de destino. */
+  render3Enabled?: boolean
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -105,10 +109,12 @@ export default function WelcomeTour({ needsOnboarding, nodiEnabled = false }: {
 
   const launch = useCallback((source: OnboardingSource) => {
     close()
-    track('cta_clicked', { cta: 'onboarding_first_action', source, surface: SURFACE, flow_version: TOUR_FLOW_VERSION })
+    const href = onboardingHref(source, render3Enabled)
+    track('cta_clicked', { cta: 'onboarding_first_action', source, surface: SURFACE, flow_version: TOUR_FLOW_VERSION,
+      destination: href.split('?')[0] })
     markSeen(source === 'render' ? 'started_edit' : 'started_render')
-    router.push(ONBOARDING_PATHS[source].href)
-  }, [close, markSeen, router])
+    router.push(href)
+  }, [close, markSeen, router, render3Enabled])
 
   const goTo = useCallback((next: number) => {
     setIndex(next)
