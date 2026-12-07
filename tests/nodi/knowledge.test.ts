@@ -15,6 +15,8 @@ import {
 } from '@/lib/nodi/knowledge'
 import { ENGINES } from '@/lib/engines'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
+import { UPSCALE3_NODES } from '@/lib/upscale3/config'
+import { getEnabledModules } from '@/lib/nav/modules-config'
 import { SELLABLE_PLANS } from '@/lib/plans'
 import { EXTRA_NODE_PACKS } from '@/lib/extra-nodes'
 import { EXTRA_NODES_VALIDITY_MONTHS } from '@/lib/billing/nodes'
@@ -197,5 +199,53 @@ describe('Renderizar 3.0 desligado: respostas do clássico', () => {
     expect(buildKbAnswer(getKbEntry('custo-renderizar')!).text).not.toContain('3.0')
     expect(buildKbAnswer(getKbEntry('engines-diferenca')!).text).not.toContain('3.0')
     expect(buildKbAnswer(getKbEntry('renderizar-como')!).text).toContain('direção criativa')
+  })
+})
+
+describe('visão geral do atelier', () => {
+  const overview = () => buildKbAnswer(getKbEntry('ferramentas-overview')!).text
+  afterEach(() => { delete process.env.NEXT_PUBLIC_EDIT_V4 })
+
+  it('lista exatamente os módulos habilitados (a mesma fonte da sidebar)', () => {
+    const text = overview()
+    for (const m of getEnabledModules()) expect(text).toContain(m.label)
+    expect(text).toContain('Blocos 3D (beta, da foto de um objeto')
+    expect(text).not.toContain('Finalizar')
+    expect(text).not.toContain('Spaces')
+  })
+
+  it('com o Editar unificado, a pós-produção aparece dentro do Editar', () => {
+    process.env.NEXT_PUBLIC_EDIT_V4 = '1'
+    expect(overview()).toContain('pós-produção na mesma tela')
+    const finalizar = buildKbAnswer(getKbEntry('finalizar-o-que')!)
+    expect(finalizar.text).toContain('incorporado ao Editar')
+    expect(finalizar.actions).toEqual([{ type: 'navigate', label: 'Abrir o Editar', href: '/app/editar' }])
+  })
+})
+
+describe('Ampliar 3.0 (UPSCALE3_ENABLED=1)', () => {
+  const answer = (id: string) => buildKbAnswer(getKbEntry(id)!).text
+  beforeEach(() => { process.env.UPSCALE3_ENABLED = '1' })
+  afterEach(() => { delete process.env.UPSCALE3_ENABLED })
+
+  it('para que serve: 2× ou 4×, até 8K, planta em PNG e o clássico pelo link', () => {
+    const text = answer('ampliar-o-que')
+    expect(text).toContain('2× ou 4×')
+    expect(text).toContain('8K')
+    expect(text).toContain('PNG')
+    expect(text).toContain('Ampliar clássico')
+    expect(text).not.toContain('8×')
+  })
+
+  it('custo: preço único da tabela do Ampliar 3.0', () => {
+    const text = answer('custo-ampliar')
+    expect(text).toContain(`${UPSCALE3_NODES} nodes por imagem`)
+    expect(text).toContain('os nodes voltam')
+  })
+
+  it('desligado, volta às respostas do Ampliar clássico', () => {
+    delete process.env.UPSCALE3_ENABLED
+    expect(answer('ampliar-o-que')).toContain('8×')
+    expect(answer('custo-ampliar')).toContain('Depende do modo')
   })
 })

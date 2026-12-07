@@ -95,7 +95,7 @@ componente. Cada entrada:
 Regras:
 
 - **Números vêm de import** (`lib/plans`, `lib/engines`, `lib/render3/config`,
-  `lib/video/models`, `lib/extra-nodes`, `lib/support`) — nunca digitados. Se o valor não é importável
+  `lib/upscale3/config`, `lib/video/models`, `lib/extra-nodes`, `lib/support`) — nunca digitados. Se o valor não é importável
   (ex.: nodes de cortesia do cadastro, DEFAULT de coluna), a resposta fica
   qualitativa (regra de marca: não citar número sem fonte no código).
 - Voz do manual da marca: direto, específico, sem hype, sem emoji, sem jargão
@@ -113,6 +113,15 @@ Regras:
   preço, sem "melhor para X", como no seletor da tela e na LP (decisão do dono,
   02/12). "Quasar 3.0" e o Quasar clássico têm o mesmo nome: a resposta diz "o
   Quasar clássico".
+- **Ampliar 3.0 e visão geral (07/12/2026).** Com `UPSCALE3_ENABLED=1`,
+  `ampliar-o-que` e `custo-ampliar` falam do Ampliar 3.0 (2× ou 4× pelo mesmo
+  preço de `UPSCALE3_NODES`, até 8192 px, planta em PNG, o clássico pelo link
+  "Ampliar clássico"); sem a chave, as respostas do clássico. A visão geral
+  (`ferramentas-overview`) sai dos módulos habilitados em
+  `lib/nav/modules-config` — a mesma fonte da sidebar —, então o Finalizar
+  saiu e o Blocos 3D entrou sozinhos. Com o Editar unificado
+  (`NEXT_PUBLIC_EDIT_V4=1`), o Editar aparece com a pós-produção e
+  `finalizar-o-que` explica que o Finalizar foi incorporado ao Editar.
 - Depois de editar: `npm test` (tests/nodi cobrem matching e conteúdo dinâmico).
 
 ## Como plugar outro provedor de IA

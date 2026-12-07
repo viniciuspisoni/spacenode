@@ -27,6 +27,11 @@ import {
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
 import { render3FlagOn } from '@/lib/render3/access'
+import { UPSCALE3_NODES } from '@/lib/upscale3/config'
+import { upscale3FlagOn } from '@/lib/upscale3/access'
+import { UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE } from '@/lib/upscale3/scale'
+import { editV4UiEnabled } from '@/lib/edit-v4/flags'
+import { getEnabledModules } from '@/lib/nav/modules-config'
 import { listAvailableVideoModels } from '@/lib/video/models'
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/support'
 import type { NodiAction } from '../types'
@@ -79,6 +84,27 @@ const classicCostRows = () => ENGINE_ORDER.map(id => {
 })
 /** "Vega, Pulsar e o Quasar clássico": o Quasar 3.0 tem o mesmo nome. */
 const classicNames = () => listPt(ENGINE_ORDER.map(id => (id === 'quasar' ? `o ${ENGINES[id].name} clássico` : ENGINES[id].name)))
+
+// ── Visão geral do atelier ──────────────────────────────────────────────────
+// Sai dos módulos habilitados em lib/nav/modules-config (a mesma fonte da
+// sidebar e do dashboard): desligar ou ligar um módulo muda a resposta sozinho.
+// Módulo sem frase aqui aparece só pelo nome.
+const TOOL_BLURB: Record<string, () => string> = {
+  renderizar:        () => 'do print do modelo à imagem fotorrealista, preservando geometria e perspectiva',
+  editar:            () => editV4UiEnabled()
+    ? 'alteração localizada por IA e a pós-produção na mesma tela: cor, luz, máscaras e exportação'
+    : 'alteração localizada sem regenerar o resto',
+  ampliar:           () => 'mais resolução e nitidez na imagem aprovada',
+  animar:            () => 'vídeo de apresentação a partir da imagem',
+  finalizar:         () => 'pós-produção e exportação',
+  planta_humanizada: () => 'a planta técnica vestida para o cliente',
+  blocos_3d:         () => 'da foto de um objeto ao bloco para SketchUp, Archicad e Revit',
+}
+/** "Blocos 3D (beta, da foto de um objeto…)"; sem frase, "Blocos 3D (beta)". */
+const toolLine = (m: { id: string; label: string; beta?: boolean }) => {
+  const notes = [m.beta ? 'beta' : '', TOOL_BLURB[m.id]?.() ?? ''].filter(Boolean)
+  return notes.length ? `${m.label} (${notes.join(', ')})` : m.label
+}
 
 const ACT = {
   planos:    { type: 'navigate', label: 'Ver planos', href: '/app/billing' } as NodiAction,
@@ -368,11 +394,19 @@ export const KB_ENTRIES: KBEntry[] = [
     modules: ['ampliar'],
     faq: true,
     suggest: true,
-    build: () => ({
+    build: () => upscale3FlagOn() ? {
+      text:
+        'O Ampliar aumenta a resolução de uma imagem pronta. Você envia a imagem e escolhe 2× ou 4×, pelo mesmo preço: ' +
+        `no 2× um render 2K vira 4K; no 4× a imagem chega a ${UPSCALE3_MAX_OUTPUT_SIDE} px no lado maior (8K). ` +
+        'Plantas e desenhos técnicos têm um tratamento próprio e saem em PNG, para não borrar o traço fino. ' +
+        `Imagens com mais de ${UPSCALE3_MAX_INPUT_SIDE} px no lado maior já são grandes demais para ampliar. ` +
+        'O caminho econômico: iterar em 2K no Renderizar e ampliar só a versão aprovada. ' +
+        'O Ampliar clássico, com os modos de restauração e o Aprimorar sem ampliar, segue no link "Ampliar clássico" da tela.',
+    } : {
       text:
         'O Ampliar aumenta a resolução e a nitidez de uma imagem pronta — o caminho econômico é iterar em 2K e ampliar só a versão aprovada. ' +
         'Há modos para restauração, nitidez e fidelidade, com escala de 2×, 4× ou 8×; o custo aparece antes de confirmar.',
-    }),
+    },
   },
   {
     id: 'custo-ampliar',
@@ -380,11 +414,16 @@ export const KB_ENTRIES: KBEntry[] = [
     keywords: ['ampliar custo', 'upscale custo', 'quanto custa ampliar', 'melhorar resolucao'],
     patterns: [/quanto custa/, /custo.*(ampliar|upscale)/],
     modules: ['ampliar'],
-    build: () => ({
+    build: () => upscale3FlagOn() ? {
+      text:
+        `No Ampliar, é um preço só: ${UPSCALE3_NODES} nodes por imagem, em 2× ou 4×, seja render, foto ou planta. ` +
+        'O valor aparece no botão antes de confirmar; se a ampliação falhar, os nodes voltam. ' +
+        'No Ampliar clássico (link "Ampliar clássico" na tela), o custo depende do modo, da escala e do tamanho da imagem.',
+    } : {
       text:
         'Depende do modo (restauração, nitidez, fidelidade…), da escala (2×, 4× ou 8×) e do tamanho da imagem de entrada. ' +
         'O cálculo exato aparece no botão antes de confirmar — sem surpresa no débito.',
-    }),
+    },
   },
   {
     id: 'finalizar-o-que',
@@ -393,11 +432,16 @@ export const KB_ENTRIES: KBEntry[] = [
     patterns: [...aboutTool('finalizar'), /pos.?produ[cs]ao/],
     modules: ['finalizar'],
     suggest: true,
-    build: () => ({
+    build: () => editV4UiEnabled() ? {
+      text:
+        'O Finalizar foi incorporado ao Editar: na mesma tela você faz a alteração por IA e a pós-produção da entrega — ajustes de cor e luz não destrutivos, correções rápidas, máscaras, comparação antes/depois e exportação com presets, inclusive em lote. ' +
+        'Nada altera o arquivo original; cada ajuste pode ser revisto ou copiado entre imagens.',
+      actions: [{ type: 'navigate', label: 'Abrir o Editar', href: '/app/editar' }],
+    } : {
       text:
         'O Finalizar é a pós-produção da entrega: ajustes de cor e luz não destrutivos, correções rápidas, máscaras, comparação antes/depois e exportação com presets — inclusive em lote. ' +
         'Nada altera o arquivo original; cada ajuste pode ser revisto ou copiado entre imagens.',
-    }),
+    },
   },
   {
     id: 'planta-humanizada',
@@ -441,13 +485,7 @@ export const KB_ENTRIES: KBEntry[] = [
     faq: true,
     build: () => ({
       text:
-        'O atelier hoje: ' +
-        'Renderizar (do print do modelo à imagem fotorrealista, preservando geometria e perspectiva) · ' +
-        'Editar (alteração localizada sem regenerar o resto) · ' +
-        'Ampliar (mais resolução e nitidez na imagem aprovada) · ' +
-        'Animar (vídeo de apresentação a partir da imagem) · ' +
-        'Finalizar (pós-produção e exportação) · ' +
-        'Planta humanizada (a planta técnica vestida para o cliente). ' +
+        'O atelier hoje: ' + getEnabledModules().map(toolLine).join(' · ') + '. ' +
         'Tudo fica guardado no Histórico.',
       actions: [{ type: 'navigate', label: 'Ir ao Dashboard', href: '/app' }],
     }),
