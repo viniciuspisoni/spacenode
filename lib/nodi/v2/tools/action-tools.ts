@@ -8,10 +8,20 @@
 // Execução direta (V3) cobre o Renderizar clássico, o Renderizar 3.0 e o
 // Ampliar 3.0: cada um vira uma intent assinada que o executor leva à rota do
 // próprio módulo (lib/nodi/v4/executor).
+//
+// Animar 3.0 NÃO executa pelo chat (o vídeo leva de 1 a 6 min): a proposta
+// leva o custo real do motor e, ao confirmar, abre o Animar preenchido, com a
+// imagem de partida (deep link ?source=) e as escolhas (handoff). O clique que
+// gasta nodes continua sendo o "Gerar vídeo" da tela.
 
 import { ENGINE_ORDER, isValidCombination, getNodesCost, type EngineId, type Resolution } from '@/lib/engines'
 import { signIntent } from '../../v3/intents'
-import { render3Cost, resolveRender3Engine, resolveRender3Light, resolveUpscale3Factor, upscale3Cost } from '../../v3/modules3'
+import {
+  animar3Cost, render3Cost, resolveAnimar3Engine, resolveAnimar3Settings, resolveRender3Engine,
+  resolveRender3Light, resolveUpscale3Factor, upscale3Cost,
+} from '../../v3/modules3'
+import { ANIMAR3_ENGINES, type Animar3EngineId } from '@/lib/animar3/engines'
+import { assertSafeImageUrl } from '@/lib/edit-v3/ssrf'
 import { RENDER3_ENGINES } from '@/lib/render3/config'
 import { RENDER3_LIGHTS, type Render3Light } from '@/lib/render3/prompt'
 import { resolveUploadImages } from '../uploads'
@@ -31,7 +41,7 @@ import type {
 import type { NodiTool, ToolContext } from './registry'
 import type { NodiV2Capabilities } from '../flags'
 
-type Modules3 = Pick<NodiV2Capabilities, 'render3' | 'upscale3'>
+type Modules3 = Pick<NodiV2Capabilities, 'render3' | 'upscale3' | 'animar3'>
 
 const MODULE_IDS = ['renderizar', 'spaces', 'editar', 'ampliar', 'animar', 'finalizar', 'planta_humanizada'] as const
 const ACTION_TYPES: SupervisedActionType[] = ['navigate', 'fill_prompt', 'apply_settings', 'start_generation']
@@ -65,6 +75,10 @@ export function estimateCost(moduleId: string, settings: Record<string, string>,
       if (engine3) return render3Cost(engine3)
     }
     if (moduleId === 'ampliar' && modules3.upscale3) return upscale3Cost()
+    if (moduleId === 'animar' && modules3.animar3) {
+      const a3 = resolveAnimar3Settings(settings)
+      return a3.ok ? animar3Cost(a3.value.engine, a3.value.duration) : null
+    }
     if (moduleId === 'renderizar' || moduleId === 'spaces') {
       const engine = settings.engine as EngineId
       const resolution = (settings.resolution ?? '2k') as Resolution
@@ -98,6 +112,33 @@ export function preflightRisks(preflight: Omit<GenerationPreflight, 'risks'>): s
     risks.push('Nenhuma imagem de partida definida — a ferramenta vai pedir o upload.')
   }
   return risks
+}
+
+/**
+ * Animar 3.0: imagem de partida da proposta (anexo do chat ou geração do
+ * usuário) → deep link do Animar (?source=). Anima o RESULTADO, não o print.
+ * Só URL https que a página aceita (assertSafeImageUrl); fora disso, a tela
+ * abre sem imagem e pede o envio.
+ */
+async function animar3Source(
+  ctx: ToolContext,
+  args: Record<string, unknown>,
+): Promise<{ href: string; label: string } | null> {
+  const base = moduleHref('animar')
+  const uploaded = ctx.request.attachment?.kind === 'upload' ? ctx.request.attachment : null
+  const srcKind = uploaded?.kind ?? (args.source_kind as string | undefined) ?? ctx.request.attachment?.kind
+  const srcId = uploaded?.id ?? (args.source_id as string | undefined) ?? ctx.request.attachment?.id
+  if (!base || !srcKind || !srcId || srcKind === 'video') return null
+  const imgs = srcKind === 'upload'
+    ? await resolveUploadImages(ctx.admin, ctx.userId, srcId)
+    : await resolveGenerationImages(ctx.supabase, ctx.userId, srcKind as Parameters<typeof resolveGenerationImages>[2], srcId)
+  const url = imgs?.outputUrl ?? imgs?.inputUrl
+  if (!url || !url.startsWith('https://')) return null
+  try { assertSafeImageUrl(url) } catch { return null }
+  return {
+    href: `${base}?source=${encodeURIComponent(url)}`,
+    label: srcKind === 'upload' ? 'Imagem enviada' : `${imgs!.label} existente`,
+  }
 }
 
 async function buildPreflight(
@@ -259,7 +300,7 @@ export const actionTools: NodiTool[] = [
   },
   {
     name: 'propor_acao',
-    description: 'Propõe UMA ação na interface (o usuário confirma no painel): navigate (rota interna), fill_prompt (preencher direção criativa no módulo), apply_settings (engine/resolução etc.) ou start_generation (pré-voo com custo e saldo). No Renderizar, start_generation com origem (source_kind+source_id de uma geração do usuário, ou a imagem anexada) e projeto (interior|exterior) vira EXECUÇÃO DIRETA: após confirmar, a geração roda pelo chat. Renderizar 3.0: module_id renderizar com settings.engine = id do motor 3.0 (consultar_engines) e settings.luz opcional (original|dia|entardecer|noite). Ampliar 3.0: module_id ampliar com settings.escala 2x|4x e a origem (amplia o RESULTADO da geração; não precisa de projeto).',
+    description: 'Propõe UMA ação na interface (o usuário confirma no painel): navigate (rota interna), fill_prompt (preencher direção criativa no módulo), apply_settings (engine/resolução etc.) ou start_generation (pré-voo com custo e saldo). No Renderizar, start_generation com origem (source_kind+source_id de uma geração do usuário, ou a imagem anexada) e projeto (interior|exterior) vira EXECUÇÃO DIRETA: após confirmar, a geração roda pelo chat. Renderizar 3.0: module_id renderizar com settings.engine = id do motor 3.0 (consultar_engines) e settings.luz opcional (original|dia|entardecer|noite). Ampliar 3.0: module_id ampliar com settings.escala 2x|4x e a origem (amplia o RESULTADO da geração; não precisa de projeto). Animar 3.0 (quando consultar_engines traz animar_3): module_id animar com settings.motor (id do motor), settings.duracao 5|10, settings.movimento e settings.formato opcionais, a origem (anima o RESULTADO da geração) e, se quiser, prompt = ajuste curto em português (até 200 caracteres); confirmar abre o Animar preenchido e o usuário clica em Gerar vídeo — não há execução no chat.',
     spec: {
       tipo: { type: 'string', required: true, enum: ACTION_TYPES },
       rotulo: { type: 'string', required: true, maxLen: 80 },
@@ -319,6 +360,27 @@ export const actionTools: NodiTool[] = [
         delete settings.factor
         delete settings.scale
       }
+      // Animar 3.0: motor, duração, movimento e formato no vocabulário da tela.
+      const animar3 = moduleId === 'animar' && ctx.capabilities.animar3 === true
+      let animar3Switched: string | null = null
+      if (animar3) {
+        // engine/model herdados de outra proposta deste pedido (ex.: o motor de
+        // um render) não são motor de vídeo: só valem se vieram nesta chamada
+        // ou se são nome de motor do Animar.
+        const explicit = (args.settings as Record<string, string> | undefined) ?? {}
+        for (const k of ['engine', 'model']) {
+          if (settings[k] !== undefined && explicit[k] === undefined && !resolveAnimar3Engine(settings[k])) delete settings[k]
+        }
+        const a3 = resolveAnimar3Settings(settings)
+        if (!a3.ok) return { output: { erro: a3.error } }
+        for (const k of ['motor', 'engine', 'model', 'duracao', 'duration', 'movimento', 'take', 'formato', 'format']) delete settings[k]
+        settings.motor = a3.value.engine
+        settings.duracao = a3.value.duration
+        if (a3.value.take) settings.movimento = a3.value.take
+        if (a3.value.format) settings.formato = a3.value.format
+        ctx.scratch.lastSettings = { ...settings }
+        animar3Switched = a3.value.switched
+      }
 
       // validação dura das combinações que conhecemos
       if (!engine3 && settings.engine && (moduleId === 'renderizar' || moduleId === 'spaces')) {
@@ -328,20 +390,49 @@ export const actionTools: NodiTool[] = [
           return { output: { erro: `combinação inválida: ${settings.engine} × ${settings.resolution ?? '2k'}` } }
         }
       }
-      if (moduleId === 'animar' && settings.model && !listAvailableVideoModels().some(m => m.id === settings.model)) {
+      if (moduleId === 'animar' && !animar3 && settings.model && !listAvailableVideoModels().some(m => m.id === settings.model)) {
         return { output: { erro: 'modelo de vídeo indisponível' } }
       }
+      // O ajuste do Animar 3.0 é curto (a tela guarda até 200 caracteres).
+      const actionPrompt = animar3 && prompt ? prompt.slice(0, 200).trim() : prompt
 
       if (tipo === 'start_generation') {
-        const preflight = await buildPreflight(ctx, moduleId, settings, prompt, args.imagem_rotulo as string | undefined)
+        const preflight = await buildPreflight(ctx, moduleId, settings, actionPrompt, args.imagem_rotulo as string | undefined)
         if (engine3) preflight.engine = RENDER3_ENGINES[engine3].name
+        if (animar3) preflight.engine = ANIMAR3_ENGINES[settings.motor as Animar3EngineId].name
         const cost = preflight.estimatedNodes
         const action: SupervisedAction = {
           id: actionId(), type: tipo,
           label: cost === null ? label
             : upscale3 ? `Ampliar ${settings.escala} por ${cost} nodes`
+            : animar3 ? `Preparar vídeo de ${settings.duracao} s · ${cost} nodes`
             : `Gerar por ${cost} nodes`,
-          moduleId, prompt, settings, preflight,
+          moduleId, prompt: actionPrompt, settings, preflight,
+        }
+
+        // Animar 3.0: a imagem de partida vai no deep link; confirmar abre a
+        // tela preenchida (nada é gerado pelo chat).
+        if (animar3) {
+          const source = await animar3Source(ctx, args)
+          if (source) {
+            action.href = source.href
+            preflight.imageLabel = source.label
+            preflight.risks = preflightRisks(preflight)
+          }
+          return {
+            output: {
+              acao_proposta: tipo,
+              execucao_direta: false,
+              ao_confirmar: 'abre o Animar preenchido; o usuário clica em Gerar vídeo',
+              motor: preflight.engine,
+              ...(animar3Switched ? { motor_trocado: animar3Switched } : {}),
+              imagem_de_partida: source ? source.label : 'nenhuma — a tela vai pedir',
+              custo_estimado: preflight.estimatedNodes,
+              saldo: preflight.balance,
+              riscos: preflight.risks,
+            },
+            artifact: { proposals: [action] },
+          }
         }
 
         // V3: origem resolvível + projeto (no render) + custo computável →
@@ -420,7 +511,7 @@ export const actionTools: NodiTool[] = [
         }
       }
 
-      const action: SupervisedAction = { id: actionId(), type: tipo, label, moduleId, prompt, settings }
+      const action: SupervisedAction = { id: actionId(), type: tipo, label, moduleId, prompt: actionPrompt, settings }
       return { output: { acao_proposta: tipo }, artifact: { proposals: [action] } }
     },
   },

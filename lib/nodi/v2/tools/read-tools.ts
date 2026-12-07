@@ -2,7 +2,7 @@
 
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
 import { RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
-import { render3Catalog, render3Cost, resolveRender3Engine, upscale3Catalog } from '../../v3/modules3'
+import { animar3Catalog, render3Catalog, render3Cost, resolveRender3Engine, upscale3Catalog } from '../../v3/modules3'
 import { listAvailableVideoModels } from '@/lib/video/models'
 import { getEnabledModules } from '@/lib/nav/modules-config'
 import { getPayerBalance } from '@/lib/workspaces/balance'
@@ -101,17 +101,18 @@ export const readTools: NodiTool[] = [
   },
   {
     name: 'consultar_engines',
-    description: 'Motores de imagem e modelos de vídeo: propósito, resoluções/durações e custo em nodes. Quando liberados para a conta, traz também o Renderizar 3.0 (o padrão do Renderizar) e o Ampliar 3.0.',
+    description: 'Motores de imagem e modelos de vídeo: propósito, resoluções/durações e custo em nodes. Quando liberados para a conta, traz também o Renderizar 3.0 (o padrão do Renderizar), o Ampliar 3.0 e o Animar 3.0 (o padrão do Animar).',
     spec: {},
     handler: async (_args, ctx) => ({
       output: {
         ...(ctx.capabilities.render3 ? { renderizar_3: render3Catalog() } : {}),
         ...(ctx.capabilities.upscale3 ? { ampliar_3: upscale3Catalog() } : {}),
+        ...(ctx.capabilities.animar3 ? { animar_3: animar3Catalog() } : {}),
         [ctx.capabilities.render3 ? 'imagem_classico' : 'imagem']: ENGINE_ORDER.map(id => {
           const e = ENGINES[id]
           return { id, nome: e.name, perfil: e.tagline, descricao: e.description, custos: e.nodes }
         }),
-        video: listAvailableVideoModels().map(m => ({
+        [ctx.capabilities.animar3 ? 'video_classico' : 'video']: listAvailableVideoModels().map(m => ({
           id: m.id, nome: m.label, tag: m.tag, descricao: m.description,
           pontos_fortes: m.strengths, limitacoes: m.weaknesses,
           duracoes: m.supportedDurations, formatos: m.supportedAspectRatios, custos: m.costInNodes,

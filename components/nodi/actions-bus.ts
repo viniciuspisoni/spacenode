@@ -51,9 +51,15 @@ export function moduleHref(moduleId: string): string | null {
   return getEnabledModules().find(m => m.id === moduleId)?.href ?? null
 }
 
-/** Destino de navegação de uma ação confirmada (null = nada a navegar). */
+/**
+ * Destino de navegação de uma ação confirmada (null = nada a navegar). Fora do
+ * navigate, href só vale como deep link do PRÓPRIO módulo (`<rota>?...`): é
+ * como o Animar 3.0 recebe a imagem de partida (?source=).
+ */
 export function actionDestination(action: SupervisedAction): string | null {
   if (action.type === 'navigate') return action.href ?? null
-  if (action.moduleId) return moduleHref(action.moduleId)
-  return null
+  if (!action.moduleId) return null
+  const base = moduleHref(action.moduleId)
+  if (base && action.href?.startsWith(`${base}?`)) return action.href
+  return base
 }
