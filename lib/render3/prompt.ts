@@ -128,6 +128,26 @@ export function colourLock(imageIndex: number, surface: string, palette: Palette
   return `COLOUR LOCK for ${surface}: the base colours of image ${imageIndex} are ${cols}. Keep exactly these colours and their proportions on ${surface}. Do not lighten, bleach, desaturate or recolour them${darkest ? ', and do not turn the dark tones into white or light tones' : ''}; add no colour that is not in the sample. Scene light may add highlights, reflections and shadows on top, but the base colours stay these.`
 }
 
+// ── Luminárias ──────────────────────────────────────────────────────────────
+//
+// O buildFidelityPrompt resume "acesas" em 4 palavras logo depois de "keep the
+// reference time of day … and overall brightness", e o Nano Banana (Quasar
+// 3.0) obedecia ao "keep brightness": luminárias apagadas mesmo com "Acesas"
+// (Muda, 07/12). Igual às amostras: escolha explícita vai no TOPO, com
+// prioridade sobre preservar a luz, e volta na checagem final.
+
+export function fixtureLightsStrong(fixtures: FixtureLights): { head: string; tail: string } | null {
+  if (fixtures === 'on') return {
+    head: 'PRIORITY — ARTIFICIAL LIGHTS ON. Switch ON every artificial light fixture that exists in image 1 (ceiling lights, pendants, spots, sconces, lamps, LED strips): each one visibly emits light, with a glowing source and a soft pool of light on the nearby ceiling, walls and surfaces. This overrides any instruction below to keep the reference brightness or lighting unchanged; daylight from the windows stays as it is. Do not add, move or redesign any fixture, and never put light inside appliances, cabinets or objects.',
+    tail: 'FINAL CHECK before you output: every existing light fixture is visibly switched on and glowing.',
+  }
+  if (fixtures === 'off') return {
+    head: 'PRIORITY — ARTIFICIAL LIGHTS OFF. Every artificial light fixture in image 1 is switched off: no glowing bulbs, LED glow, halos or light pools from fixtures. The scene is lit only by natural and ambient light. Do not add, move or redesign any fixture.',
+    tail: 'FINAL CHECK before you output: no light fixture is emitting light.',
+  }
+  return null
+}
+
 // ── Prompt completo ─────────────────────────────────────────────────────────
 
 export interface Render3PromptInput {
@@ -159,6 +179,8 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
   }
   let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: p.profile ?? 'orion' })
   if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType)}`
+  const lights = fixtureLightsStrong(p.fixtures)
+  if (lights) prompt = `${lights.head}\n\n${prompt}\n\n${lights.tail}`
   if (!p.samples.length) return prompt
 
   const strong = materialSamplesStrong(p.samples)
