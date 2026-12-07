@@ -10,7 +10,7 @@
 //   • peça fina (rodapé) engrossa, senão o motor ignora a faixa.
 
 import sharp from 'sharp'
-import { dilate } from '@/lib/edit-v2/mask-morphology'
+import { dilate, erode } from '@/lib/edit-v2/mask-morphology'
 
 export interface Region { left: number; top: number; width: number; height: number }
 export interface Size { width: number; height: number }
@@ -316,7 +316,16 @@ export async function tonalAdjust(base: Buffer, darker = false): Promise<Buffer>
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer()
 }
 
-export interface Composed { png: Buffer; changeInside: number }
+/**
+ * changeInside: diferença média dentro da máscara (0–1).
+ * changedFrac: fração da máscara com mudança forte (algum canal > 48 níveis).
+ * Um objeto inserido muda boa parte da área; o motor que devolve a imagem
+ * igual fica perto de zero (03/12: 0,000–0,009 nas falhas, ≥ 0,17 no acerto).
+ */
+export interface Composed { png: Buffer; changeInside: number; changedFrac: number }
+
+/** Diferença forte: algum canal muda mais que isto (0–255). */
+const STRONG_DIFF = 48
 
 /**
  * Cola o resultado do motor de volta no render, só dentro da máscara, com
@@ -330,11 +339,17 @@ export async function recompose(opts: {
   result: Buffer
   feather: number
   matchColor?: boolean
+  /**
+   * Inserir: aproveita o que o motor desenhou até esta distância (px) fora da
+   * máscara. O objeto às vezes sai um pouco deslocado da caixa e, colado só
+   * dentro dela, virava uma folha solta ou sumia (03/12).
+   */
+  adoptPx?: number
 }): Promise<Composed> {
   const { region: r } = opts
   const res = await sharp(opts.result).resize(r.width, r.height, { fit: 'fill' }).removeAlpha().raw().toBuffer()
   const orig = await sharp(opts.base).extract(r).removeAlpha().raw().toBuffer()
-  const m = cropMask(opts.mask, opts.baseW, r)
+  let m = cropMask(opts.mask, opts.baseW, r)
 
   if (opts.matchColor !== false) {
     const outside = dilate(m, r.width, r.height, 6)
@@ -351,6 +366,23 @@ export async function recompose(opts: {
     }
   }
 
+  const strong = (i: number) =>
+    Math.abs(res[i * 3] - orig[i * 3]) > STRONG_DIFF ||
+    Math.abs(res[i * 3 + 1] - orig[i * 3 + 1]) > STRONG_DIFF ||
+    Math.abs(res[i * 3 + 2] - orig[i * 3 + 2]) > STRONG_DIFF
+
+  if (opts.adoptPx && opts.adoptPx > 0) {
+    // Mudança forte perto da máscara entra nela. Erode antes de crescer: tira
+    // as bordas de 1 px que o motor desloca ao redesenhar o recorte inteiro.
+    const zone = dilate(m, r.width, r.height, opts.adoptPx)
+    let changed: Uint8Array = new Uint8Array(m.length)
+    for (let i = 0; i < m.length; i++) if (zone[i] > 127 && strong(i)) changed[i] = 255
+    changed = dilate(erode(changed, r.width, r.height, 2), r.width, r.height, 6)
+    const merged = new Uint8Array(m.length)
+    for (let i = 0; i < m.length; i++) merged[i] = m[i] > 127 || (changed[i] > 127 && zone[i] > 127) ? 255 : 0
+    m = merged
+  }
+
   let alpha = Buffer.from(m)
   if (opts.feather > 0) {
     // extractChannel(0) é obrigatório: o blur do sharp em raw de 1 canal devolve
@@ -359,7 +391,7 @@ export async function recompose(opts: {
       .blur(opts.feather).extractChannel(0).raw().toBuffer()
     if (alpha.length !== m.length) throw new Error(`alfa com ${alpha.length} bytes para ${m.length} pixels`)
   }
-  let diff = 0, inside = 0
+  let diff = 0, inside = 0, strongN = 0
   const patch = Buffer.alloc(r.width * r.height * 4)
   for (let i = 0; i < m.length; i++) {
     patch[i * 4] = res[i * 3]; patch[i * 4 + 1] = res[i * 3 + 1]; patch[i * 4 + 2] = res[i * 3 + 2]
@@ -367,9 +399,10 @@ export async function recompose(opts: {
     if (m[i] > 127) {
       inside++
       diff += (Math.abs(res[i * 3] - orig[i * 3]) + Math.abs(res[i * 3 + 1] - orig[i * 3 + 1]) + Math.abs(res[i * 3 + 2] - orig[i * 3 + 2])) / 765
+      if (strong(i)) strongN++
     }
   }
   const patchPng = await sharp(patch, { raw: { width: r.width, height: r.height, channels: 4 } }).png().toBuffer()
   const png = await sharp(opts.base).removeAlpha().composite([{ input: patchPng, left: r.left, top: r.top }]).png().toBuffer()
-  return { png, changeInside: inside ? diff / inside : 0 }
+  return { png, changeInside: inside ? diff / inside : 0, changedFrac: inside ? strongN / inside : 0 }
 }

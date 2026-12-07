@@ -6,9 +6,8 @@ import { applyKindRules, insertBox } from '@/lib/edit3/segment'
 import { bboxOf, boxMask, coverage, fitAspect, outputSize, planCrop, recolorInMask, recompose, removalMask, splitAreas } from '@/lib/edit3/region'
 
 describe('tipos desligados (07/12)', () => {
-  it('inserir está desligado; os outros seguem no ar', () => {
-    expect(EDIT3_KINDS_OFF.has('inserir')).toBe(true)
-    for (const k of ['pintura', 'exposicao', 'movel', 'luz', 'remover', 'piso', 'amostra'] as Edit3Kind[]) {
+  it('todos os tipos no ar (inserir religado em 07/12)', () => {
+    for (const k of ['pintura', 'exposicao', 'movel', 'inserir', 'luz', 'remover', 'piso', 'amostra'] as Edit3Kind[]) {
       expect(EDIT3_KINDS_OFF.has(k)).toBe(false)
     }
   })
@@ -127,6 +126,29 @@ describe('região', () => {
     expect(at(24, 24)[2]).toBeGreaterThan(200)
     expect(at(24, 50)).toEqual([128, 128, 128])
     expect(at(50, 24)).toEqual([128, 128, 128])
+  })
+  it('inserir: aproveita o objeto desenhado ao lado da caixa e mede a mudança', async () => {
+    const sharp = (await import('sharp')).default
+    const W = 128, H = 128
+    const gray = { r: 128, g: 128, b: 128 }
+    const base = await sharp({ create: { width: W, height: H, channels: 3, background: gray } }).png().toBuffer()
+    const mask = boxMask([0.4, 0.4, 0.6, 0.6], W, H) // 51..76
+    const region = { left: 0, top: 0, width: W, height: H }
+    // Objeto azul de 60..90: metade fora da caixa.
+    const blob = await sharp({ create: { width: 30, height: 30, channels: 3, background: { r: 0, g: 0, b: 255 } } }).png().toBuffer()
+    const drawn = await sharp(base).composite([{ input: blob, left: 60, top: 60 }]).png().toBuffer()
+    const at = async (png: Buffer, x: number, y: number) => {
+      const px = await sharp(png).removeAlpha().raw().toBuffer()
+      return Array.from(px.subarray((y * W + x) * 3, (y * W + x) * 3 + 3))
+    }
+    const plain = await recompose({ base, baseW: W, mask, region, result: drawn, feather: 0, matchColor: false })
+    expect((await at(plain.png, 84, 84))[2]).toBe(128) // cortado fora da caixa
+    const adopted = await recompose({ base, baseW: W, mask, region, result: drawn, feather: 0, matchColor: false, adoptPx: 20 })
+    expect((await at(adopted.png, 84, 84))[2]).toBeGreaterThan(200) // o objeto inteiro entra
+    expect(await at(adopted.png, 10, 10)).toEqual([128, 128, 128]) // longe, nada muda
+    expect(adopted.changedFrac).toBeGreaterThan(0.3)
+    const same = await recompose({ base, baseW: W, mask, region, result: base, feather: 0, matchColor: false, adoptPx: 20 })
+    expect(same.changedFrac).toBe(0) // devolveu igual: o motor recusa como falha
   })
   it('recolor pinta só a máscara e mantém o sombreamento', async () => {
     const sharp = (await import('sharp')).default

@@ -111,7 +111,13 @@ async function arkImage(prompt: string, imageUrls: string[], size: string): Prom
 const maiUsd = (out: { width: number; height: number }, extra = 0) =>
   (1024 * Math.max(1, (out.width * out.height) / 1_048_576) * 10 + 1024 * (1 + extra) * 2.5) / 1_000_000 + 0.0005
 
-const featherFor = (kind: Edit3Kind) => (kind === 'inserir' || kind === 'amostra' || kind === 'remover' ? 3 : 1.5)
+/**
+ * Fração mínima da área com mudança forte para um inserir contar como feito.
+ * Nas falhas de 03/12 ficou entre 0,000 e 0,009; num objeto de verdade passa de 0,1.
+ */
+export const INSERT_MIN_CHANGE = 0.05
+
+const featherFor =(kind: Edit3Kind) => (kind === 'inserir' || kind === 'amostra' || kind === 'remover' ? 3 : 1.5)
 
 /**
  * Uma opção feita área por área: cada área separada num recorte próprio, uma
@@ -163,7 +169,10 @@ export async function runEdit3Option(input: Edit3RunInput): Promise<Edit3RunOutp
   if (!mask) throw new Edit3EngineError('edição local sem seleção')
   const box = bboxOf(mask, w, h)
   if (!box) throw new Edit3EngineError('seleção vazia')
-  const region = engine === 'flash' ? fitAspect(planCrop(box, w, h), 16 / 9, w, h) : planCrop(box, w, h)
+  // Inserir: recorte justo (a caixa ocupa ~metade do lado), senão o objeto
+  // pedido fica pequeno no recorte e o Flash devolve a imagem igual (03/12).
+  const planned = kind === 'inserir' ? planCrop(box, w, h, 320, 0.5) : planCrop(box, w, h)
+  const region = engine === 'flash' ? fitAspect(planned, 16 / 9, w, h) : planned
   const crop = await cropPng(base, region)
   const cmPng = await maskPng(cropMask(mask, w, region), region.width, region.height)
   const aspect = region.width / region.height
@@ -213,6 +222,11 @@ export async function runEdit3Option(input: Edit3RunInput): Promise<Edit3RunOutp
     feather: featherFor(kind),
     // Trocar cor ou acabamento muda a luz rebatida de verdade: não "corrigir".
     matchColor: kind !== 'movel',
+    adoptPx: kind === 'inserir' ? Math.round(Math.max(box.width, box.height) * 0.5) : 0,
   })
+  // Inserir que não desenhou nada vira falha: a rota estorna a parte desta opção.
+  if (kind === 'inserir' && comp.changedFrac < INSERT_MIN_CHANGE) {
+    throw new Edit3EngineError(`inserir: o motor não desenhou o objeto (mudança ${comp.changedFrac.toFixed(3)})`)
+  }
   return { png: comp.png, provider, model, requestId, usd, region }
 }
