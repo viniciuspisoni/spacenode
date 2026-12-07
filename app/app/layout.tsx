@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import localFont from 'next/font/local'
 import { Ambient } from '@/components/app/glass'
 import { signRows } from '@/lib/storage/signed'
 import { createClient } from '@/lib/supabase/server'
@@ -15,6 +16,17 @@ import { getPayerBalance } from '@/lib/workspaces/balance'
 import CompleteContact from '@/components/app/CompleteContact'
 import { contactCaptureEnabled, readOwnContact } from '@/lib/customer-contact/server'
 import { needsContactCapture } from '@/lib/customer-contact/validation'
+
+// Geist Mono só no /app: títulos das seções da sidebar e rótulos do saldo.
+// Mesmo arquivo que o Next traz no devtools (de onde também veio a Geist), só o
+// subconjunto latino (cobre o português inteiro), pesos 400–600.
+const geistMono = localFont({
+  src: '../../public/fonts/geist-mono-latin.woff2',
+  weight: '400 600',
+  style: 'normal',
+  variable: '--font-geist-mono',
+  display: 'swap',
+})
 
 export default async function AppLayout({
   children,
@@ -82,7 +94,7 @@ export default async function AppLayout({
     // levanta o texto terciário — no plugin todo texto fica sobre vidro, aqui
     // títulos e microcópia caem direto no papel (ver globals.css, "Escopo do
     // app"). O fundo chapado sai daqui e do <main>: é o <Ambient/> que pinta.
-    <div className="spn-app" style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <div className={`spn-app ${geistMono.variable}`} style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <Ambient fallbackUrl={signedLastRender?.output_url ?? null} />
       <Sidebar
         userName={userName}

@@ -40,6 +40,9 @@
   /* Do fim da caixa do ícone ao começo do texto: casa os rótulos com o "s" do
      wordmark no logo de 40 (ver .brand). */
   --sb-gap: 10px;
+  /* Mono dos rótulos de sistema (seções, saldo). A Geist Mono vem do layout do
+     /app; fora dele cai na mono do sistema. */
+  --sb-mono: var(--font-geist-mono), ui-monospace, 'SF Mono', Menlo, monospace;
 
   position: absolute;
   inset: 0 auto 0 0;
@@ -123,9 +126,10 @@
   height: 22px;
   margin: 0 0 4px;
   padding-left: 12px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
+  font-family: var(--sb-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--sb-mute);
   white-space: nowrap;
@@ -133,11 +137,10 @@
 /* O tracking deixa espaço depois do último algarismo; o padding devolve o centro. */
 .eyebrowNum {
   width: 48px;
-  padding-left: 0.18em;
+  padding-left: 0.08em;
   text-align: center;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-  color: var(--sb-ink);
 }
 
 .list { list-style: none; margin: 0; padding: 0; }
@@ -176,14 +179,14 @@
   height: 100%;
 }
 /* Traço dos ícones acompanha o peso dos rótulos (o atributo do SVG cede ao CSS). */
-.icon svg { stroke-width: 1.7; }
-/* Geist 600 com tracking fechado, como os títulos da LP do 3.0. */
+.icon svg { stroke-width: 1.4; }
+/* Geist leve, 14 px: a sidebar recua e deixa o peso para o conteúdo. */
 .label {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-size: 14px;
+  font-weight: 450;
+  letter-spacing: -0.01em;
 }
-.item[aria-current='page'] .label { font-weight: 650; }
+.item[aria-current='page'] .label { font-weight: 550; }
 
 /* ── Aparência ───────────────────────────────────── */
 .appearance {
@@ -296,9 +299,9 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   color: var(--sb-ink);
 }
 .userNodes {
@@ -372,11 +375,13 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* Rótulos do saldo na mesma mono dos títulos das seções. */
 .popEyebrow {
   margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.18em;
+  font-family: var(--sb-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--sb-mute);
 }
@@ -384,9 +389,10 @@
   padding: 3px 8px;
   border: 1px solid currentColor;
   border-radius: 999px;
+  font-family: var(--sb-mono);
   font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-weight: 400;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 .popNumber {
@@ -432,8 +438,9 @@
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
+  font-family: var(--sb-mono);
   font-size: 10px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sb-mute);
 }
