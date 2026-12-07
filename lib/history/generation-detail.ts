@@ -16,6 +16,7 @@
 
 import { getVideoDisplayLabel } from '@/lib/renderLabels'
 import { getCameraMotion } from '@/lib/video/cameraPresets'
+import { isTakeId, TAKES } from '@/lib/video/direction/takes'
 import { getSceneType } from '@/lib/video/scenes'
 import { getVideoTypePreset } from '@/lib/video/videoPresets'
 
@@ -283,14 +284,24 @@ const VIDEO_FIDELITY_LABELS: Record<string, string> = {
   creative: 'Mais liberdade',
 }
 
+// Animar 3.0 grava video_type = `animar3-<motor>`. Só o nome do produto, sem
+// importar lib/animar3/engines (endpoints não vão para o bundle do cliente);
+// tests/animar3.test.ts confere que bate com os nomes de lá.
+export const ANIMAR3_TYPE_LABELS: Record<string, string> = {
+  'animar3-polaris': 'Polaris 3.0',
+  'animar3-capella': 'Capella 3.0',
+}
+
 export function videoTypeDisplayLabel(id: string | null): string | null {
   if (!id) return null
-  return getVideoTypePreset(id)?.label ?? null
+  return getVideoTypePreset(id)?.label ?? ANIMAR3_TYPE_LABELS[id] ?? null
 }
 
 export function cameraMotionDisplayLabel(id: string | null): string | null {
   if (!id) return null
-  return getCameraMotion(id)?.label ?? null
+  // Takes do Animar 3.0 (aproximar, deslizar…) e a transição para outra imagem.
+  if (id === 'transicao') return 'Termina em outra imagem'
+  return getCameraMotion(id)?.label ?? (isTakeId(id) ? TAKES[id].label : null)
 }
 
 export function videoFormatDisplayLabel(aspectRatio: string | null): string | null {
