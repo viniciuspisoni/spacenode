@@ -254,8 +254,8 @@ export async function GET(req: NextRequest) {
   // (author.id reintroduziria o user_id que a redação acabou de remover).
   return NextResponse.json({
     kind,
-    // edit3: o botão Editar abre o Editar 3.0 (flag + equipe, o mesmo portão do canUseEdit3).
-    viewer: { privileged, edit3: privileged && edit3FlagOn() },
+    // edit3: o botão Editar abre o Editar 3.0 (a mesma chave do canUseEdit3).
+    viewer: { privileged, edit3: edit3FlagOn() },
     row: signedRow,
     author: authorRow
       ? { name: authorRow.full_name, email: authorRow.email }

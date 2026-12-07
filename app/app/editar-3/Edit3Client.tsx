@@ -357,7 +357,7 @@ export default function Edit3Client({ initialCredits, initialSource = null }: { 
     <div style={S.page}>
       <header style={S.header}>
         <h1 style={S.title}>Editar</h1>
-        <span style={S.muted}>3.0 · versão interna</span>
+        <span style={S.muted}>3.0</span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
           {baseUrl && !busy && (
             <button type="button" className="spn-ghost" onClick={() => fileRef.current?.click()}>Trocar imagem</button>
