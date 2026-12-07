@@ -96,7 +96,7 @@ export default async function AppLayout({
       <main style={{ flex: 1, overflow: 'hidden', minHeight: 0, display: 'flex', position: 'relative', zIndex: 1 }}>
         {children}
       </main>
-      <WelcomeTour needsOnboarding={needsOnboarding} />
+      <WelcomeTour needsOnboarding={needsOnboarding} nodiEnabled={isNodiEnabled()} />
       {/* Vincula a atribuição de campanha (cookie first-party) ao cadastro —
           uma única vez por CONTA (o flag por navegador engolia o cadastro de
           quem criava a segunda conta na mesma máquina), best-effort. */}

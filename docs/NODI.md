@@ -39,7 +39,8 @@ app/api/nodi/
   telemetry/route.ts  POST evento de uso (whitelist)
 
 components/nodi/
-  NodiRoot.tsx        casco: botão flutuante, abrir/fechar, Esc/foco, contexto
+  NodiRoot.tsx        casco: botão flutuante, abrir/fechar, Esc/foco, contexto,
+                      eventos de abrir com pergunta e de fechamento (lib/nodi/events.ts)
   NodiPanel.tsx       painel: home, chat, fluxo de problema, revisão, chamados
   NodiAvatar.tsx      símbolo próprio (losango de 4 nós) com estados animados
   nodi-client.ts      wrappers de fetch (contrato {ok} único)
@@ -100,7 +101,8 @@ Regras:
 - Voz do manual da marca: direto, específico, sem hype, sem emoji, sem jargão
   de IA. Só recursos ativos em produção.
 - Ações permitidas (`NodiAction`): `navigate` (rota interna), `link` (nova
-  aba), `whatsapp`, `copy`, `start-problem`. Nada destrutivo/cobrável.
+  aba), `whatsapp`, `copy`, `start-problem`, `start-tour` (abre o "Como usar"
+  na tela atual). Nada destrutivo/cobrável.
 - Erros novos do produto entram em `lib/nodi/known-issues.ts` (padrão regex →
   causa/sugestão/prioridade).
 - Depois de editar: `npm test` (tests/nodi cobrem matching e conteúdo dinâmico).
@@ -142,6 +144,29 @@ Atenção: com a base inteira no prompt, **uma entrada errada vira resposta
 errada com confiança alta**. O teste achou uma: `renderizar-como` dizia "não
 há plugin", e a extensão do SketchUp está em produção desde 09/2026
 (corrigido em 05/12). Revisar a base quando um recurso entra ou sai.
+
+## Integração com o "Como usar" (07/12/2026)
+
+O passo a passo do "Como usar" (`docs/ONBOARDING_ACTIVATION.md`, seção do
+3.0) e o Nodi conversam por eventos de janela, em `lib/nodi/events.ts`, para
+nenhuma tela importar o painel:
+
+- `NODI_OPEN_EVENT` com `{ kbId, title }` (helper `openNodi`) abre o painel
+  e já responde aquela entrada da base: resposta determinística, sem custo de
+  IA. O detail é lido por `readOpenDetail` (id no formato da base, título
+  curto). Sem detail, só abre.
+- `NODI_CLOSED_EVENT` sai sempre que o painel fecha, com `byUser`: `true` no
+  ×, no minimizar e no Esc; `false` quando uma ação do painel fecha para
+  navegar. O tour pausado só volta com `byUser`.
+- A entrada `tour-refazer` ("Como usar a SpaceNode?") responde com a ação
+  `start-tour`, e o rodapé da home do painel ganhou o link "Como usar": os
+  dois fecham o painel e abrem o passo a passo na tela atual.
+- O botão flutuante e o painel aberto têm `data-tour="nodi"`: é o alvo do
+  passo "Ficou com dúvida? Chame o Nodi".
+
+Cada passo do tour aponta para uma entrada da base (`nodi.kbId`) e repete o
+título dela; `tests/onboarding-tour.test.ts` falha se a entrada sumir ou o
+título mudar. Ao renomear uma entrada, atualizar `lib/onboarding/tour.ts`.
 
 ## Chamados
 

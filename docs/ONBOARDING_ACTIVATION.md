@@ -1,5 +1,10 @@
 # Onboarding interativo — 13/10/2026
 
+> **Atualização de 07/12/2026 — "Como usar" 3.0.** A introdução de duas etapas
+> descrita logo abaixo foi substituída por um passo a passo com caixinhas sobre
+> a tela real. Destinos, eventos e a gravação de `onboarding_completed_at`
+> continuam; o que mudou está na seção [Como usar 3.0](#como-usar-30--07122026).
+
 ## Caminho até primeiro valor
 
 A introdução do primeiro acesso tem duas etapas: escolher o ponto de partida e preparar uma imagem do próprio projeto. O comparador usa o par demonstrativo já existente em `public/demo-sketch.jpg` e `public/demo-render.jpg`; ele é identificado como exemplo, nunca como resultado da pessoa.
@@ -169,3 +174,76 @@ com utilidade desconhecida. Não somar cada troca de resposta como pessoa nova.
 Somente uma resposta útil salva permite os próximos passos. A oferta continua
 restrita à conta gratuita individual elegível e à necessidade mensal declarada.
 Preço vem do catálogo vigente; não há cobrança nem assinatura automática.
+
+## Como usar 3.0 — 07/12/2026
+
+O item **Como usar** da sidebar deixou de abrir o diálogo de duas etapas
+(`WelcomeExperience`, apagado) e abre um passo a passo com caixinhas apontando
+para a interface de verdade, na identidade do 3.0 (mesmos tokens do dashboard
+e da sidebar: preto/porcelana, Geist 600, eyebrow numerado, filetes, pílula e o
+azul só em detalhe).
+
+**Onde mora.** Conteúdo e regras: `lib/onboarding/tour.ts` (sem React,
+testado em `tests/onboarding-tour.test.ts`). Tela: `components/app/GuidedTour.tsx`
+e `.module.css`. Casco (abrir, pausar para o Nodi, gravar a conclusão):
+`components/app/WelcomeTour.tsx`.
+
+**Passos.** Abertura (comparador do par demonstrativo e os três tempos
+Envie/Ajuste/Gere) → Renderizar → Editar → Ampliar e Animar → Planta humanizada
+e Blocos 3D → Histórico → saldo de nodes → Nodi → "Por onde você quer começar?"
+(os mesmos três caminhos de `ONBOARDING_PATHS`, com a orientação e a lista do
+caminho escolhido). Passo de módulo desligado em `lib/nav/modules-config.ts`
+sai sozinho; sem `NODI_ENABLED`, sai o passo do Nodi e o "Perguntar ao Nodi".
+
+**Caixinhas.** Um `<dialog>` modal transparente do tamanho da janela: o
+destaque é um recorte cuja sombra escurece o resto da tela, com anel e pulso
+azul; a caixa fica à direita, à esquerda, embaixo ou em cima do alvo (nessa
+ordem, onde couber, `placeCard`) com uma seta no centro dele; passo sem alvo
+fica no centro. Os alvos são `data-tour` no layout: `nav-<id do módulo>` nos
+itens da sidebar, `saldo` no anel da conta e `nodi` no botão do assistente.
+Nos passos da sidebar, ela fica aberta (`SIDEBAR_TOUR_EXPAND_EVENT`). Setas do
+teclado avançam e voltam, Esc fecha, o foco vai para o botão principal (no
+último passo, para a primeira escolha) e um aviso `aria-live` lê o passo. No
+celular a caixa vai para cima ou para baixo do alvo, sem sair da tela.
+
+**Em qualquer tela.** Como todos os alvos estão no layout do `/app`, o tour
+abre onde a pessoa estiver, sem ir ao dashboard. A abertura automática da
+primeira visita continua só no `/app`. `/app/...#tour` ainda abre o tour ao
+chegar (links antigos e abrir em nova aba). Mudar de tela com o tour aberto
+encerra o tour e conta como visto.
+
+**Nodi.** Cada passo de ferramenta tem "Perguntar ao Nodi" com a dúvida da
+base ligada a ele: o tour sai da tela, o painel abre já respondendo (resposta
+determinística, sem custo de IA) e, quando a pessoa fecha o painel, o tour
+volta no mesmo passo. O passo do Nodi aponta para o botão flutuante e tem
+"Abrir o Nodi". No sentido contrário, o Nodi abre o tour pela ação
+`start-tour` (resposta "Como usar a SpaceNode?") e pelo link "Como usar" no
+rodapé do painel. Detalhes em `docs/NODI.md`.
+
+**Medição.** Mesmos valores de `cta_clicked` da introdução anterior
+(`onboarding_tour_started`, `onboarding_tour_skipped`,
+`onboarding_source_selected`, `onboarding_first_action`) e o mesmo
+`onboarding_completed` com outcome, agora com `surface=como_usar` e
+`flow_version=2026-12-07` para separar as coortes. Novos:
+`onboarding_tour_step_viewed` (step, step_index, steps_total),
+`onboarding_tour_nodi_asked` (step, kb), `onboarding_tour_nodi_opened` e
+`onboarding_tour_explore`. O dispensar também leva o passo em que a pessoa
+saiu. Nenhum evento leva texto livre. Ver um passo não é evidência de
+primeiro valor; a leitura continua a da tabela de Medição acima.
+
+**Fica igual.** Os destinos dos três caminhos (Renderizar clássico com o guia
+`#guia` para modelo e foto, Editar para render existente) e a regra de
+`profiles.onboarding_completed_at`. O vídeo de configuração saiu da
+introdução e segue no guia do Renderizar (`GenerateGuide`).
+
+**Verificação.** TypeScript e ESLint sem erros nos arquivos alterados; 13
+testes novos do tour, 3 dos eventos do Nodi e 3 casos novos na base do Nodi;
+suíte inteira com as mesmas 5 falhas que já existiam antes desta mudança
+(`free-signup-nodes`, `post-result-billing`). No navegador, com Sidebar,
+Dashboard, WelcomeTour e NodiRoot reais e as rotas do Nodi simuladas: os
+nove passos no escuro e no claro em 1440×900, celular de 390×844 sem a caixa
+sair da tela, "Perguntar ao Nodi" respondendo e o tour voltando no mesmo
+passo ao fechar o painel, Esc, fechamento pelo navegador sem deixar estado
+preso, abertura pelo rodapé do Nodi e nenhum erro no console. Sem sessão real,
+geração ou cobrança.
+

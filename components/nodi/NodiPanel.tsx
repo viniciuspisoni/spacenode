@@ -56,6 +56,7 @@ import { reviewFollowUp } from '@/lib/nodi/review-followup'
 import { uploadPrint } from './upload-print'
 import { conversationTurns, latestConversationImage, isActionConfirmation, automaticHandoff } from '@/lib/nodi/conversation'
 import { actionDestination, writeHandoff, moduleHref } from './actions-bus'
+import { TOUR_START_EVENT } from '@/lib/onboarding/tour'
 
 // ── Modelo de mensagem ────────────────────────────────────────────────────────
 
@@ -187,7 +188,26 @@ const Icon = {
 
 // ── Painel ────────────────────────────────────────────────────────────────────
 
-export default function NodiPanel({ context, onClose }: { context: NodiContext; onClose: () => void }) {
+/** Dúvida da base a responder assim que o painel abre (vinda do "Como usar"). */
+export interface NodiAskRequest {
+  kbId: string
+  title?: string
+  /** Muda a cada pedido: a mesma dúvida pedida de novo é respondida de novo. */
+  nonce: number
+}
+
+/** Fecha o painel e abre o passo a passo do "Como usar" na tela atual. */
+function startTour(onClose: () => void) {
+  onClose()
+  window.dispatchEvent(new Event(TOUR_START_EVENT))
+}
+
+export default function NodiPanel({ context, onClose, request = null }: {
+  context: NodiContext
+  /** 'user' = a pessoa fechou; sem argumento = uma ação do painel fechou (ex.: navegou). */
+  onClose: (reason?: 'user') => void
+  request?: NodiAskRequest | null
+}) {
   const router = useRouter()
   const [view, setView] = useState<PanelView>(() => readSession().view)
   const [messages, setMessages] = useState<PanelMsg[]>(() => readSession().messages)
@@ -299,6 +319,22 @@ export default function NodiPanel({ context, onClose }: { context: NodiContext; 
       confidence: a.confidence, actions: a.actions,
     })
   }, [pending, context.route, historyTurns, append])
+
+  // Dúvida pedida por quem abriu o painel (ex.: "Perguntar ao Nodi" no Como usar):
+  // resposta determinística da base, sem custo de IA. Uma vez por pedido.
+  // O pedido só conta como atendido quando a pergunta sai: o painel re-renderiza
+  // ao carregar o bootstrap, e um quadro cancelado no meio não pode perder a dúvida.
+  const answeredRequest = useRef<number | null>(null)
+  const askRef = useRef(ask)
+  useEffect(() => { askRef.current = ask }, [ask])
+  useEffect(() => {
+    if (!request || answeredRequest.current === request.nonce) return
+    const frame = requestAnimationFrame(() => {
+      answeredRequest.current = request.nonce
+      void askRef.current(null, request.kbId, request.title)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [request])
 
   // ref-mais-recente: sendV2 dispara confirmProposal (declarada depois) sem
   // problema de ordem nem dependência circular de useCallback
@@ -698,6 +734,9 @@ export default function NodiPanel({ context, onClose }: { context: NodiContext; 
       case 'start-problem':
         startProblemFlow()
         return
+      case 'start-tour':
+        startTour(onClose)
+        return
     }
   }, [context.route, context.moduleId, router, onClose, startProblemFlow])
 
@@ -768,7 +807,7 @@ export default function NodiPanel({ context, onClose }: { context: NodiContext; 
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
-    <div className="spn-nodi-panel" role="dialog" aria-label="Nodi — assistente da SpaceNode">
+    <div className="spn-nodi-panel" role="dialog" aria-label="Nodi — assistente da SpaceNode" data-tour="nodi">
       {/* Cabeçalho */}
       <header className="spn-nodi-header">
         {view !== 'home' ? (
@@ -792,12 +831,12 @@ export default function NodiPanel({ context, onClose }: { context: NodiContext; 
               {Icon.clear}
             </button>
           )}
-          <button type="button" className="spn-nodi-iconbtn" aria-label="Minimizar" title="Minimizar" onClick={onClose}>
+          <button type="button" className="spn-nodi-iconbtn" aria-label="Minimizar" title="Minimizar" onClick={() => onClose('user')}>
             {Icon.minimize}
           </button>
           <button
             type="button" className="spn-nodi-iconbtn" aria-label="Fechar" title="Fechar"
-            onClick={() => { setView('home'); onClose() }}
+            onClick={() => { setView('home'); onClose('user') }}
           >
             {Icon.close}
           </button>
@@ -975,6 +1014,16 @@ export default function NodiPanel({ context, onClose }: { context: NodiContext; 
             )}
 
             <div className="spn-nodi-home-footer">
+              <button
+                type="button"
+                onClick={() => {
+                  sendNodiEvent('action_clicked', context.route, context.moduleId, { action: 'start-tour' })
+                  startTour(onClose)
+                }}
+              >
+                Como usar
+              </button>
+              <span aria-hidden>·</span>
               <button type="button" onClick={() => window.open(supportWhatsAppUrl(), '_blank', 'noopener')}>
                 Falar com o suporte
               </button>

@@ -476,13 +476,16 @@ export const KB_ENTRIES: KBEntry[] = [
   },
   {
     id: 'tour-refazer',
-    title: 'Como revejo o tour de boas-vindas?',
-    keywords: ['tour', 'boas vindas', 'onboarding', 'como usar', 'guia', 'apresentacao da plataforma'],
-    patterns: [/(rever|refazer|reabrir).*(tour|guia|onboarding)/, /como usar a (plataforma|spacenode)/],
+    title: 'Como usar a SpaceNode?',
+    keywords: ['tour', 'boas vindas', 'onboarding', 'como usar', 'guia', 'passo a passo', 'tutorial', 'apresentacao da plataforma'],
+    patterns: [/(rever|refazer|reabrir|abrir).*(tour|guia|onboarding|passo a passo|tutorial)/, /como usar a (plataforma|spacenode)/],
     modules: ['dashboard'],
     build: () => ({
-      text: 'Clique em "Como usar", no fim da barra lateral — o tour reabre no Dashboard, no ponto de partida.',
-      actions: [{ type: 'navigate', label: 'Ir ao Dashboard', href: '/app' }],
+      text:
+        'O "Como usar", no fim da barra lateral, abre um passo a passo na própria tela: caixinhas apontam para Renderizar, Editar, ' +
+        'Ampliar, Animar, o Histórico, o saldo de nodes e este assistente, e no fim você escolhe por onde começar. ' +
+        'Dá para pausar em qualquer passo para me perguntar algo; ao fechar o Nodi, o passo a passo volta de onde parou.',
+      actions: [{ type: 'start-tour', label: 'Abrir o Como usar' }],
     }),
   },
   {

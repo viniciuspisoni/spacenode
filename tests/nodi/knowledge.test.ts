@@ -40,6 +40,9 @@ describe('matchKb', () => {
     ['o que faz o editar?', 'editar-como'],
     ['como funciona a edição?', 'editar-como'],
     ['quais ferramentas vocês oferecem?', 'ferramentas-overview'],
+    // "Como usar" 3.0: o Nodi abre o passo a passo na própria tela
+    ['como usar a spacenode?', 'tour-refazer'],
+    ['quero rever o passo a passo', 'tour-refazer'],
   ]
 
   it.each(strongCases)('"%s" → %s com score forte', (question, expectedId) => {
@@ -134,5 +137,13 @@ describe('getSuggestions', () => {
   it('sem módulo, cai nas genéricas', () => {
     const out = getSuggestions(null, 3)
     expect(out.length).toBeGreaterThan(0)
+  })
+})
+
+describe('Como usar 3.0 pelo Nodi', () => {
+  it('a resposta sobre o passo a passo abre o tour sem navegar', () => {
+    const { text, actions } = buildKbAnswer(getKbEntry('tour-refazer')!)
+    expect(text).toContain('Como usar')
+    expect(actions).toEqual([{ type: 'start-tour', label: 'Abrir o Como usar' }])
   })
 })

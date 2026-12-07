@@ -34,7 +34,7 @@ export type NodiAnswerSource = 'kb' | 'ai' | 'none'
 
 /** Ação segura oferecida junto de uma resposta. Nada destrutivo, nada que gere cobrança. */
 export interface NodiAction {
-  type: 'navigate' | 'link' | 'whatsapp' | 'copy' | 'start-problem'
+  type: 'navigate' | 'link' | 'whatsapp' | 'copy' | 'start-problem' | 'start-tour'
   label: string
   /** navigate: rota interna · link: URL externa (docs/legal) · whatsapp: wa.me */
   href?: string
