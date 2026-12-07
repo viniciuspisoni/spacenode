@@ -152,13 +152,21 @@
   letter-spacing: -0.055em;
   text-shadow: 0 2px 60px rgba(0, 0, 0, 0.35);
 }
-.heroScroll {
-  margin: 40px 0 0;
-  font-size: 13px;
+/* Capa com uma ação: frase curta, a pílula branca e a letra miúda do teste. */
+.heroLead {
+  max-width: 34em;
+  margin: 32px 0 28px;
+  font-size: clamp(15px, 1.4vw, 18px);
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 24px rgba(0, 0, 0, 0.5);
+}
+.heroFine {
+  margin: 16px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.02em;
   color: rgba(255, 255, 255, 0.7);
 }
-.heroScroll span { display: inline-block; animation: nudge 1.8s ease-in-out infinite; }
-@keyframes nudge { 50% { transform: translateY(5px); } }
 
 .heroEnd {
   position: absolute;
@@ -187,24 +195,9 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
-/* ── Manifesto: palavras acendem com o scroll ─────── */
-.manifesto {
-  padding: clamp(120px, 22vh, 220px) clamp(20px, 6vw, 96px);
-  max-width: 1280px;
-  margin: 0 auto;
-}
-.manifesto p {
-  margin: 0;
-  font-size: clamp(30px, 4.4vw, 64px);
-  font-weight: 500;
-  line-height: 1.12;
-  letter-spacing: -0.035em;
-}
-.manifesto span { transition: opacity 0.2s linear; }
-
 /* ── Filme ───────────────────────────────────────── */
 .film {
-  padding: 0 clamp(12px, 2vw, 32px) clamp(120px, 20vh, 200px);
+  padding: clamp(120px, 20vh, 200px) clamp(12px, 2vw, 32px);
   max-width: 1600px;
   margin: 0 auto;
 }
@@ -302,27 +295,19 @@
 .companiesHead h2 span { display: block; color: var(--mute); }
 .companyList { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .company {
-  display: grid;
-  grid-template-columns: 1fr minmax(240px, 380px);
-  align-items: center;
-  gap: 24px;
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
   color: #3a3a38;
 }
 .company:hover, .companyActive { color: var(--ink); }
 .companyActive { border-bottom-color: var(--blue); }
-.companyInfo { opacity: 0.55; transition: opacity 0.3s; }
-.company:hover .companyInfo, .companyActive .companyInfo { opacity: 1; }
 .companyName {
-  font-size: clamp(40px, 7.4vw, 112px);
+  display: block;
+  font-size: clamp(32px, 5.2vw, 76px);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.05em;
 }
-.companyInfo { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
-.companyInfo strong { font-weight: 500; color: var(--ink); }
-.companyInfo span { color: var(--mute); }
 .companiesLead {
   margin: 56px 0 0;
   max-width: 44ch;
@@ -359,15 +344,39 @@
 .galleryItem small { color: var(--mute); font-size: 13px; }
 
 /* ── Fecho ───────────────────────────────────────── */
-.close {
+/* Fecho: a casa ao pôr do sol com a cortina do Reveal (palco fixo, .heroStage) e, no
+   fim do percurso, o título e uma ação sobre a imagem escurecida. Sem overflow: hidden
+   aqui, que soltaria o palco fixo. */
+.close { position: relative; height: 320vh; }
+.close .heroImg { object-position: 50% 70%; }
+.closeShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.45) 40%, rgba(0, 0, 0, 0.45) 70%, rgba(0, 0, 0, 0.7) 100%);
+  pointer-events: none;
+}
+.closeEnd {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  padding: clamp(140px, 26vh, 260px) 20px;
+  padding: 0 20px;
 }
-.close h2 {
+/* Faixa final da seção: só ela esconde o botão fixo do celular. */
+.closeSentinel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40vh;
+  pointer-events: none;
+}
+.closeEnd h2 {
   margin: 0 0 48px;
+  text-shadow: 0 2px 40px rgba(0, 0, 0, 0.35);
   font-size: clamp(64px, 12vw, 200px);
   font-weight: 600;
   line-height: 0.88;
@@ -388,7 +397,10 @@
 }
 .cta:hover { transform: scale(1.04); }
 .cta:focus-visible, .navLinks a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-.close small { margin-top: 16px; font-size: 13px; color: var(--mute); }
+.closeEnd small { margin-top: 16px; font-size: 13px; color: rgba(255, 255, 255, 0.8); }
+/* Convite depois dos comparadores. */
+.galleryCta { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: clamp(40px, 6vw, 64px); }
+.galleryCta small { font-size: 13px; color: var(--mute); }
 
 .footer {
   display: flex;
@@ -497,6 +509,7 @@
 }
 .planName span { display: block; margin-top: 6px; font-size: 14px; color: var(--mute); }
 .planNodes, .planPrice { font-size: clamp(20px, 2vw, 26px); font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.planNodes span { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--mute); }
 .planNodes small, .planPrice small { font-size: 13px; font-weight: 400; color: var(--mute); }
 .planPrice { white-space: nowrap; }
 .planPrice s { margin-right: 10px; font-size: 0.7em; color: var(--mute); text-decoration-thickness: 1px; }
@@ -562,7 +575,7 @@
 .marqueeTrack { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: marquee linear infinite; }
 .marqueeTrack li { flex: none; height: clamp(170px, 20vw, 300px); padding-right: 12px; }
 .marqueeReverse .marqueeTrack { animation-direction: reverse; }
-.marqueeRow:hover .marqueeTrack, .marqueeRow:focus-within .marqueeTrack { animation-play-state: paused; }
+.marqueeRow:hover .marqueeTrack, .marqueeRow:focus-within .marqueeTrack, .marqueeRow:active .marqueeTrack { animation-play-state: paused; }
 @keyframes marquee { to { transform: translateX(-50%); } }
 .showcaseItem {
   position: relative;
@@ -711,13 +724,13 @@
   .filmBtnIcon { width: 32px; padding: 0; }
   /* A cena é bem larga (2,17:1): no celular o recorte vai para a ilha e a mesa. */
   .hero .heroImg, .reveal .heroImg { object-position: 58% 80%; }
-  .reveal { height: 280vh; }
+  .reveal, .close { height: 280vh; }
+  .close .heroImg { object-position: 50% 78%; }
   .heroMeta span:last-child { display: none; }
   .navLinks a:first-child { display: none; }
   .stepsGrid { grid-template-columns: 1fr; }
   .step, .step + .step { padding: 28px 0; border-left: 0; border-bottom: 1px solid var(--line); }
   .step h3 { margin-top: 20px; }
-  .company { grid-template-columns: 1fr; gap: 8px; }
   .galleryGrid { grid-template-columns: 1fr; }
   .facts { grid-template-columns: 1fr 1fr; row-gap: 40px; }
   .sketchupSteps { grid-template-columns: 1fr; }
@@ -734,7 +747,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .step, .company, .fact { opacity: 1; transform: none; transition: none; }
-  .heroScroll span, .hero .heroImg, .marqueeTrack { animation: none; }
+  .hero .heroImg, .marqueeTrack { animation: none; }
   .stickyCta { transition: none; }
   .marqueeRow { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
 }

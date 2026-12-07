@@ -23,10 +23,11 @@ import {
   ImageProviderTimeoutError,
 } from '@/lib/ai/image-provider'
 
-// fal-ai/nano-banana-pro/edit é o ID interno do router; o endpoint FAL real é
-// fal-ai/gemini-3-pro-image-preview/edit (Gemini 3 Pro Image).
+// fal-ai/nano-banana-pro/edit é o ID do router e o endpoint FAL (Gemini 3 Pro
+// Image, o mesmo do Vega). O antigo fal-ai/gemini-3-pro-image-preview/edit era o
+// preview, desligado pelo Google em 25/06/2026.
 export const NANO_BANANA_PRO_EDIT_ENDPOINT = 'fal-ai/nano-banana-pro/edit'
-const FAL_NB_PRO_ENDPOINT = 'fal-ai/gemini-3-pro-image-preview/edit'
+const FAL_NB_PRO_ENDPOINT = 'fal-ai/nano-banana-pro/edit'
 const TIMEOUT_MS = 150_000
 
 const QUALITY_RESOLUTION: Record<Quality, string> = {

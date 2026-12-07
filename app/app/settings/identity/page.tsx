@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import { IdentityEditor } from '@/components/spaces/IdentityEditor'
-import type { PlanId } from '@/lib/plans'
+import { hasWhiteLabel, type PlanId } from '@/lib/plans'
 import { getPlanDisplayName } from '@/lib/plan-display'
 import { signStorageUrl } from '@/lib/storage/signed'
 import type { ArchitectIdentity } from '@/lib/spaces/types'
@@ -26,20 +26,17 @@ export default async function IdentityPage() {
     : null
   const planId   = (profRes.data?.plan as PlanId | undefined) ?? 'free'
   // White-label disponível em Pro/Studio/Office; Essence, Starter e free não têm.
-  const whiteLabelAllowed =
-    planId === 'pro' || planId === 'studio' || planId === 'office'
+  const whiteLabelAllowed = hasWhiteLabel(planId)
 
+  // Layout 3.0 (painel + palco), como o Renderizar e o Ampliar: o <main> do
+  // shell já é flex, então o editor ocupa a tela direto. A prévia do link do
+  // cliente continua CLARA de propósito — simula o que o cliente vê.
   return (
-    // Sem fundo chapado: o <Ambient/> do shell é o que o vidro refrata.
-    // O preview do IdentityEditor continua CLARO e fora do vidro de propósito —
-    // ele simula um artefato IMPRESSO, que não segue o tema da interface.
-    <main style={{ flex: 1, overflowY: 'auto' }}>
-      <IdentityEditor
-        initialIdentity={identity}
-        planId={planId}
-        planName={getPlanDisplayName(planId)}
-        whiteLabelAllowed={whiteLabelAllowed}
-      />
-    </main>
+    <IdentityEditor
+      initialIdentity={identity}
+      planId={planId}
+      planName={getPlanDisplayName(planId)}
+      whiteLabelAllowed={whiteLabelAllowed}
+    />
   )
 }

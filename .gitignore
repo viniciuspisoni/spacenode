@@ -60,3 +60,5 @@ supabase/.temp/
 
 # Bench do Renderizar 3.0: prints de cliente, renders, leituras e rótulos.
 tests/bench3/data/
+# Teste cego da Planta 3.0: plantas de cliente e saídas não sobem para o git.
+tests/planta3/bench/data/

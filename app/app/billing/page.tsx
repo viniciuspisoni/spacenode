@@ -6,6 +6,8 @@ import { getPayerBalance } from '@/lib/workspaces/balance'
 import { ANNUAL_BILLING_ENABLED, isSellablePlanId, findPlanByStripePriceId, getStripePriceId, type BillingCycle } from '@/lib/plans'
 import { BillingClient, type ExtraPackRow, type CheckoutNotice, type ResumeCheckout, type CurrentContract } from './BillingClient'
 import { isPostResultBillingEntry, postResultBillingPlan } from '@/lib/onboarding/post-result'
+import { ASAAS_CHECKOUT_ENABLED } from '@/lib/asaas/flags'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,8 +21,14 @@ type Props = {
     billing?: string
     resume?: string
     from?: string
+    /** Volta do checkout do Asaas: ok, cancel ou expired. */
+    asaas?: string
   }>
 }
+
+/** O anual é vendido pelo Asaas quando a flag está ligada, mesmo com o anual
+ *  do Stripe pausado. */
+const ANNUAL_ON_SALE = ANNUAL_BILLING_ENABLED || ASAAS_CHECKOUT_ENABLED
 
 /**
  * Pedido de retomada do checkout, validado no servidor: só plano VENDÁVEL,
@@ -36,7 +44,7 @@ function resumeFrom(
   if (isPostResultBillingEntry(sp)) return null
   if (sp.resume !== '1' || !isSellablePlanId(sp.plan)) return null
   if (planId !== 'free' || pooled) return null
-  const billing: BillingCycle = sp.billing === 'annual' && ANNUAL_BILLING_ENABLED ? 'annual' : 'monthly'
+  const billing: BillingCycle = sp.billing === 'annual' && ANNUAL_ON_SALE ? 'annual' : 'monthly'
   return { plan: sp.plan, billing }
 }
 
@@ -82,6 +90,86 @@ async function readCheckoutNotice(
   }
 }
 
+/**
+ * Volta do checkout do Asaas (`?asaas=ok`). O Asaas não devolve o id do
+ * checkout na URL, então vale o último checkout do usuário nas últimas 3 horas.
+ * Pago = o webhook já creditou; pendente = o Pix ou o cartão ainda não
+ * confirmou (o webhook costuma chegar em segundos).
+ */
+async function readAsaasNotice(
+  admin: SupabaseClient,
+  outcome: string | undefined,
+  userId: string,
+): Promise<CheckoutNotice | null> {
+  if (outcome !== 'ok') return null
+  const since = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()
+  let data: { status: string; product_type: string } | null = null
+  try {
+    const res = await admin
+      .from('asaas_checkouts')
+      .select('status, product_type')
+      .eq('user_id', userId)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (res.error) return null
+    data = res.data
+  } catch (err) {
+    console.warn('[billing] falha ao ler o checkout do Asaas:', err)
+    return null
+  }
+  if (!data) return null
+  if (data.status === 'paid') {
+    return {
+      kind: 'ok',
+      message: data.product_type === 'plan'
+        ? 'Pagamento confirmado — seu plano anual está ativo e os nodes do 1º mês já estão no saldo.'
+        : 'Pagamento confirmado — seus nodes já estão no saldo acima.',
+    }
+  }
+  if (data.status !== 'pending') return null
+  return {
+    kind: 'pending',
+    message:
+      'Pagamento em processamento. Assim que o banco confirmar, os nodes entram ' +
+      'no saldo automaticamente — no Pix, normalmente em alguns segundos. ' +
+      'Atualize a página em instantes.',
+  }
+}
+
+/** Contrato anual pago pelo Asaas, se houver um ativo. */
+async function readAsaasContract(admin: SupabaseClient, userId: string): Promise<CurrentContract | null> {
+  // Como o contrato do Stripe: enfeite da tela. Erro (ou a tabela ainda não
+  // existir, antes da migration) não pode derrubar a página de cobrança.
+  let data: { value_cents: number; starts_at: string; ends_at: string; installment_count: number } | null = null
+  try {
+    const res = await admin
+      .from('asaas_contracts')
+      .select('value_cents, starts_at, ends_at, installment_count')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .order('ends_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (res.error) return null
+    data = res.data
+  } catch (err) {
+    console.warn('[billing] falha ao ler o contrato do Asaas:', err)
+    return null
+  }
+  if (!data) return null
+  return {
+    amount:        data.value_cents / 100,
+    billing:       'annual',
+    grandfathered: false,
+    provider:      'asaas',
+    endsAt:        data.ends_at,
+    installments:  data.installment_count,
+    startedAt:     data.starts_at,
+  }
+}
+
 /** O valor contratado vem da Stripe, e não da vitrine de novas assinaturas. */
 async function readCurrentContract(subscriptionId: string | null | undefined): Promise<CurrentContract | null> {
   if (!subscriptionId) return null
@@ -96,6 +184,9 @@ async function readCurrentContract(subscriptionId: string | null | undefined): P
       amount: item.price.unit_amount * (item.quantity ?? 1) / 100,
       billing: match.billing,
       grandfathered: item.price.id !== getStripePriceId(match.plan.id, match.billing),
+      provider: 'stripe',
+      // Decide a regra de nodes no fim desta assinatura (lib/billing/nodes.ts).
+      startedAt: sub.start_date ? new Date(sub.start_date * 1000).toISOString() : undefined,
     }
   } catch (error) {
     console.warn('[billing] falha ao consultar o contrato atual:', error)
@@ -114,13 +205,15 @@ export default async function BillingPage({ searchParams }: Props) {
   const balance = await getPayerBalance(admin, user.id)
 
   // Packs de Nodes extras (tabela mantém o nome interno legado lumen_packs).
-  // Ordenado por purchased_at — é a ordem em que o consumo os debita.
+  // Na ordem em que o consumo os debita (consume_nodes_v2): o que vence antes
+  // primeiro, os sem validade ('infinity') por último; empate pela compra.
   const { data: extraRows } = await admin
     .from('lumen_packs')
     .select('id, pack_size, nodes_initial, nodes_remaining, purchased_at, expires_at, status, source_type')
     .eq('user_id', balance.payerId)
     .eq('status', 'active')
     .gt('expires_at', new Date().toISOString())
+    .order('expires_at', { ascending: true })
     .order('purchased_at', { ascending: true })
 
   // Elegibilidade à oferta de lançamento (só para anunciar — quem decide de
@@ -136,17 +229,22 @@ export default async function BillingPage({ searchParams }: Props) {
   const offerEligible = !balance.pooled && balance.planId === 'free' && !own?.stripe_customer_id
 
   const sp = await searchParams
-  const [notice, currentContract] = await Promise.all([
+  const [stripeNotice, asaasNotice, stripeContract, asaasContract] = await Promise.all([
     readCheckoutNotice(sp.session_id, user.id),
+    readAsaasNotice(admin, sp.asaas, user.id),
     balance.pooled ? Promise.resolve(null) : readCurrentContract(own?.stripe_subscription_id),
+    balance.pooled ? Promise.resolve(null) : readAsaasContract(admin, user.id),
   ])
+  const notice = stripeNotice ?? asaasNotice
+  const currentContract = stripeContract ?? asaasContract
   const resume = resumeFrom(sp, balance.planId, balance.pooled)
+  const asaasGaveUp = sp.asaas === 'cancel' || sp.asaas === 'expired'
 
   return (
     <BillingClient
       notice={notice}
       currentContract={currentContract}
-      canceled={sp.canceled === 'true' && balance.planId === 'free' && !balance.pooled}
+      canceled={(sp.canceled === 'true' || asaasGaveUp) && balance.planId === 'free' && !balance.pooled}
       resume={resume}
       postResultPlan={postResultBillingPlan(sp, balance.planId === 'free' && !balance.pooled)}
       plan={balance.planId}

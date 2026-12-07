@@ -1,14 +1,25 @@
 # Onboarding interativo — 13/10/2026
 
+> **Atualização de 07/12/2026 — "Como usar" 3.0.** A introdução de duas etapas
+> descrita logo abaixo foi substituída por um passo a passo com caixinhas sobre
+> a tela real. Destinos, eventos e a gravação de `onboarding_completed_at`
+> continuam; o que mudou está na seção [Como usar 3.0](#como-usar-30--07122026).
+> No mesmo dia, modelo 3D e foto passaram a abrir o **Renderizar 3.0**, com um
+> guia da primeira imagem próprio; ver
+> [Primeira imagem no Renderizar 3.0](#primeira-imagem-no-renderizar-30--07122026).
+
 ## Caminho até primeiro valor
 
 A introdução do primeiro acesso tem duas etapas: escolher o ponto de partida e preparar uma imagem do próprio projeto. O comparador usa o par demonstrativo já existente em `public/demo-sketch.jpg` e `public/demo-render.jpg`; ele é identificado como exemplo, nunca como resultado da pessoa.
 
 | Entrada escolhida | Destino | Próxima ação |
 | --- | --- | --- |
-| Modelo 3D | `/app/generate?onboarding=model#guia` | Exportar uma vista limpa e escolher a imagem. |
+| Modelo 3D | `/app/renderizar-3?onboarding=model` (até 07/12: `/app/generate?onboarding=model#guia`) | Exportar uma vista limpa e escolher a imagem. |
 | Render existente | `/app/editar?onboarding=1` | Abrir o render e escolher uma mudança específica. |
-| Foto do projeto | `/app/generate?onboarding=photo#guia` | Escolher uma foto nítida do espaço. |
+| Foto do projeto | `/app/renderizar-3?onboarding=photo` (até 07/12: `/app/generate?onboarding=photo#guia`) | Escolher uma foto nítida do espaço. |
+
+Com `RENDER3_ENABLED` desligado, modelo e foto voltam aos destinos do Renderizar
+clássico (`onboardingHref` em `lib/onboarding.ts`).
 
 A lista de preparação é opcional. Fechar ou pular permite continuar na plataforma. O item **Como usar** reinicia a introdução pelo dashboard. Um cartão de início permanece no dashboard enquanto não houver resultados concluídos; o tour dispensado não elimina esse caminho.
 
@@ -169,3 +180,136 @@ com utilidade desconhecida. Não somar cada troca de resposta como pessoa nova.
 Somente uma resposta útil salva permite os próximos passos. A oferta continua
 restrita à conta gratuita individual elegível e à necessidade mensal declarada.
 Preço vem do catálogo vigente; não há cobrança nem assinatura automática.
+
+## Como usar 3.0 — 07/12/2026
+
+O item **Como usar** da sidebar deixou de abrir o diálogo de duas etapas
+(`WelcomeExperience`, apagado) e abre um passo a passo com caixinhas apontando
+para a interface de verdade, na identidade do 3.0 (mesmos tokens do dashboard
+e da sidebar: preto/porcelana, Geist 600, eyebrow numerado, filetes, pílula e o
+azul só em detalhe).
+
+**Onde mora.** Conteúdo e regras: `lib/onboarding/tour.ts` (sem React,
+testado em `tests/onboarding-tour.test.ts`). Tela: `components/app/GuidedTour.tsx`
+e `.module.css`. Casco (abrir, pausar para o Nodi, gravar a conclusão):
+`components/app/WelcomeTour.tsx`.
+
+**Passos.** Abertura (comparador do par demonstrativo e os três tempos
+Envie/Ajuste/Gere) → Renderizar → Editar → Ampliar e Animar → Planta humanizada
+e Blocos 3D → Histórico → saldo de nodes → Nodi → "Por onde você quer começar?"
+(os mesmos três caminhos de `ONBOARDING_PATHS`, com a orientação e a lista do
+caminho escolhido). Passo de módulo desligado em `lib/nav/modules-config.ts`
+sai sozinho; sem `NODI_ENABLED`, sai o passo do Nodi e o "Perguntar ao Nodi".
+
+**Caixinhas.** Um `<dialog>` modal transparente do tamanho da janela: o
+destaque é um recorte cuja sombra escurece o resto da tela, com anel e pulso
+azul; a caixa fica à direita, à esquerda, embaixo ou em cima do alvo (nessa
+ordem, onde couber, `placeCard`) com uma seta no centro dele; passo sem alvo
+fica no centro. Os alvos são `data-tour` no layout: `nav-<id do módulo>` nos
+itens da sidebar, `saldo` no anel da conta e `nodi` no botão do assistente.
+Nos passos da sidebar, ela fica aberta (`SIDEBAR_TOUR_EXPAND_EVENT`). Setas do
+teclado avançam e voltam, Esc fecha, o foco vai para o botão principal (no
+último passo, para a primeira escolha) e um aviso `aria-live` lê o passo. No
+celular a caixa vai para cima ou para baixo do alvo, sem sair da tela.
+
+**Em qualquer tela.** Como todos os alvos estão no layout do `/app`, o tour
+abre onde a pessoa estiver, sem ir ao dashboard. A abertura automática da
+primeira visita continua só no `/app`. `/app/...#tour` ainda abre o tour ao
+chegar (links antigos e abrir em nova aba). Mudar de tela com o tour aberto
+encerra o tour e conta como visto.
+
+**Nodi.** Cada passo de ferramenta tem "Perguntar ao Nodi" com a dúvida da
+base ligada a ele: o tour sai da tela, o painel abre já respondendo (resposta
+determinística, sem custo de IA) e, quando a pessoa fecha o painel, o tour
+volta no mesmo passo. O passo do Nodi aponta para o botão flutuante e tem
+"Abrir o Nodi". No sentido contrário, o Nodi abre o tour pela ação
+`start-tour` (resposta "Como usar a SpaceNode?") e pelo link "Como usar" no
+rodapé do painel. Detalhes em `docs/NODI.md`.
+
+**Medição.** Mesmos valores de `cta_clicked` da introdução anterior
+(`onboarding_tour_started`, `onboarding_tour_skipped`,
+`onboarding_source_selected`, `onboarding_first_action`) e o mesmo
+`onboarding_completed` com outcome, agora com `surface=como_usar` e
+`flow_version=2026-12-07` para separar as coortes. Novos:
+`onboarding_tour_step_viewed` (step, step_index, steps_total),
+`onboarding_tour_nodi_asked` (step, kb), `onboarding_tour_nodi_opened` e
+`onboarding_tour_explore`. O dispensar também leva o passo em que a pessoa
+saiu. Nenhum evento leva texto livre. Ver um passo não é evidência de
+primeiro valor; a leitura continua a da tabela de Medição acima.
+
+**Fica igual.** O Editar para render existente e a regra de
+`profiles.onboarding_completed_at`. O vídeo de configuração saiu da
+introdução e segue no guia do Renderizar clássico (`GenerateGuide`). Modelo e
+foto mudaram de destino: ver a seção seguinte.
+
+**Verificação.** TypeScript e ESLint sem erros nos arquivos alterados; 13
+testes novos do tour, 3 dos eventos do Nodi e 3 casos novos na base do Nodi;
+suíte inteira com as mesmas 5 falhas que já existiam antes desta mudança
+(`free-signup-nodes`, `post-result-billing`). No navegador, com Sidebar,
+Dashboard, WelcomeTour e NodiRoot reais e as rotas do Nodi simuladas: os
+nove passos no escuro e no claro em 1440×900, celular de 390×844 sem a caixa
+sair da tela, "Perguntar ao Nodi" respondendo e o tour voltando no mesmo
+passo ao fechar o painel, Esc, fechamento pelo navegador sem deixar estado
+preso, abertura pelo rodapé do Nodi e nenhum erro no console. Sem sessão real,
+geração ou cobrança.
+
+## Primeira imagem no Renderizar 3.0 — 07/12/2026
+
+Com o Renderizar 3.0 como padrão, os caminhos **Um modelo 3D** e **Uma foto do
+projeto** do "Como usar" abrem `/app/renderizar-3?onboarding=model|photo`. A
+decisão é do servidor: o layout lê `RENDER3_ENABLED` e passa para o tour; sem a
+chave, os dois voltam ao clássico com `#guia`. Links antigos com só
+`?onboarding=model|photo` no `/app/generate` são levados ao 3.0 quando ele está
+no ar. **Um render existente** continua indo ao Editar.
+
+**Guia da primeira imagem.** `components/app/Render3Guide.tsx`, com conteúdo e
+regras em `lib/onboarding/render3-guide.ts` (testado em
+`tests/render3-guide.test.ts`). Mesma régua do guia clássico (`.spn-guide` sobre
+vidro), em quatro passos que acompanham a tela, sem nunca gerar sozinho:
+
+| Fase | Quando | O guia mostra |
+| --- | --- | --- |
+| Imagem | sem imagem | Orientação do caminho escolhido (modelo ou foto), a lista do que conferir, "Escolher imagem" e "Perguntar ao Nodi" (com `NODI_ENABLED`). Avisa que ler a imagem não gasta nodes. |
+| Imagem (lendo) | leitura do print em andamento | Que o 3.0 está identificando ambiente e superfícies, sem custo. |
+| Ajustes | leitura pronta | Luz e materiais são opcionais; atalhos que abrem os painéis de Luz e Materiais; o custo do clique com o motor atual. |
+| Renderizar | geração em andamento | Que os nodes voltam se a geração falhar (estorno da rota). |
+| Conferir | resultado na tela | Comparar com o original, Editar esta imagem, Ampliar e Concluir o guia. |
+
+**Quando abre.** Pelo "Como usar" (`?onboarding=`) e por
+`/app/renderizar-3#guia`, sempre. Sem esses, abre sozinho para a conta sem
+render concluído (mesma contagem do clássico) até a pessoa fechar o guia uma
+vez; a preferência fica no navegador, por conta
+(`spn:render3-guide:dismissed:<userId>`). Depois de ler, o `?onboarding=` e o
+`#guia` saem da URL para recarregar não reabrir. O link "guia" no topo do palco
+reabre. No celular, a régua mostra só o nome do passo atual (os outros seguem
+para o leitor de tela); a mudança vale também para o guia clássico.
+
+**Medição.** `cta_clicked` com `surface=renderizar_3`,
+`flow_version=2026-12-07` e `source` (model, photo ou vazio):
+`onboarding_step_viewed` (step), `onboarding_upload_opened`,
+`onboarding_config_opened` (panel), `onboarding_compare_toggled`,
+`onboarding_nodi_asked`, `onboarding_guide_dismissed`,
+`onboarding_guide_completed`, `onboarding_guide_reopened` e
+`render_next_action` (editar, ampliar). O `onboarding_first_action` do tour
+passou a levar `destination` (o caminho de destino), para separar quem foi ao
+3.0 de quem foi ao clássico.
+
+**Correção no funil.** Até aqui o Renderizar 3.0 não gravava
+`generation_completed` nem `first_generation`: quem gerava só no 3.0 sumia dos
+painéis que leem eventos (o `/admin/marketing/ads` ainda achava a pessoa pelo
+`renders`, como "legado"). A rota `/api/render3` agora grava os dois depois da
+resposta (`after`), com o mesmo critério de primeira imagem e as mesmas chaves
+de idempotência do clássico (`render:<id>`, `first-render:<userId>`), mais
+`version=3.0`; falha total não grava nada. A tela também passou a emitir
+`renderizar_viewed` e `render_reference_selected` com `version=3.0`. Testado em
+`tests/render3-funnel.test.ts`.
+
+**Verificação.** TypeScript e ESLint sem erros nos arquivos alterados; testes
+novos do guia, dos destinos e do funil; suíte inteira com as mesmas 5 falhas
+anteriores (`free-signup-nodes`, `post-result-billing`). No navegador, com o
+`Render3Client` real e as rotas de upload, leitura e geração simuladas: o tour
+leva "Um modelo 3D" a `/app/renderizar-3?onboarding=model`; as cinco fases no
+escuro, a foto no claro e o celular de 390×844; atalho de Materiais abrindo o
+painel com foco; primeira visita abrindo sozinha e não reabrindo depois de
+fechada; `#guia` reabrindo; "Perguntar ao Nodi" respondendo. Sem sessão real,
+geração ou cobrança.

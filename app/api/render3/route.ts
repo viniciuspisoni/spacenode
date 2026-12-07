@@ -1,27 +1,33 @@
-// Renderizar 3.0 — geração. Interno (lib/render3/access) até o lançamento.
+// Renderizar 3.0 — geração. Aberto atrás de RENDER3_ENABLED (lib/render3/access).
 //
 // Fluxo, na ordem:
-//   1. portão (flag + equipe interna) e validação — tudo antes de cobrar
+//   1. portão (RENDER3_ENABLED + login) e validação — tudo antes de cobrar
 //   2. débito do clique inteiro (consume_workspace_nodes, igual ao Renderizar)
-//   3. uma opção por variante do motor, em paralelo no fal (Rigel: base + v2;
-//      Antares, Altair e Sirius: 1 opção)
+//   3. uma opção por variante do motor, em paralelo no fal (hoje os quatro
+//      motores têm 1 opção; o Rigel deixou de gerar base + v2 em 03/12)
 //   4. por opção: correção de exposição (grátis) → bucket → linha em renders
 //   5. estorno da parte de cada opção que falhou (todas falharam = estorno total)
+//   6. funil (depois da resposta): generation_completed por opção entregue e
+//      first_generation na primeira imagem da conta, iguais aos do clássico
 //
 // Sem juiz e sem retry por nota: no bench o juiz LLM não concordou com o
-// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. A
-// "segunda chance" do 3.0 é a 2ª opção do Rigel.
+// rótulo humano (kappa ≤ 0) e a nota de câmera não separa bom de ruim. Não há
+// "segunda chance" automática: o Rigel entrega uma imagem só (decisão do dono,
+// 03/12, pelo custo) e quem não gostou clica em "Renderizar de novo".
 
-import { NextRequest, NextResponse } from 'next/server'
-import { fal } from '@fal-ai/client'
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { trackServerEvent } from '@/lib/analytics/server'
 import { getRequestUser } from '@/lib/auth/request-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerId } from '@/lib/workspaces/context'
 import { refundNodes } from '@/lib/billing/refund-nodes'
-import { uploadToStorage } from '@/lib/ai/image-provider'
+import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
 import { canUseRender3 } from '@/lib/render3/access'
+import { teamMaterialUrls } from '@/lib/equipe/server'
+import { isMaterialUrl } from '@/lib/equipe/styles'
 import {
   RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
   isRender3EngineId, render3Nodes, render3Shares,
@@ -45,6 +51,14 @@ function ownedUrl(url: unknown, userId: string, dir: string): url is string {
   if (typeof url !== 'string') return false
   try { assertSafeFetchUrl(url) } catch { return false }
   return url.includes(`${BUCKET_PATH}${userId}/${dir}/`)
+}
+
+/** Material de um estilo da equipe (Equipe 3.0): a foto é de quem montou o
+ *  estilo, então não passa no ownedUrl de quem está gerando. */
+function teamMaterial(url: unknown, teamUrls: ReadonlySet<string>): url is string {
+  if (!isMaterialUrl(url) || !teamUrls.has(url)) return false
+  try { assertSafeFetchUrl(url) } catch { return false }
+  return true
 }
 
 interface OptionResult {
@@ -93,10 +107,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `No máximo ${RENDER3_MAX_SAMPLES} amostras.` }, { status: 400 })
   }
   const sampleSpecs: Array<{ url: string; surface: string; where: string }> = []
+  // A lista de materiais da equipe só é lida se alguma amostra não for da pessoa.
+  let teamUrls: Set<string> | null = null
   for (const raw of rawSamples) {
     const s = (raw ?? {}) as Record<string, unknown>
     const surface = text(s.surface, 60)
-    if (!surface || !ownedUrl(s.url, user.id, 'render/material')) {
+    let allowed = ownedUrl(s.url, user.id, 'render/material')
+    if (!allowed && isMaterialUrl(s.url)) {
+      teamUrls ??= await teamMaterialUrls(admin, user.id)
+      allowed = teamMaterial(s.url, teamUrls)
+    }
+    if (!surface || !allowed) {
       return NextResponse.json({ error: 'Amostra inválida. Envie a amostra de novo.' }, { status: 400 })
     }
     sampleSpecs.push({ url: s.url as string, surface, where: text(s.where, 160) })
@@ -122,7 +143,7 @@ export async function POST(req: NextRequest) {
   const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
   if (debitError) {
     if (debitError.code === 'P0001') {
-      return NextResponse.json({ error: `Nodes insuficientes. Necessários: ${nodes}.` }, { status: 402 })
+      return NextResponse.json({ error: debitRefusalMessage(debitError, `Nodes insuficientes. Necessários: ${nodes}.`) }, { status: 402 })
     }
     console.error('[render3] débito falhou:', debitError)
     return NextResponse.json({ error: 'Erro ao processar saldo.' }, { status: 500 })
@@ -135,11 +156,21 @@ export async function POST(req: NextRequest) {
     const started = Date.now()
     const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
     try {
+      // Antares vai direto na ModelArk e Altair direto no Google (Vertex), com
+      // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
+      // o image-provider pelo endpoint, com as mesmas envs dos clássicos
+      // (SEEDREAM_ROUTE=ark, IMAGE_PROVIDER_PRIMARY=gcp).
       const result = await withTimeout(
-        fal.subscribe(spec.falEndpoint, { input: { prompt, image_urls: imageUrls, ...spec.params } as never }),
-        OPTION_TIMEOUT_MS,
+        generateImage({
+          falEndpoint: spec.falEndpoint,
+          falInput: { prompt, image_urls: imageUrls, ...spec.params },
+          timeoutMs: OPTION_TIMEOUT_MS,
+          context: `render3/${engineId}`,
+          deliver: { kind: 'dataUrl' },
+        }),
+        OPTION_TIMEOUT_MS + 5_000,
       )
-      const img = (result.data as { images?: Array<{ url: string }> }).images?.[0]
+      const img = result.images[0]
       if (!img?.url) throw new Error('resposta sem imagem')
       const res = await fetch(img.url)
       if (!res.ok) throw new Error(`download do resultado falhou: ${res.status}`)
@@ -170,7 +201,7 @@ export async function POST(req: NextRequest) {
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
         },
         generation_log: {
-          render3: { endpoint: spec.falEndpoint, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
+          render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
         },
       }).select('id').single()
       if (insertError) console.error('[render3] insert em renders falhou (imagem entregue sem Histórico):', insertError.code, insertError.message)
@@ -183,7 +214,33 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Primeira imagem da conta? Lido antes das linhas novas entrarem em renders,
+  // com o mesmo critério do Renderizar clássico (render de interior/exterior).
+  const { data: previousRender } = await admin.from('renders')
+    .select('id').eq('user_id', user.id).eq('status', 'completed')
+    .in('style', ['interior', 'exterior']).limit(1).maybeSingle()
+
   const results = await Promise.all(variants.map((v, i) => runOption(v, shares[i])))
+
+  // Funil de ativação: sem isto, quem gera só no 3.0 não aparece como ativado
+  // nos painéis que leem eventos. Mesmas chaves de idempotência do clássico.
+  if (results.some(r => r.ok)) {
+    const firstRender = !previousRender
+    after(async () => {
+      for (const [i, r] of results.entries()) {
+        if (!r.ok) continue
+        await trackServerEvent(admin, {
+          event: 'generation_completed', userId: user.id, req, feature: 'renderizar',
+          dedupeKey: r.renderId ? `render:${r.renderId}` : null,
+          props: { engine: engineId, resolution: '2k', first_render: firstRender, nodes: shares[i], version: '3.0' },
+        })
+      }
+      if (firstRender) await trackServerEvent(admin, {
+        event: 'first_generation', userId: user.id, req, feature: 'renderizar',
+        dedupeKey: `first-render:${user.id}`,
+      })
+    })
+  }
 
   // ── Estorno da parte de quem falhou ────────────────────────────────────────
   const refund = results.reduce((sum, r, i) => sum + (r.ok ? 0 : shares[i]), 0)

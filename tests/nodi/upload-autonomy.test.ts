@@ -11,6 +11,7 @@ vi.mock('@/lib/nodi/v2/llm', () => ({
     start: async () => ({ type: 'calls', calls: [{ name: 'propor_acao', args: {} }] }),
     continueWithToolResults: async () => ({ type: 'text', text: 'Geração proposta, com custo de 20 nodes.' }),
     usage: () => ({ inputTokens: 10, outputTokens: 10 }),
+    modelId: () => 'test',
   }),
 }))
 vi.mock('@/lib/nodi/v2/context-pack', () => ({
@@ -21,7 +22,7 @@ vi.mock('@/lib/nodi/v2/tools', () => ({ buildToolset: () => [], toDeclarations: 
     id: 'proposal', type: 'start_generation', label: 'Gerar por 20 nodes', executable: true, intentToken: mock.token,
   }, { id: 'free', type: 'apply_settings', label: 'Aplicar' }] } }),
 }))
-vi.mock('@/lib/nodi/v4/executor', () => ({ executeRenderIntent: mock.execute }))
+vi.mock('@/lib/nodi/v4/executor', () => ({ executeIntent: mock.execute, executeRenderIntent: mock.execute }))
 vi.mock('@/lib/nodi/v4/settings', async original => ({
   ...await original<typeof import('@/lib/nodi/v4/settings')>(), getAutoSpentToday: async () => 0,
 }))

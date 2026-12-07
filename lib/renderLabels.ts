@@ -1,4 +1,11 @@
+import { ANIMAR3_ENGINE_NAMES, ANIMAR3_TYPE_LABELS } from '@/lib/animar3/names'
+
 const VIDEO_ENGINE_LABELS: Record<string, string> = {
+  // Animar 3.0 (/app/animar-3): grava `animar3-<motor>` → Polaris 3.0 / Capella 3.0.
+  ...ANIMAR3_TYPE_LABELS,
+  // Os 1ºs vídeos do Polaris (smoke de 06/12) gravaram o endpoint; só ele usa o H3.
+  'minimax/h3-max/camera-controls':                       ANIMAR3_ENGINE_NAMES.polaris,
+  // Animar de 30/11 (#353), hoje o clássico: Kling 4.0 com o endpoint gravado.
   'kling/v4/image-to-video':                              'Animar 3.0',
   'bytedance/seedance-2.5/flash/image-to-video':          'Animar 3.0 (reserva)',
   'fal-ai/kling-video/v2.5-turbo/pro/image-to-video':    'Rápido',
@@ -46,6 +53,9 @@ const UPSCALE_PROVIDER_LABELS: Record<string, string> = {
   'upscale:nafnet-denoise':    'Limpar Ruído',
   'upscale:nafnet-deblur':     'Corrigir Desfoque',
   'upscale:photo-restoration': 'Restaurar Imagem',
+  // Ampliar 3.0 (lib/upscale3)
+  'upscale:ampliar3':          'Ampliar 3.0',
+  'upscale:ampliar3-traco':    'Ampliar 3.0 · desenho técnico',
 
   // Legado — mantido para histórico antigo continuar legível
   'fal-ai/clarity-upscaler':   'Alta definição',

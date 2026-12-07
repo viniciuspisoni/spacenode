@@ -498,8 +498,45 @@ export function GenerateClient({ userId, initialCredits, initialMaterials, initi
   const panStartRef          = useRef<{ mouseX: number; mouseY: number; panX: number; panY: number } | null>(null)
   const zoomStateRef         = useRef({ scale: 1, panX: 0, panY: 0 })
 
+  // ── Leitura automática de interior/exterior (03/12/2026)
+  // Quando o print entra, uma cópia pequena (~768 px) vai para
+  // /api/generate/read-type. Se a leitura disser o tipo oposto ao marcado, a
+  // tela troca e avisa; o usuário pode voltar. Se ele mexer no tipo antes da
+  // resposta, ou trocar de imagem, a leitura é descartada.
+  const [autoTypeNotice, setAutoTypeNotice] = useState<ProjectType | null>(null)
+  const projectTypeRef     = useRef<ProjectType>(init.projectType)
+  const typeTouchedRevRef  = useRef(-1)
+  useEffect(() => { projectTypeRef.current = projectType }, [projectType])
+
+  const detectProjectType = async (file: File, revision: number) => {
+    const url = URL.createObjectURL(file)
+    try {
+      const image = await compressImage(url, 768, 0.8)
+      if (referenceRevisionRef.current !== revision) return
+      const res = await fetch('/api/generate/read-type', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image }),
+      })
+      if (!res.ok) return
+      const { projectType: read } = await res.json() as { projectType?: string }
+      if (referenceRevisionRef.current !== revision || typeTouchedRevRef.current === revision) return
+      if ((read === 'interior' || read === 'exterior') && read !== projectTypeRef.current) {
+        applyProjectType(read)
+        setAutoTypeNotice(read)
+        track('cta_clicked', { cta: 'render_project_type_auto', project_type: read })
+      }
+    } catch { /* leitura é só ajuda: falhou, segue o tipo marcado */ }
+    finally { URL.revokeObjectURL(url) }
+  }
+
   // ── Cascade: projectType → reset segment + children
   const handleProjectTypeChange = (type: ProjectType) => {
+    typeTouchedRevRef.current = referenceRevisionRef.current
+    setAutoTypeNotice(null)
+    applyProjectType(type)
+  }
+  const applyProjectType = (type: ProjectType) => {
     const segs    = getSegments(type)
     const newSeg  = firstOf(segs)
     const defs    = deriveDefaults(type, newSeg)
@@ -647,6 +684,9 @@ export function GenerateClient({ userId, initialCredits, initialMaterials, initi
     setScale(1); setPan({ x: 0, y: 0 })
     setSourceFile(file)
     setPreviewFromFile(file)
+    setAutoTypeNotice(null)
+    // Exemplo e rascunho já chegam com o tipo certo; só o print do usuário é lido.
+    if (source === 'file' || source === 'existing_render') void detectProjectType(file, referenceRevisionRef.current)
   }
   const loadImage = (file: File, source: 'file' | 'existing_render' | 'example' | 'draft' = 'file') => {
     if (loading) return
@@ -1192,6 +1232,11 @@ export function GenerateClient({ userId, initialCredits, initialMaterials, initi
             onChange={handleProjectTypeChange}
             items={PROJECT_TYPE_ITEMS}
           />
+          {autoTypeNotice && (
+            <p className="spn-hint" role="status">
+              Lemos o seu print como {autoTypeNotice === 'interior' ? 'interior' : 'exterior'}. Se não for, é só trocar acima.
+            </p>
+          )}
 
           <SettingGroup>
             <SettingRow icon={<RowIcon name="scene" />}     title="Cena"      value={cenaSummary}      active={sheet === 'cena'}      controls="cena-painel"      onOpen={() => toggleSheet('cena')} />
@@ -1593,7 +1638,23 @@ export function GenerateClient({ userId, initialCredits, initialMaterials, initi
           {imagePreview && !outputUrl && !loading && !exampleReference && (
             <p className="spn-generate-assurance">A SpaceNode trabalha sobre o seu projeto, preservando geometria, proporções e perspectiva.</p>
           )}
-          {noNodes && !exampleReference ? (
+          {outputUrl && !loading && useAnchor && !refinementText.trim() && !exampleReference ? (
+            // Render pronto: o principal é baixar (feedback da Muda, 06–07/12).
+            // Variação e novo render ficam como secundários.
+            <div style={{ display: 'grid', gap: 8 }}>
+              <button type="button" className="spn-cta"
+                onClick={() => { trackNext('download'); downloadImage(outputUrl, outputFilename(outputUrl)) }}>
+                Baixar render ↓
+              </button>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button type="button" className="spn-ghost" onClick={() => handleGenerate()}
+                  disabled={noNodes || referenceConverting || !!firstImageSheet}>
+                  Gerar variação · {nodeCost} nodes
+                </button>
+                <button type="button" className="spn-ghost" onClick={handleNewRender}>Novo render</button>
+              </div>
+            </div>
+          ) : noNodes && !exampleReference ? (
             <InsufficientNodesCta
               needed={nodeCost}
               available={credits}

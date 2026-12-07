@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { readRenderDraft, type RenderDraft } from '@/lib/onboarding/render-draft'
+import type { RenderDraft } from '@/lib/onboarding/render-draft'
 import { track } from '@/lib/analytics/client'
 import styles from './Onboarding.module.css'
 
@@ -34,14 +34,4 @@ export function RenderDraftCard({ draft, onResume, onDiscard }: {
   </section>
 }
 
-export default function DashboardRenderDraft({ userId }: { userId: string }) {
-  const [draft, setDraft] = useState<RenderDraft | null>(null)
-  useEffect(() => {
-    let alive = true
-    const refresh = () => { void readRenderDraft(userId).then(value => { if (alive) setDraft(value) }).catch(() => {}) }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => { alive = false; window.removeEventListener('focus', refresh) }
-  }, [userId])
-  return draft ? <RenderDraftCard draft={draft} /> : null
-}
+// O aviso de rascunho do dashboard mora em app/app/_components/DraftNotice.tsx.

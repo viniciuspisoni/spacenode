@@ -106,6 +106,8 @@ interface UpscaleClientProps {
   initialCredits: number
   /** URL https de uma render existente a pré-carregar como input (ex.: "Ampliar" no dashboard). */
   sourceUrl?: string
+  /** Conta com o Ampliar 3.0 liberado: mostra o caminho de volta para ele. */
+  upscale3Enabled?: boolean
 }
 
 // A tela funciona sem ninguém tocar em nada: abre com um objetivo já
@@ -124,7 +126,7 @@ interface ResultMeta {
   sourceKind: string | null
 }
 
-export default function UpscaleClient({ initialCredits, sourceUrl }: UpscaleClientProps) {
+export default function UpscaleClient({ initialCredits, sourceUrl, upscale3Enabled = false }: UpscaleClientProps) {
   // Image state
   const [imageFile,       setImageFile]       = useState<File | null>(null)
   const [imagePreview,    setImagePreview]    = useState<string | null>(null)
@@ -489,6 +491,12 @@ export default function UpscaleClient({ initialCredits, sourceUrl }: UpscaleClie
           <p style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 4, marginBottom: 18, lineHeight: 1.5 }}>
             Envie a imagem. O resto vem decidido — e dá para escolher a escala.
           </p>
+          {upscale3Enabled && (
+            <a href="/app/ampliar-3" className="spn-pill"
+              style={{ display: 'inline-flex', fontSize: 11, padding: '5px 12px', textDecoration: 'none', marginTop: -8, marginBottom: 16 }}>
+              Ampliar 3.0 →
+            </a>
+          )}
 
           {/* Imagem: o campo obrigatório. */}
           <div className="spn-field">

@@ -3,7 +3,7 @@
 // vêm das fontes de verdade (lib/engines, lib/plans, lib/extra-nodes) — não
 // de texto digitado na base.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   KB_STRONG_SCORE,
   buildKbAnswer,
@@ -14,8 +14,12 @@ import {
   normalizeText,
 } from '@/lib/nodi/knowledge'
 import { ENGINES } from '@/lib/engines'
+import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
+import { UPSCALE3_NODES } from '@/lib/upscale3/config'
+import { getEnabledModules } from '@/lib/nav/modules-config'
 import { SELLABLE_PLANS } from '@/lib/plans'
 import { EXTRA_NODE_PACKS } from '@/lib/extra-nodes'
+import { EXTRA_NODES_VALIDITY_MONTHS } from '@/lib/billing/nodes'
 
 describe('normalizeText', () => {
   it('remove acento, caixa e pontuação', () => {
@@ -39,6 +43,9 @@ describe('matchKb', () => {
     ['o que faz o editar?', 'editar-como'],
     ['como funciona a edição?', 'editar-como'],
     ['quais ferramentas vocês oferecem?', 'ferramentas-overview'],
+    // "Como usar" 3.0: o Nodi abre o passo a passo na própria tela
+    ['como usar a spacenode?', 'tour-refazer'],
+    ['quero rever o passo a passo', 'tour-refazer'],
   ]
 
   it.each(strongCases)('"%s" → %s com score forte', (question, expectedId) => {
@@ -102,8 +109,11 @@ describe('conteúdo dinâmico (fonte de verdade)', () => {
     for (const pack of EXTRA_NODE_PACKS) {
       expect(text).toContain(String(pack.price))
     }
-    // sem validade — a base não pode voltar a prometer expiração
-    expect(text).toContain('sem validade')
+    // regra de dezembro/2026: 12 meses para os novos, sem validade para os
+    // comprados antes — a base fala os dois, e nunca "não expiram nunca"
+    expect(text).toContain(`valem ${EXTRA_NODES_VALIDITY_MONTHS} meses`)
+    expect(text).toContain('seguem sem validade')
+    expect(text).not.toMatch(/não expiram/)
     // pergunta com o nome antigo continua achando a entrada nova
     expect(matchKb('o que são lumens?', null)[0]?.entry.id).toBe('nodes-extras')
   })
@@ -130,5 +140,112 @@ describe('getSuggestions', () => {
   it('sem módulo, cai nas genéricas', () => {
     const out = getSuggestions(null, 3)
     expect(out.length).toBeGreaterThan(0)
+  })
+})
+
+describe('Como usar 3.0 pelo Nodi', () => {
+  it('a resposta sobre o passo a passo abre o tour sem navegar', () => {
+    const { text, actions } = buildKbAnswer(getKbEntry('tour-refazer')!)
+    expect(text).toContain('Como usar')
+    expect(actions).toEqual([{ type: 'start-tour', label: 'Abrir o Como usar' }])
+  })
+})
+
+describe('Renderizar 3.0 como padrão (RENDER3_ENABLED=1)', () => {
+  const answer = (id: string) => buildKbAnswer(getKbEntry(id)!).text
+  beforeEach(() => { process.env.RENDER3_ENABLED = '1' })
+  afterEach(() => { delete process.env.RENDER3_ENABLED })
+
+  it('custo: os quatro motores 3.0 com o preço da tabela, e o clássico como link', () => {
+    const text = answer('custo-renderizar')
+    for (const id of RENDER3_ENGINE_ORDER) expect(text).toContain(`${RENDER3_ENGINES[id].name}: ${RENDER3_ENGINES[id].nodes} nodes`)
+    expect(text).toContain(`${RENDER3_ENGINES[RENDER3_DEFAULT_ENGINE].name}: ${RENDER3_ENGINES[RENDER3_DEFAULT_ENGINE].nodes} nodes (o padrão da tela)`)
+    expect(text).toContain('Ler o print não gasta nodes')
+    expect(text).toContain('Motores clássicos')
+    expect(text).toContain(`2K = ${ENGINES.vega.nodes['2k']} nodes`)
+  })
+
+  it('motores: só nome e preço, sem direcionar a escolha', () => {
+    const text = answer('engines-diferenca')
+    for (const id of RENDER3_ENGINE_ORDER) expect(text).toContain(RENDER3_ENGINES[id].name)
+    expect(text).toContain('o Quasar clássico')
+    expect(text).not.toMatch(/na dúvida|melhor para|para entrega final|iterar rápido/i)
+  })
+
+  it('resolução: 3.0 sai em 2K; mais que isso pelo Ampliar ou pelo clássico em 4K', () => {
+    const text = answer('resolucao-qual')
+    expect(text).toContain('todos os motores entregam em 2K')
+    expect(text).toContain('Ampliar')
+    expect(text).toContain('Vega e Pulsar')
+  })
+
+  it('como renderizar: a leitura do print, luz e amostras', () => {
+    const text = answer('renderizar-como')
+    expect(text).toContain('lê o print')
+    expect(text).toContain('amostra')
+    expect(text).not.toContain('direção criativa')
+  })
+
+  it('as perguntas pelos nomes novos acham as respostas certas', () => {
+    expect(matchKb('qual a diferença entre rigel e sirius?', 'renderizar')[0]?.entry.id).toBe('engines-diferenca')
+    expect(matchKb('qual o melhor motor?', 'renderizar')[0]?.entry.id).toBe('engines-diferenca')
+    expect(matchKb('quanto custa o rigel?', 'renderizar')[0]?.entry.id).toBe('custo-renderizar')
+  })
+})
+
+describe('Renderizar 3.0 desligado: respostas do clássico', () => {
+  it('custo e motores falam só do clássico', () => {
+    delete process.env.RENDER3_ENABLED
+    expect(buildKbAnswer(getKbEntry('custo-renderizar')!).text).not.toContain('3.0')
+    expect(buildKbAnswer(getKbEntry('engines-diferenca')!).text).not.toContain('3.0')
+    expect(buildKbAnswer(getKbEntry('renderizar-como')!).text).toContain('direção criativa')
+  })
+})
+
+describe('visão geral do atelier', () => {
+  const overview = () => buildKbAnswer(getKbEntry('ferramentas-overview')!).text
+  afterEach(() => { delete process.env.NEXT_PUBLIC_EDIT_V4 })
+
+  it('lista exatamente os módulos habilitados (a mesma fonte da sidebar)', () => {
+    const text = overview()
+    for (const m of getEnabledModules()) expect(text).toContain(m.label)
+    expect(text).toContain('Blocos 3D (beta, da foto de um objeto')
+    expect(text).not.toContain('Finalizar')
+    expect(text).not.toContain('Spaces')
+  })
+
+  it('com o Editar unificado, a pós-produção aparece dentro do Editar', () => {
+    process.env.NEXT_PUBLIC_EDIT_V4 = '1'
+    expect(overview()).toContain('pós-produção na mesma tela')
+    const finalizar = buildKbAnswer(getKbEntry('finalizar-o-que')!)
+    expect(finalizar.text).toContain('incorporado ao Editar')
+    expect(finalizar.actions).toEqual([{ type: 'navigate', label: 'Abrir o Editar', href: '/app/editar' }])
+  })
+})
+
+describe('Ampliar 3.0 (UPSCALE3_ENABLED=1)', () => {
+  const answer = (id: string) => buildKbAnswer(getKbEntry(id)!).text
+  beforeEach(() => { process.env.UPSCALE3_ENABLED = '1' })
+  afterEach(() => { delete process.env.UPSCALE3_ENABLED })
+
+  it('para que serve: 2× ou 4×, até 8K, planta em PNG e o clássico pelo link', () => {
+    const text = answer('ampliar-o-que')
+    expect(text).toContain('2× ou 4×')
+    expect(text).toContain('8K')
+    expect(text).toContain('PNG')
+    expect(text).toContain('Ampliar clássico')
+    expect(text).not.toContain('8×')
+  })
+
+  it('custo: preço único da tabela do Ampliar 3.0', () => {
+    const text = answer('custo-ampliar')
+    expect(text).toContain(`${UPSCALE3_NODES} nodes por imagem`)
+    expect(text).toContain('os nodes voltam')
+  })
+
+  it('desligado, volta às respostas do Ampliar clássico', () => {
+    delete process.env.UPSCALE3_ENABLED
+    expect(answer('ampliar-o-que')).toContain('8×')
+    expect(answer('custo-ampliar')).toContain('Depende do modo')
   })
 })

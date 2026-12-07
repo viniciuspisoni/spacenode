@@ -12,6 +12,7 @@
 // saída é JSON curto, sem base64). Box-only sai em ~5s.
 
 import { GoogleGenAI, createPartFromBase64, createPartFromText } from '@google/genai'
+import { GEMINI_MODEL } from '@/lib/gemini'
 
 export interface GeminiSegmentResult {
   label: string
@@ -29,7 +30,9 @@ export interface GeminiSegmentResult {
   costUsdEstimated: number
 }
 
-const MODEL = process.env.GEMINI_SEGMENT_MODEL?.trim() || 'gemini-2.5-flash'
+// Mesmo modelo de texto do resto do app (lib/gemini.ts). Era o gemini-2.5-flash,
+// desligado na API direta em 01/12/2026.
+const MODEL = process.env.GEMINI_SEGMENT_MODEL?.trim() || GEMINI_MODEL
 // Tetos explícitos. Box + metadados = JSON curto → tokens baixos. Box-only é
 // rápido (~5s), ao contrário da geração de máscara (>30s). Timeout enxuto.
 const MAX_OUTPUT_TOKENS = 1024

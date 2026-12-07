@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getActiveWorkspace } from '@/lib/workspaces/context'
 import { sendInviteEmail } from '@/lib/email/send-invite-email'
+import { getSeatLimit } from '@/lib/plans'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -22,14 +23,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Apenas o dono ou um admin pode convidar.' }, { status: 403 })
   }
 
+  const admin = createAdminClient()
+
+  // Assentos: limite vem do plano do DONO do workspace (a "bolsa"), não de
+  // quem está convidando. Conta membros ativos + convites pendentes contra o
+  // limite — pendentes já reservam o assento até expirar/ser revogado.
+  const { data: ownerProf } = await admin.from('profiles').select('plan').eq('id', ws.ownerId).maybeSingle()
+  const seatLimit = getSeatLimit(ownerProf?.plan)
+  const [activeCountRes, pendingCountRes] = await Promise.all([
+    admin.from('workspace_members').select('user_id', { count: 'exact', head: true })
+      .eq('workspace_id', ws.workspaceId).eq('status', 'active'),
+    admin.from('workspace_invites').select('id', { count: 'exact', head: true })
+      .eq('workspace_id', ws.workspaceId).eq('status', 'pending'),
+  ])
+  const seatsUsed = (activeCountRes.count ?? 0) + (pendingCountRes.count ?? 0)
+  if (seatsUsed >= seatLimit) {
+    return NextResponse.json({
+      error: seatLimit <= 1
+        ? 'O plano atual não inclui o módulo Equipe. Faça upgrade para o Pro para convidar gente.'
+        : `Limite de assentos do plano atingido (${seatLimit}). Remova alguém ou faça upgrade para convidar mais gente.`,
+    }, { status: 403 })
+  }
+
   const body = await req.json().catch(() => ({} as Record<string, unknown>))
   const email = String(body.email ?? '').trim().toLowerCase()
   const role  = body.role === 'admin' ? 'admin' : 'member'
   if (!EMAIL_RE.test(email)) {
     return NextResponse.json({ error: 'Email inválido.' }, { status: 400 })
   }
-
-  const admin = createAdminClient()
 
   // Já é membro ativo deste workspace?
   const { data: prof } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()

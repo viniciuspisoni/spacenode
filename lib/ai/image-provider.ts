@@ -20,12 +20,13 @@
 //
 // Overrides de modelo (env tem precedência sobre o default; troca por env se o
 // id mudar no Vertex):
-//   GCP_IMAGE_MODEL_NANO_BANANA     (default gemini-2.5-flash-image)
+//   GCP_IMAGE_MODEL_NANO_BANANA     (default gemini-2.5-flash-image; aposentado em
+//                                    15/03/2027 e sem chamador desde 03/12/2026)
 //   GCP_IMAGE_MODEL_NANO_BANANA_2   (default gemini-3.1-flash-image)
 //   GCP_IMAGE_MODEL_NANO_BANANA_PRO (default gemini-3-pro-image)
-// ATENÇÃO: no Vertex os Gemini 3 Image são GA (SEM -preview) — os aliases
-// -preview dão 404 neste projeto. É o OPOSTO da API direta do Google
-// (lib/ai/google/editImage.ts), onde o id válido hoje ainda é -preview.
+// ATENÇÃO: os Gemini 3 Image são GA (SEM -preview): no Vertex os aliases
+// -preview dão 404, e na API direta foram desligados em 25/06/2026
+// (lib/ai/google/editImage.ts usa os IDs GA desde 03/12/2026).
 //
 // Contrato: cada call site passa o MESMO falInput que já enviava pra FAL
 // (prompt, image_urls, resolution, num_images, output_format, seed e — nos
@@ -308,8 +309,24 @@ export function seedreamRoute(): 'ark' | 'fal' {
 }
 
 /** A ModelArk só atende o endpoint Seedream, e só com a rota ligada E chave presente. */
+/** Seedream 5.5 (Antares 3.0 do Renderizar 3.0). Na ModelArk é outro modelo,
+ *  mesma API e mesma região do Pro. */
+export const SEEDREAM_55_FAL_ENDPOINT = 'bytedance/seedream/v5.5/edit'
+const ARK_DEFAULT_SEEDREAM_55_MODEL = 'dola-seedream-5-5-261028'
+
+/** Modelo da ModelArk para o endpoint FAL, ou null quando a rota direta não
+ *  vale para ele. Os dois Seedream obedecem ao mesmo SEEDREAM_ROUTE=ark. */
+function arkModelFor(falEndpoint: string): string | null {
+  if (seedreamRoute() !== 'ark' || !process.env.ARK_API_KEY?.trim()) return null
+  if (falEndpoint === SEEDREAM_FAL_ENDPOINT) return arkModel()
+  if (falEndpoint === SEEDREAM_55_FAL_ENDPOINT) {
+    return process.env.ARK_SEEDREAM_55_MODEL?.trim() || ARK_DEFAULT_SEEDREAM_55_MODEL
+  }
+  return null
+}
+
 function arkAvailableFor(falEndpoint: string): boolean {
-  return falEndpoint === SEEDREAM_FAL_ENDPOINT && seedreamRoute() === 'ark' && !!process.env.ARK_API_KEY?.trim()
+  return arkModelFor(falEndpoint) !== null
 }
 
 function arkModel(): string {
@@ -375,6 +392,15 @@ function gcpModelFor(falEndpoint: string): GcpModelMapping | null {
         supportsInputMediaResolution: true,
         supportsThinking: false,
       }
+    case 'google/nano-banana-2.1/edit':
+      // Nano Banana 2.1 (Quasar 3.0 do Renderizar 3.0). GA no Vertex desde
+      // 06/10/2026 com este id. Thinking fica de fora: o 3.0 não usa o knob.
+      return {
+        model: envModel('GCP_IMAGE_MODEL_NANO_BANANA_21', 'gemini-nano-banana-2.1'),
+        supportsImageSize: true,
+        supportsInputMediaResolution: true,
+        supportsThinking: false,
+      }
     default:
       return null
   }
@@ -425,7 +451,8 @@ function parseFalInput(falInput: Record<string, unknown>): ParsedFalInput {
   const rawNum = Number(falInput.num_images)
   const numImages = Number.isFinite(rawNum) && rawNum >= 1 ? Math.min(Math.floor(rawNum), 4) : 1
   const seed = typeof falInput.seed === 'number' ? falInput.seed : undefined
-  const aspectRatio = typeof falInput.aspect_ratio === 'string' ? falInput.aspect_ratio : null
+  // 'auto' é da FAL (segue a entrada); no Gemini o padrão já é seguir a entrada.
+  const aspectRatio = typeof falInput.aspect_ratio === 'string' && falInput.aspect_ratio !== 'auto' ? falInput.aspect_ratio : null
   const rawThinking = typeof falInput.thinking_level === 'string' ? falInput.thinking_level.toLowerCase() : null
   const thinkingLevel =
     rawThinking === 'minimal' || rawThinking === 'low' || rawThinking === 'medium' || rawThinking === 'high'
@@ -775,6 +802,7 @@ interface ArkImagesResponse {
 }
 
 async function arkGenerateOnce(
+  model: string,
   prompt: string,
   imageUrls: string[],
   size: string,
@@ -782,7 +810,7 @@ async function arkGenerateOnce(
 ): Promise<{ buffer: Buffer; mime: string; requestId: string | null }> {
   const key = process.env.ARK_API_KEY?.trim() ?? ''
   const body: Record<string, unknown> = {
-    model: arkModel(),
+    model,
     prompt,
     // Ordem preservada (âncora primeiro, depois amostras/edge map) — os papéis
     // já vão no texto do prompt, como no caminho FAL.
@@ -844,6 +872,9 @@ async function generateViaArk(args: GenerateImageArgs, budgetMs: number): Promis
   const parsed = parseFalInput(args.falInput)
   if (!parsed.prompt) throw new Error('falInput sem prompt — nada pra enviar à ModelArk')
   const size = arkSizeFrom(args.falInput.image_size)
+  const model = arkModelFor(args.falEndpoint) ?? arkModel()
+  // A tabela de custo da ark é a do 5.0 Pro; para o 5.5 o custo fica sem registro.
+  const isPro = args.falEndpoint === SEEDREAM_FAL_ENDPOINT
 
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), budgetMs)
@@ -852,10 +883,10 @@ async function generateViaArk(args: GenerateImageArgs, budgetMs: number): Promis
     generated = await Promise.race([
       // num_images > 1 não existe nos call sites (sempre 1); N chamadas cobrem o contrato.
       Promise.all(Array.from({ length: parsed.numImages }, () => observeCall(args.observe,
-        { provider: 'ark', endpoint: arkModel(), context: args.context },
-        () => arkGenerateOnce(parsed.prompt, parsed.imageUrls, size, ctrl.signal), result => {
+        { provider: 'ark', endpoint: model, context: args.context },
+        () => arkGenerateOnce(model, parsed.prompt, parsed.imageUrls, size, ctrl.signal), result => {
           const dims = imageDims(result.buffer)
-          return { requestId: result.requestId, usd: dims.width && dims.height ? callCostUsd({ provider: 'ark', outputPixels: dims.width * dims.height, inputImages: parsed.imageUrls.length }) : null }
+          return { requestId: result.requestId, usd: isPro && dims.width && dims.height ? callCostUsd({ provider: 'ark', outputPixels: dims.width * dims.height, inputImages: parsed.imageUrls.length }) : null }
         }))),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new ImageProviderTimeoutError('ark', args.falEndpoint, budgetMs)), budgetMs),
@@ -876,7 +907,7 @@ async function generateViaArk(args: GenerateImageArgs, budgetMs: number): Promis
       : `data:${g.mime};base64,${g.buffer.toString('base64')}`
     images.push({ url, width: dims.width, height: dims.height })
   }
-  return { images, providerModel: arkModel(), requestId: generated[0]?.requestId ?? null }
+  return { images, providerModel: model, requestId: generated[0]?.requestId ?? null }
 }
 
 // ── Entrada única ─────────────────────────────────────────────────────────────
@@ -904,7 +935,7 @@ export async function generateImage(args: GenerateImageArgs): Promise<GenerateIm
       args.timeoutMs - ARK_HEDGE_MS >= FAL_FALLBACK_MIN_MS
       ? ARK_HEDGE_MS
       : 0
-    console.log(`[image-provider] ${args.context} → ark model=${arkModel()} budget=${Math.round(arkBudget / 1000)}s fallback=${fallback ? 'fal' : 'none'}${hedgeMs ? ` hedge=${Math.round(hedgeMs / 1000)}s` : ''}`)
+    console.log(`[image-provider] ${args.context} → ark model=${arkModelFor(args.falEndpoint)} budget=${Math.round(arkBudget / 1000)}s fallback=${fallback ? 'fal' : 'none'}${hedgeMs ? ` hedge=${Math.round(hedgeMs / 1000)}s` : ''}`)
     const remainingBudget = () => Math.max(FAL_FALLBACK_MIN_MS, args.timeoutMs - (Date.now() - startedAt))
     const outcome = await new Promise<{ core: CoreResult; winner: 'ark' | 'fal'; hedged: boolean; primaryError: string | null }>((resolve, reject) => {
       let settled = false

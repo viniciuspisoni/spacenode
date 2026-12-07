@@ -3,10 +3,13 @@
 // Quatro motores com nome de estrela + "3.0" (decisão do dono, 02/12/2026),
 // todos vindos do bench (tests/bench3, rótulos do dono 27/11–02/12, luz
 // corrigida, 10 prints rotulados):
-//   • Rigel 3.0   = MAI-Image-2.7 Flash, 2 opções por clique (base + v2).
-//                   Com as duas juntas todo print teve ao menos 1 render bom.
+//   • Rigel 3.0   = MAI-Image-2.7 Flash, 1 opção (v2). Era base + v2 até
+//                   03/12; o dono cortou para uma imagem só, pelo custo. No A/B
+//                   cego (data/ab-v2) a v2 passou em 8/10 e a base em 6/10.
 //   • Antares 3.0 = Seedream 5.5, 1 opção (base). 9/10.
-//   • Altair 3.0  = Nano Banana 2.1, 1 opção (v2). 9/10; a 2ª opção não somava.
+//   • Quasar 3.0  = Nano Banana 2.1, 1 opção (base). Bench: base 8/10, v2 9/10,
+//                   mas o dono preferiu a base 7×3; no 1º teste logado (03/12)
+//                   a v2 mudou enquadramento e objeto → base desde 03/12.
 //   • Sirius 3.0  = MAI-Image-2.7, 1 opção. Líder do bench (9/10).
 // Os motores antigos (Vega, Pulsar, Quasar, Orion) seguem no Renderizar
 // clássico (/app/generate), fora deste catálogo.
@@ -68,9 +71,12 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     falEndpoint: 'microsoft/mai-image-2.7/flash/edit',
     dbEngine: 'mai27flash',
     promptProfile: 'orion',
-    variants: ['base', 'v2'],
-    // 2 × US$ 0,045 + leitura ≈ US$ 0,091 → 17,6 → 20 nodes no total.
-    nodes: nodesFor(0.045, 2),
+    // Só a v2 (sem arestas do SketchUp, luz natural contida, nada de objeto
+    // novo): no A/B cego do dono, 8/10 aprovados contra 6/10 da base, e
+    // preferida em 5 prints contra 4 (1 empate). Ver tests/bench3/data/ab-v2.
+    variants: ['v2'],
+    // US$ 0,045 + leitura ≈ US$ 0,046 → 8,9 → 10 nodes.
+    nodes: nodesFor(0.045, 1),
     estUsdPerOption: 0.045,
     params: MAI_PARAMS,
   },
@@ -87,13 +93,15 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     estUsdPerOption: 0.0525,
     params: { image_size: 'auto_2K', output_format: 'png', num_images: 1 },
   },
+  // Chamado de Altair 3.0 até 03/12, quando o dono trocou para Quasar 3.0.
+  // O id interno segue 'altair': está gravado em renders.config_snapshot.engine3.
   altair: {
     id: 'altair',
-    name: 'Altair 3.0',
+    name: 'Quasar 3.0',
     falEndpoint: 'google/nano-banana-2.1/edit',
     dbEngine: 'nb21',
     promptProfile: 'pulsar',
-    variants: ['v2'],
+    variants: ['base'],
     // fal: ~US$ 0,062 em 2K (+ leitura) → 12,2 → 15 nodes.
     nodes: nodesFor(0.062, 1),
     estUsdPerOption: 0.062,

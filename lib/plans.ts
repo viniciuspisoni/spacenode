@@ -47,6 +47,11 @@ export interface Plan {
    * white-label) até cancelar ou trocar. Nada é removido do Stripe.
    */
   legacy?: boolean
+  /**
+   * Assentos do módulo Equipe (dono + convidados). Ausente = plano sem Equipe
+   * (só o dono, sem convite). Decisão 2026-09-22: a partir do Pro.
+   */
+  seats?: number
 }
 
 export const PLANS: Plan[] = [
@@ -83,6 +88,7 @@ export const PLANS: Plan[] = [
     description:        'Profissional autônomo em produção',
     recommended:        true,
     cta:                'Começar com Pro',
+    seats:              2,
   },
   {
     id:                 'studio',
@@ -94,6 +100,7 @@ export const PLANS: Plan[] = [
     description:        'Escritório com volume e equipe',
     recommended:        false,
     cta:                'Começar com Studio',
+    seats:              5,
   },
   {
     id:                 'office',
@@ -143,6 +150,46 @@ export function isSellablePlanId(value: unknown): value is SellablePlanId {
  */
 export function recommendPlan(nodesNeeded: number): Plan {
   return SELLABLE_PLANS.find(p => p.nodes >= nodesNeeded) ?? SELLABLE_PLANS[SELLABLE_PLANS.length - 1]
+}
+
+/**
+ * Assentos do módulo Equipe pro plano do dono do workspace (dono + convidados).
+ * 1 = sem Equipe (só o dono). Aceita qualquer string de `profiles.plan`.
+ */
+export function getSeatLimit(planId: string | null | undefined): number {
+  return getPlanById(planId as PlanId)?.seats ?? 1
+}
+
+/**
+ * O módulo Equipe existe para este workspace? Só do Pro em diante (dono,
+ * 05/12/2026). Conta o plano do DONO do workspace, porque os membros consomem
+ * a bolsa dele. Pro e Studio diferem no número de assentos.
+ */
+export function hasTeamModule(planId: string | null | undefined): boolean {
+  return getSeatLimit(planId) > 1
+}
+
+/**
+ * Link do cliente com senha e validade escolhida (Pro em diante). Os planos
+ * abaixo continuam com o link aberto de 90 dias. Office (legado) mantém, por
+ * ser acima do Pro.
+ */
+export function hasClientLinkControls(planId: string | null | undefined): boolean {
+  return planId === 'pro' || planId === 'studio' || planId === 'office'
+}
+
+/**
+ * White-label: tira o "criado com spacenode" do link do cliente (Pro em
+ * diante). Vale na gravação (PUT /api/users/me/identity) e na leitura do link
+ * público — quem desce de plano volta a mostrar a atribuição.
+ */
+export function hasWhiteLabel(planId: string | null | undefined): boolean {
+  return planId === 'pro' || planId === 'studio' || planId === 'office'
+}
+
+/** Cota mensal de nodes por membro da Equipe (Studio; Office legado mantém). */
+export function hasMemberQuotas(planId: string | null | undefined): boolean {
+  return planId === 'studio' || planId === 'office'
 }
 
 /**

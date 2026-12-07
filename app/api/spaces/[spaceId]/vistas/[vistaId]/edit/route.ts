@@ -7,6 +7,7 @@
 // em image_edit_attempts (project_id = space). Prompt enriquecido com o DNA do
 // Space. Premium só com opt-in explícito (body.premium).
 
+import { debitRefusalMessage, debitRefusalCode } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -247,9 +248,9 @@ export async function POST(
       })
       if (debitErr) {
         if (debitErr.code === 'P0001') {
-          await failAttempt('insufficient_balance')
+          await failAttempt(debitRefusalCode(debitErr))
           return NextResponse.json(
-            { error: 'insufficient_balance', required: routing.costNodes, message: 'Saldo insuficiente' },
+            { error: debitRefusalCode(debitErr), required: routing.costNodes, message: debitRefusalMessage(debitErr, 'Saldo insuficiente') },
             { status: 402 },
           )
         }

@@ -1,7 +1,8 @@
 // lib/ai/fal/editImage.ts
 //
-// Fallback OPCIONAL do Editar V3: edição via FAL nano-banana/edit (mesma família
-// Gemini Flash Image, publicamente acessível). NÃO é o fluxo principal — só é
+// Fallback OPCIONAL do Editar V3: edição via FAL nano-banana-2/edit (Gemini 3.1
+// Flash Image; até 03/12/2026 era o nano-banana/edit, o Nano Banana 1, que o
+// Google aposenta em 15/03/2027). NÃO é o fluxo principal — só é
 // chamado quando a API Google falha E o fallback está ligado (EDIT_V3_FAL_FALLBACK).
 //
 // A máscara vai como 2ª imagem (não é máscara real em pixel); a preservação fora
@@ -11,7 +12,7 @@
 
 import { fal } from '@fal-ai/client'
 
-const FAL_ENDPOINT = 'fal-ai/nano-banana/edit'
+const FAL_ENDPOINT = 'fal-ai/nano-banana-2/edit'
 
 export type FalEditErrorKind = 'config' | 'api' | 'timeout' | 'no_output'
 
@@ -56,7 +57,7 @@ interface FalNBOutput {
   images?: { url?: string }[]
 }
 
-/** Edita a imagem via FAL nano-banana/edit. Lança FalEditError em qualquer falha. */
+/** Edita a imagem via FAL nano-banana-2/edit. Lança FalEditError em qualquer falha. */
 export async function editImageWithFal(input: FalEditImageInput): Promise<FalEditImageOutput> {
   ensureConfigured()
   const startedAt = Date.now()

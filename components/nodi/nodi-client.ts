@@ -127,7 +127,11 @@ export function chatV2(input: {
 export function executeIntent(intentToken: string) {
   return call<{
     outputUrl: string
+    /** Todas as imagens (motor 3.0 com mais de uma variante entrega mais de uma). Ausente em servidor antigo. */
+    outputUrls?: string[]
     renderId: string | null
+    /** render (clássico), render3 (Renderizar 3.0) ou upscale3 (Ampliar 3.0) */
+    kind?: 'render' | 'render3' | 'upscale3'
     cost: number
     review: NodiV2Answer['review'] | null
   }>('/api/nodi/v3/execute', {

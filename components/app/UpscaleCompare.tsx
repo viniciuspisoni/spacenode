@@ -50,6 +50,11 @@ export default function UpscaleCompare({
 }: UpscaleCompareProps) {
   const [zoom, setZoom] = useState<Zoom>('fit')
   const [pos,  setPos]  = useState(50)
+  // Um 8K leva segundos para chegar: sem aviso, o lado "depois" fica
+  // vazio ou pintado pela metade e parece falha. Guardado pela URL, não por
+  // flag, para um resultado novo voltar a mostrar o aviso sozinho.
+  const [loadedAfter, setLoadedAfter] = useState<string | null>(null)
+  const afterLoading = loadedAfter !== afterUrl
   const [pan,  setPan]  = useState({ x: 0.5, y: 0.5 })   // 0..1, centro da janela
 
   const frameRef  = useRef<HTMLDivElement>(null)
@@ -160,7 +165,8 @@ export default function UpscaleCompare({
         {/* Resultado no fundo, original por cima recortado pela cortina: assim
             o que aparece à esquerda da linha é o "antes". */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={afterUrl} alt={afterLabel} draggable={false} style={layer} />
+        <img src={afterUrl} alt={afterLabel} draggable={false} style={layer} decoding="async"
+          onLoad={() => setLoadedAfter(afterUrl)} onError={() => setLoadedAfter(afterUrl)} />
         <div style={{ position: 'absolute', inset: 0, clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={beforeUrl} alt={beforeLabel} draggable={false} style={layer} />
@@ -189,6 +195,16 @@ export default function UpscaleCompare({
 
         <span style={cornerLabel('left')}>{beforeLabel}</span>
         <span style={cornerLabel('right')}>{afterLabel}</span>
+
+        {afterLoading && (
+          <div role="status" style={{
+            position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)',
+            fontSize: 11, color: 'rgba(255,255,255,0.92)', background: 'rgba(0,0,0,0.55)',
+            padding: '4px 10px', borderRadius: 999, pointerEvents: 'none', whiteSpace: 'nowrap',
+          }}>
+            Carregando a imagem em tamanho real…
+          </div>
+        )}
       </div>
 
       {/* Controle de zoom: some quando não há 1:1 possível. */}

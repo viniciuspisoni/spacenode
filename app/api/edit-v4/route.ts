@@ -1,3 +1,4 @@
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { observeApiCall } from '@/lib/costs/observe'
 // POST /api/edit-v4 — a rota do Editar V4 (motor Seedream 5.0 Pro).
 //
@@ -316,7 +317,7 @@ export async function POST(req: NextRequest) {
         console.error('[edit-v4] débito falhou depois do sucesso:', debitErr.message)
         return NextResponse.json(
           {
-            error: status === 402 ? 'Saldo insuficiente.' : 'Não foi possível concluir a cobrança.',
+            error: status === 402 ? debitRefusalMessage(debitErr, 'Saldo insuficiente.') : 'Não foi possível concluir a cobrança.',
             charge: { simulated: false, debited: false },
           },
           { status },

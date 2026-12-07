@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, type CSSProperties, type ReactNode } 
 import { useRouter } from 'next/navigation'
 import { Sheet } from '@/components/app/glass'
 import { RenderFeedback } from '@/components/app/RenderFeedback'
+import { TeamReviewPanel } from '@/components/history/TeamReviewPanel'
 import {
   normalizeGeneration,
   authorInitials,
@@ -12,6 +13,7 @@ import {
   type GenerationDetail,
   type GenerationKind,
 } from '@/lib/history/generation-detail'
+import { downloadHref as buildDownloadHref } from '@/lib/history/download'
 
 // ── "Detalhes da geração" ──────────────────────────────────────────────────────
 //
@@ -79,9 +81,10 @@ export function GenerationDetailDrawer({ kind, id, onClose }: Props) {
 
   const d = detail
 
-  const downloadHref = d?.imageUrl
-    ? `/api/download?url=${encodeURIComponent(d.imageUrl)}&filename=${encodeURIComponent(`spacenode-${d.moduleLabel.toLowerCase()}-${d.id.slice(0, 8)}.${d.isVideo ? 'mp4' : 'jpg'}`)}`
-    : null
+  // A extensão sai da URL: o Ampliar 3.0 entrega PNG em desenho técnico e o
+  // master do Renderizar pode ser PNG — "spacenode-….jpg" com PNG dentro abria
+  // errado em alguns visualizadores.
+  const downloadHref = d ? buildDownloadHref(d.imageUrl, d.moduleLabel, d.id, d.isVideo) : null
 
   // Diagnóstico técnico existe apenas para admin/suporte — para usuário comum
   // a API nem envia esses dados (technicalLog chega null).
@@ -166,7 +169,10 @@ export function GenerationDetailDrawer({ kind, id, onClose }: Props) {
                 )}
               </div>
 
-              {kind === 'render' && d.moduleLabel === 'Renderizar' && d.status === 'completed' && (
+              {/* Revisão da Equipe (Pro em diante, escritório com 2+ pessoas). */}
+              {!['failed', 'processing', 'pending', 'refunded'].includes(d.status) && <TeamReviewPanel key={`${kind}:${d.id}`} kind={kind} id={d.id} />}
+
+              {kind === 'render' && d.moduleLabel.startsWith('Renderizar') && d.status === 'completed' && (
                 <RenderFeedback key={d.id} renderId={d.id} />
               )}
 

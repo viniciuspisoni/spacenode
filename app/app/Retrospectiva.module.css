@@ -1,0 +1,435 @@
+/* Retrospectiva do ano: cartões no formato de stories (o "Wrapped"), na identidade do
+   3.0 (referência: components/landing3/Lp3.module.css). Sempre escura, como a LP: é um
+   momento de marca, não uma tela de trabalho, e vai num portal fora do .page do
+   dashboard (não herda o tema claro). O azul aparece como fundo de um cartão inteiro
+   e no traço que cresce, nunca em texto pequeno. Tamanhos em cqi do cartão: o mesmo
+   desenho serve no cartão 9:16 do desktop e na tela cheia do celular. */
+.dialog {
+  --bg: #000;
+  --ink: #f5f5f3;
+  --mute: #8b8b86;
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.4);
+  --blue: var(--color-azul-destaques, #4d6685);
+  --retro-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.dialog[open] {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+  animation: dialogIn 0.45s var(--retro-ease) both;
+}
+.dialog:focus { outline: none; }
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.dialog ::selection { background: var(--blue); color: #fff; }
+.dialog a:focus-visible,
+.dialog button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@keyframes dialogIn {
+  from { opacity: 0; transform: scale(0.98); }
+}
+
+/* ── Setas do desktop ────────────────────────────── */
+.nav {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+  transition: border-color 0.2s, opacity 0.2s;
+}
+.nav:hover:not(:disabled) { border-color: var(--ink); }
+.nav:disabled { opacity: 0.2; cursor: default; }
+.navPrev { justify-self: end; }
+.navNext { justify-self: start; }
+
+/* ── Cartão ──────────────────────────────────────── */
+.stage {
+  position: relative;
+  container: retro / inline-size;
+  height: min(860px, calc(100dvh - 48px));
+  aspect-ratio: 9 / 16;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line), 0 40px 120px rgba(0, 0, 0, 0.6);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.stage img { -webkit-user-drag: none; }
+
+.top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  padding: 14px 14px 28px;
+  pointer-events: none;
+}
+.top button { pointer-events: auto; }
+/* Sobre a foto, uma sombra para a barra e os botões continuarem legíveis. */
+.stage[data-card='first'] .top {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.5), transparent);
+}
+
+.segs { display: flex; gap: 4px; }
+.seg {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+}
+.segFull,
+.segRun {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform-origin: left;
+}
+/* A duração vem inline (uma por cartão); o fim da animação avança o cartão. */
+.segRun { animation: seg linear both; }
+@keyframes seg {
+  from { transform: scaleX(0); }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-left: 2px;
+}
+.brand {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.brand span { margin-left: 8px; font-weight: 500; color: rgba(255, 255, 255, 0.72); }
+.controls { display: flex; gap: 2px; }
+.icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.icon[hidden] { display: none; }
+.icon:hover { background: rgba(255, 255, 255, 0.12); }
+.icon svg { width: 16px; height: 16px; }
+
+.card { position: absolute; inset: 0; }
+.body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  padding: 92px 7cqi 8cqi;
+}
+.bodySplit { justify-content: space-between; gap: 6cqi; }
+.blue {
+  --mute: rgba(255, 255, 255, 0.8);
+  --line: rgba(255, 255, 255, 0.22);
+  background: var(--blue);
+}
+
+/* ── Tipografia ──────────────────────────────────── */
+.eyebrow {
+  margin: 0 0 3cqi;
+  font-size: max(11px, 2.7cqi);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.title {
+  margin: 0;
+  font-size: 9.4cqi;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.title > span { display: block; }
+.titleMute {
+  margin-top: 2.4cqi;
+  font-size: 6cqi;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  color: var(--mute);
+}
+.note {
+  margin: 4.4cqi 0 0;
+  font-size: max(13px, 3.6cqi);
+  line-height: 1.4;
+  color: var(--mute);
+}
+/* Ano (ou "3.0") gigante no alto, com o traço azul crescendo por baixo. */
+.yearMark {
+  position: relative;
+  display: flex;
+  margin: 0 0 0 -1.4cqi;
+  padding-bottom: 5cqi;
+  font-size: 35cqi;
+  font-weight: 600;
+  line-height: 0.82;
+  letter-spacing: -0.07em;
+}
+.yearMark span { display: inline-block; }
+.rule {
+  position: absolute;
+  left: 1.4cqi;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--blue);
+  transform-origin: left;
+  animation: grow 1s var(--retro-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.huge {
+  margin: 0 0 1cqi -0.8cqi;
+  font-size: min(30cqi, calc(88cqi / (var(--len, 3) * 0.6)));
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Entradas ────────────────────────────────────── */
+.in {
+  animation: up 0.8s var(--retro-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.yearMark .in { animation-name: upBig; animation-duration: 0.9s; }
+@keyframes up {
+  from { opacity: 0; transform: translateY(24px); }
+}
+@keyframes upBig {
+  from { opacity: 0; transform: translateY(45%); }
+}
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+/* Segurar o cartão congela tudo, não só a barra. */
+.stage[data-paused] .card,
+.stage[data-paused] .card * { animation-play-state: paused; }
+
+/* ── Primeiro render ─────────────────────────────── */
+.cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: drift 7s linear both;
+}
+.coverShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.88) 100%);
+}
+.stage[data-card='first'] .eyebrow { color: rgba(255, 255, 255, 0.78); }
+.stage[data-card='first'] .titleMute { color: rgba(255, 255, 255, 0.78); }
+@keyframes drift {
+  from { transform: scale(1.12); }
+  to { transform: scale(1); }
+}
+
+/* ── Total + mosaico ─────────────────────────────── */
+.mosaic {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.6cqi;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tile {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 1.6cqi;
+  background: #111;
+  animation: tile 0.7s var(--retro-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@keyframes tile {
+  from { opacity: 0; transform: scale(0.86); }
+}
+
+/* ── Mês (cartão azul) ───────────────────────────── */
+.bars {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 1.4cqi;
+  flex: 1;
+  max-height: 48%;
+}
+.barCol { display: flex; flex-direction: column; gap: 1.8cqi; min-height: 0; }
+.barTrack { position: relative; flex: 1; }
+.barTrack i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0.8cqi 0.8cqi 0 0;
+  background: rgba(255, 255, 255, 0.3);
+  transform-origin: bottom;
+  animation: barUp 0.9s var(--retro-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.barTop .barTrack i { background: #fff; }
+.barCol b {
+  font-size: max(10px, 2.4cqi);
+  font-weight: 500;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.72);
+}
+.barTop b { color: #fff; }
+@keyframes barUp {
+  from { transform: scaleY(0); }
+}
+
+/* ── Ferramentas ─────────────────────────────────── */
+.tools {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.toolRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 9cqi 1fr auto;
+  align-items: baseline;
+  padding: 4cqi 0 4.4cqi;
+  border-bottom: 1px solid var(--line);
+}
+.toolN {
+  font-size: max(11px, 2.6cqi);
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.toolName,
+.toolCount {
+  font-size: 6.4cqi;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.toolCount { font-variant-numeric: tabular-nums; }
+.toolBar {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--mute);
+  transform-origin: left;
+  animation: grow 1s var(--retro-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.toolRow:first-child .toolBar { background: var(--ink); }
+
+/* ── Fecho ───────────────────────────────────────── */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4cqi 6cqi;
+  margin-top: 7cqi;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 24px;
+  border-radius: 999px;
+  background: #fff;
+  color: #000 !important;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.25s var(--retro-ease);
+}
+.cta:hover { transform: scale(1.04); }
+.linkCta {
+  padding: 0 0 3px;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.linkCta:hover { border-color: var(--ink); }
+
+/* ── Celular: o cartão vira a tela ───────────────── */
+@media (max-width: 600px) {
+  .dialog[open] { display: block; }
+  .nav { display: none; }
+  .stage {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .top { padding-top: max(12px, env(safe-area-inset-top)); }
+  .body { padding-bottom: max(8cqi, calc(env(safe-area-inset-bottom) + 20px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open],
+  .in,
+  .rule,
+  .cover,
+  .tile,
+  .barTrack i,
+  .toolBar { animation: none; }
+}

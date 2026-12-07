@@ -13,10 +13,18 @@
 //
 // thinkingBudget:0 e maxOutputTokens curtos: o loop é quem "pensa" (tools),
 // não o monólogo do modelo — segura custo e latência.
+//
+// NODI_V2_PROVIDER=gateway troca esta sessão pela do Vercel AI Gateway
+// (GPT-6 Luna / GPT-6.2 Sol, ./llm-gateway). Sem a flag, tudo segue no Gemini.
 
 import { GoogleGenAI, type Content, type Part } from '@google/genai'
+import { GEMINI_MODEL, geminiVertexLocation } from '@/lib/gemini'
+import { nodiV2Provider } from './flags'
+import { createGatewayNodiSession } from './llm-gateway'
 
-export const NODI_V2_DEFAULT_MODEL = 'gemini-2.5-flash'
+// Mesmo modelo de texto do resto do app (lib/gemini.ts). Era o gemini-2.5-flash,
+// fora do ciclo de vida desde 01/12/2026. NODI_V2_MODEL continua mandando.
+export const NODI_V2_DEFAULT_MODEL = GEMINI_MODEL
 
 export function nodiV2Model(): string {
   return (process.env.NODI_V2_MODEL ?? NODI_V2_DEFAULT_MODEL).trim()
@@ -41,14 +49,28 @@ export type LlmStep =
 export interface LlmUsage {
   inputTokens: number
   outputTokens: number
+  /** custo cobrado de verdade, quando o provedor informa em todas as chamadas (Gateway) */
+  costUsd?: number
 }
+
+/** Nível do modelo: rápido para conversa e ferramentas, cérebro para planejar. */
+export type NodiV2Tier = 'fast' | 'brain'
 
 export interface NodiLlmSession {
   /** primeiro turno (mensagem montada pelo orquestrador) */
   start(userTurn: string, opts?: { imageParts?: Part[] }): Promise<LlmStep>
-  /** devolve os resultados das tools e recebe o próximo passo */
-  continueWithToolResults(results: { call: LlmToolCall; output: unknown }[]): Promise<LlmStep>
+  /**
+   * Devolve os resultados das tools e recebe o próximo passo. `final` pede
+   * resposta em texto, sem novas tools (último passo ou orçamento esgotado).
+   * A sessão do Gemini ignora `final` e mantém o comportamento de antes.
+   */
+  continueWithToolResults(
+    results: { call: LlmToolCall; output: unknown }[],
+    opts?: { final?: boolean },
+  ): Promise<LlmStep>
   usage(): LlmUsage
+  /** modelo que respondeu (telemetria) */
+  modelId(): string
 }
 
 let _client: GoogleGenAI | null = null
@@ -62,7 +84,9 @@ function client(): GoogleGenAI {
     // Mesmos envs do image-provider/Veo (conta GCP própria): projeto + região
     // + credencial (JSON inline na Vercel, ou ADC via GOOGLE_APPLICATION_CREDENTIALS).
     const project = process.env.GOOGLE_VERTEX_PROJECT?.trim()
-    const location = process.env.GOOGLE_VERTEX_LOCATION?.trim() || 'us-central1'
+    // Região do modelo de texto (os 3.x só existem no endpoint global), não a
+    // GOOGLE_VERTEX_LOCATION das imagens.
+    const location = geminiVertexLocation(nodiV2Model())
     if (!project) throw new Error('NODI_V2_USE_VERTEX=1 sem GOOGLE_VERTEX_PROJECT')
     const credsJson = process.env.GOOGLE_VERTEX_CREDENTIALS_JSON
     _client = new GoogleGenAI({
@@ -105,9 +129,16 @@ export interface CreateSessionOpts {
   turnTimeoutMs: number
   temperature?: number
   model?: string
+  /** só a sessão do Gateway usa: escolhe Luna (fast) ou Sol (brain) */
+  tier?: NodiV2Tier
 }
 
+/** Sessão do provedor configurado: Gemini (padrão) ou AI Gateway (NODI_V2_PROVIDER=gateway). */
 export function createNodiLlmSession(opts: CreateSessionOpts): NodiLlmSession {
+  return nodiV2Provider() === 'gateway' ? createGatewayNodiSession(opts) : createGeminiNodiSession(opts)
+}
+
+export function createGeminiNodiSession(opts: CreateSessionOpts): NodiLlmSession {
   const model = opts.model ?? nodiV2Model()
   const contents: Content[] = []
   const usage: LlmUsage = { inputTokens: 0, outputTokens: 0 }
@@ -170,5 +201,6 @@ export function createNodiLlmSession(opts: CreateSessionOpts): NodiLlmSession {
       return generate()
     },
     usage: () => ({ ...usage }),
+    modelId: () => model,
   }
 }

@@ -401,7 +401,9 @@ a.spn-glass--raised:focus-visible {
   .spn-ambient-img { display: none; }
 }
 
-/* Escopo de PÁGINA em vidro — a landing e a página do plugin (/sketchup).
+/* Escopo de PÁGINA em vidro — a landing. (A página do plugin, /sketchup,
+   dividia esta regra até 03/12/2026; agora segue a identidade da LP do 3.0,
+   em components/sketchup/SketchUpLanding.module.css, sem vidro.)
    Dois desvios dos tokens compartilhados, os dois pela mesma razão —
    ESCALA. No plugin, TODO texto fica sobre vidro, e o vidro já escurece o
    papel de parede embaixo dele. Numa página, títulos, subtítulos e
@@ -416,12 +418,8 @@ a.spn-glass--raised:focus-visible {
    - --color-text-tertiary sobe de #8a8f97 para #9a9aa0. #8a8f97 dá 3,8:1
      mesmo sobre preto puro: não alcança AA em fundo NENHUM, e a landing
      usa terciário em texto corrido (legendas, microcopy, notas de plano).
-     #9a9aa0 dá 4,6:1 no pior ponto do papel de parede e 5,2:1 sobre vidro.
-
-   Os dois escopos dividem a regra de propósito: são a MESMA superfície, e
-   um valor que drife num só reabre o buraco de contraste no outro. */
-.spn-landing,
-.spn-skpage {
+     #9a9aa0 dá 4,6:1 no pior ponto do papel de parede e 5,2:1 sobre vidro. */
+.spn-landing {
   --ambient-opacity: 0.16;
   --color-text-tertiary: #9a9aa0;
   --color-text-quaternary: #5a5a5e;
@@ -615,7 +613,7 @@ a.spn-glass--raised:focus-visible {
 
 /* ── Guia da primeira imagem (/app/generate) ──────────────────────────────────
    Régua de 3 passos que acompanha o estado real da geração. Mesma linguagem
-   dos passos 01/02/03 do dashboard (spn-dash-step); verde só no concluído. */
+   da numeração 01/02/03 do dashboard; verde só no concluído. */
 .spn-guide {
   border: 0.5px solid var(--color-border-strong);
   border-radius: 14px;
@@ -699,6 +697,15 @@ a.spn-glass--raised:focus-visible {
   height: 0.5px;
   background: var(--color-border-strong);
   flex-shrink: 0;
+}
+/* Celular: a régua cabe numa linha — só o passo aceso mostra o nome. Os
+   outros nomes saem da tela, mas seguem para o leitor de tela. */
+@media (max-width: 560px) {
+  .spn-guide-steps, .spn-guide-step { gap: 6px; }
+  .spn-guide-sep { display: none; }
+  .spn-guide-step:not(.spn-guide-step--active) .spn-guide-step-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
 }
 .spn-guide-close {
   display: flex;
@@ -1044,599 +1051,6 @@ a.spn-glass--raised:focus-visible {
   .spn-retocar-tabs::-webkit-scrollbar {
     display: none;
   }
-}
-
-/* ════════════════════════════════════════════════════════════════════════════
-   Dashboard (/app) — central de projetos do atelier: premium, minimalista, dark.
-   Server Component: toda a interatividade é CSS (:hover), sem JS de cliente.
-   ════════════════════════════════════════════════════════════════════════════ */
-
-/* ── Topo: saudação + CTA principal ── */
-.spn-dash-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-  padding-top: 44px;
-}
-.spn-dash-head-greeting {
-  font-size: 30px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-}
-.spn-dash-head-sub {
-  font-size: 13.5px;
-  color: var(--color-text-tertiary);
-  letter-spacing: -0.01em;
-  line-height: 1.5;
-  margin-top: 7px;
-}
-.spn-dash-head-actions {
-  display: flex;
-  gap: 10px;
-  flex-shrink: 0;
-}
-/* Ação secundária do topo (Novo Space): mesma pílula do CTA, peso de ghost.
-   Sem isso o .spn-ghost entra com 34px de altura e raio de 12px ao lado de uma
-   pílula de 35px — a diferença lê como desalinhamento, não como hierarquia. */
-.spn-ghost.spn-dash-ghost {
-  height: auto;
-  padding: 11px 18px;
-  border-radius: var(--radius-full);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  letter-spacing: -0.015em;
-  text-decoration: none;
-  flex-shrink: 0;
-}
-/* O CTA do topo é o .spn-cta do contrato — cor, sombra e reação ao toque
-   vêm de lá. Aqui fica só a geometria de pílula inline, que o dock não pede.
-   Seletor duplo porque .spn-cta é declarado bem depois neste arquivo: sem a
-   especificidade extra ele venceria a largura e o raio por ordem. */
-.spn-cta.spn-dash-cta {
-  width: auto;
-  min-height: 0;
-  padding: 11px 22px;
-  border-radius: var(--radius-full);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  text-decoration: none;
-}
-
-/* ── Cabeçalho de seção ── */
-.spn-dash-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.spn-dash-section-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-text-tertiary);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.spn-dash-section-link {
-  font-size: 12px;
-  color: var(--color-text-tertiary);
-  text-decoration: none;
-  letter-spacing: -0.01em;
-  transition: color 160ms ease;
-}
-.spn-dash-section-link:hover { color: var(--color-text-secondary); }
-
-/* ── Projetos: continuar de onde parou ── */
-.spn-dash-projects {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 14px;
-}
-/* Superfície e borda vêm de .spn-glass (no TSX). O hover NÃO translada mais:
-   translateY num elemento com backdrop-filter cria containing block e obriga
-   o borrão a ser reamostrado a cada frame. Borda + sombra dizem a mesma coisa
-   de graça. Repetimos as arestas internas de .spn-glass na sombra porque
-   box-shadow não acumula: declarar só a sombra externa apagaria o especular. */
-.spn-dash-project {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--r-card);
-  overflow: hidden;
-  text-decoration: none;
-  transition: border-color 200ms var(--ease), box-shadow 200ms var(--ease);
-}
-.spn-dash-project:hover {
-  border-color: var(--glass-line-strong);
-  box-shadow: inset 0 0.5px 0 var(--glass-spec), inset 0 -0.5px 0 var(--glass-shade), var(--shadow-float);
-}
-.spn-dash-project-thumb {
-  position: relative;
-  aspect-ratio: 16 / 10;
-  background: var(--color-preview-bg);
-  overflow: hidden;
-}
-.spn-dash-project-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 340ms ease;
-}
-.spn-dash-project:hover .spn-dash-project-thumb img { transform: scale(1.04); }
-.spn-dash-project-thumb-empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-text-quaternary);
-}
-.spn-dash-project-open {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  /* Sem backdrop-filter: o botão mora DENTRO de .spn-dash-project.spn-glass,
-     e filtro dentro de filtro só borra o borrão. O véu de --color-scrim
-     (0,55 de preto) já dá o contraste do ícone branco sobre a foto — e um
-     blur declarado aqui escaparia dos dois fallbacks de :277 e :286, que só
-     anulam .spn-glass/.spn-glass--chrome. */
-  background: var(--color-scrim);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 180ms ease, transform 180ms ease;
-}
-.spn-dash-project:hover .spn-dash-project-open {
-  opacity: 1;
-  transform: none;
-}
-.spn-dash-project-body {
-  padding: 13px 15px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.spn-dash-project-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  letter-spacing: -0.015em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.spn-dash-project-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-  letter-spacing: -0.005em;
-  white-space: nowrap;
-  overflow: hidden;
-}
-/* O "novo Space" continua sem vidro de propósito: é um lugar VAZIO, e vidro
-   é o material do que já existe. Mesmo tracejado do .spn-empty. */
-.spn-dash-project-new {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 180px;
-  padding: 24px;
-  border: 0.5px dashed var(--glass-line-strong);
-  border-radius: var(--r-card);
-  color: var(--color-text-tertiary);
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  transition: border-color 180ms var(--ease), color 180ms var(--ease), background 180ms var(--ease);
-}
-.spn-dash-project-new:hover {
-  border-color: var(--color-text-tertiary);
-  color: var(--color-text-secondary);
-  background: var(--color-chip);
-}
-
-/* ── Primeiro projeto (empty state premium) ── */
-.spn-dash-start {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 44px 32px 36px;
-  border-radius: var(--r-card);
-}
-.spn-dash-start-title {
-  font-size: 21px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-}
-.spn-dash-start-sub {
-  font-size: 13px;
-  color: var(--color-text-tertiary);
-  letter-spacing: -0.005em;
-  line-height: 1.6;
-  margin-top: 8px;
-  max-width: 420px;
-}
-.spn-dash-start-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 22px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-/* Altura casada com a do CTA ao lado (o .spn-ghost padrão tem 34px). */
-.spn-dash-start-actions .spn-ghost { height: 40px; border-radius: var(--radius-full); }
-.spn-dash-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  width: 100%;
-  max-width: 680px;
-  margin-top: 34px;
-}
-/* Passo 01/02/03 mora DENTRO do cartão de vidro: chip, não outro vidro —
-   empilhar backdrop-filter sobre backdrop-filter só borra o borrão. */
-.spn-dash-step {
-  padding: 16px 16px 15px;
-  background: var(--color-chip);
-  border: 0.5px solid var(--glass-line);
-  border-radius: var(--r-inner);
-  text-align: left;
-}
-.spn-dash-step-num {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--color-text-quaternary);
-  margin-bottom: 8px;
-}
-.spn-dash-step-title {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  letter-spacing: -0.01em;
-}
-.spn-dash-step-desc {
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-  line-height: 1.5;
-  margin-top: 4px;
-}
-
-/* ── Módulos (atalhos inteligentes) ── */
-.spn-dash-modules {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
-  gap: 10px;
-}
-/* Mesma regra do cartão de projeto: sem translate sobre vidro. O :active
-   ganha o encolhimento das outras peças do kit (.spn-pill, .spn-cta). */
-.spn-dash-module {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 14px;
-  border-radius: var(--r-card);
-  text-decoration: none;
-  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease), transform 180ms var(--ease);
-}
-.spn-dash-module:hover {
-  border-color: var(--glass-line-strong);
-  box-shadow: inset 0 0.5px 0 var(--glass-spec), inset 0 -0.5px 0 var(--glass-shade), var(--shadow-float);
-}
-.spn-dash-module:active { transform: scale(0.985); }
-.spn-dash-module-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--r-inner);
-  background: var(--color-chip);
-  color: var(--color-text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.spn-dash-module-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  letter-spacing: -0.015em;
-}
-.spn-dash-module-desc {
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-  letter-spacing: -0.005em;
-  line-height: 1.45;
-  margin-top: 2px;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-/* ── Métricas discretas ── */
-/* A tira desenhava os fios entre células com um truque: gap de 1px deixando
-   aparecer o fundo do pai. Com célula translúcida o truque morre — o "fio"
-   passa a ser papel de parede puro, mais claro que a própria célula. Agora a
-   tira é UMA superfície de vidro só e a divisória é borda de célula.
-   Zerar a borda da primeira coluna e da primeira fileira depende de quantas
-   colunas o breakpoint tem — daí os :nth-child repetidos nas medias abaixo. */
-.spn-dash-stats-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0;
-  border-radius: var(--r-card);
-  overflow: hidden;
-}
-.spn-dash-stat {
-  padding: 16px 18px;
-  border-left: 0.5px solid var(--glass-line);
-  border-top: 0.5px solid var(--glass-line);
-  transition: background 180ms var(--ease);
-}
-.spn-dash-stat:nth-child(-n + 5) { border-top: 0; }
-.spn-dash-stat:nth-child(5n + 1) { border-left: 0; }
-.spn-dash-stat:hover { background: var(--color-chip); }
-.spn-dash-stat-label {
-  font-size: 10px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
-  margin-bottom: 9px;
-}
-.spn-dash-stat-value {
-  font-size: 22px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  letter-spacing: -0.035em;
-  line-height: 1;
-}
-.spn-dash-stat-sub {
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-  margin-top: 6px;
-  letter-spacing: -0.01em;
-}
-
-.spn-dash-usage-track {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--color-surface-hover);
-  overflow: hidden;
-  margin-top: 10px;
-}
-/* Barra de CONSUMO, não de sucesso: verde aqui elogiaria o usuário por ter
-   gastado o plano. Fica neutra (regra 3 do contrato). */
-.spn-dash-usage-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--color-text-secondary);
-  transition: width 400ms var(--ease);
-}
-
-@media (max-width: 1020px) {
-  .spn-dash-stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .spn-dash-stat--plan { grid-column: span 2; }
-  .spn-dash-stat { border-top: 0.5px solid var(--glass-line); border-left: 0.5px solid var(--glass-line); }
-  .spn-dash-stat:nth-child(-n + 3) { border-top: 0; }
-  .spn-dash-stat:nth-child(3n + 1) { border-left: 0; }
-}
-@media (max-width: 640px) {
-  .spn-dash-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .spn-dash-stat--plan { grid-column: span 2; }
-  .spn-dash-stat { border-top: 0.5px solid var(--glass-line); border-left: 0.5px solid var(--glass-line); }
-  .spn-dash-stat:nth-child(-n + 2) { border-top: 0; }
-  .spn-dash-stat:nth-child(2n + 1) { border-left: 0; }
-}
-@media (max-width: 420px) {
-  .spn-dash-stats-row { grid-template-columns: 1fr; }
-  .spn-dash-stat--plan { grid-column: auto; }
-  .spn-dash-stat { border-top: 0.5px solid var(--glass-line); border-left: 0; }
-  .spn-dash-stat:first-child { border-top: 0; }
-}
-
-/* ── Imagens recentes ── */
-.spn-dash-recent-empty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-  padding: 20px 22px;
-  border: 0.5px dashed var(--glass-line-strong);
-  border-radius: var(--r-card);
-}
-
-.spn-dash-recent-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-.spn-dash-recent-card {
-  border-radius: var(--r-card);
-  overflow: hidden;
-  transition: border-color 200ms var(--ease), box-shadow 200ms var(--ease);
-}
-.spn-dash-recent-card:hover {
-  border-color: var(--glass-line-strong);
-  box-shadow: inset 0 0.5px 0 var(--glass-spec), inset 0 -0.5px 0 var(--glass-shade), var(--shadow-float);
-}
-
-.spn-dash-recent-thumb {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  background: var(--color-preview-bg);
-  overflow: hidden;
-}
-.spn-dash-recent-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 340ms ease;
-}
-.spn-dash-recent-card:hover .spn-dash-recent-thumb img { transform: scale(1.05); }
-
-.spn-dash-recent-tags {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: flex;
-  gap: 5px;
-  z-index: 2;
-}
-.spn-dash-recent-tag {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 3px 7px;
-  border-radius: 7px;
-  background: rgba(0, 0, 0, 0.52);
-  color: rgba(255, 255, 255, 0.9);
-}
-.spn-dash-recent-tag--muted { color: rgba(255, 255, 255, 0.55); }
-
-.spn-dash-recent-play {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.52);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.spn-dash-recent-actions {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  display: flex;
-  /* Quebra em duas linhas em vez de vazar. A coluna do grid tem 220 px e as
-     ações já somavam mais que isso ANTES do "Editar" entrar — o cartão tem
-     overflow: hidden, então o que sobrava era simplesmente cortado. */
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 32px 12px 12px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0));
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-  transition: opacity 180ms ease, transform 180ms ease;
-}
-.spn-dash-recent-card:hover .spn-dash-recent-actions,
-.spn-dash-recent-card:focus-within .spn-dash-recent-actions {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
-.spn-dash-recent-act {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 11px;
-  border-radius: 9px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  color: #f7f7f5;
-  background: rgba(255, 255, 255, 0.14);
-  border: 0.5px solid rgba(255, 255, 255, 0.16);
-  transition: background 160ms ease, color 160ms ease;
-}
-.spn-dash-recent-act:hover { background: rgba(255, 255, 255, 0.24); }
-.spn-dash-recent-act--primary {
-  background: rgba(255, 255, 255, 0.95);
-  color: #111;
-  border-color: transparent;
-}
-.spn-dash-recent-act--primary:hover { background: #fff; }
-.spn-dash-recent-act--icon {
-  margin-left: auto;
-  padding: 6px;
-  width: 28px;
-  height: 28px;
-}
-
-.spn-dash-recent-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-}
-.spn-dash-recent-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.spn-dash-recent-date {
-  font-size: 10px;
-  color: var(--color-text-tertiary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-@media (max-width: 640px) {
-  .spn-dash-head {
-    padding-top: 28px;
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .spn-dash-head-greeting { font-size: 25px; }
-  .spn-dash-head-actions { width: 100%; }
-  .spn-dash-head-actions .spn-dash-cta { flex: 1; }
-  /* No celular as duas ações dividem a linha — o ghost também estica, senão
-     a pílula principal empurra ele contra a borda. */
-  .spn-dash-head-actions .spn-dash-ghost { flex: 1; justify-content: center; }
-  .spn-dash-steps { grid-template-columns: 1fr; }
-  .spn-dash-start { padding: 32px 20px 26px; }
-  .spn-dash-recent-empty .spn-ghost { width: 100%; justify-content: center; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spn-dash-project,
-  .spn-dash-project-thumb img,
-  .spn-dash-project-open,
-  .spn-dash-module,
-  .spn-dash-recent-card,
-  .spn-dash-recent-thumb img,
-  .spn-dash-recent-actions,
-  .spn-dash-usage-fill { transition: none; transform: none; }
 }
 
 /* ── Biblioteca de projetos (/app/spaces) ──────────────────────── */
@@ -2684,6 +2098,14 @@ html.light .spn-theme-seg {
   border: 0.5px solid var(--color-border-strong);
   background: var(--color-preview-bg);
 }
+/* Mais de uma opção (Rigel 3.0): lado a lado, numeradas */
+.spn-nodi-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+}
+.spn-nodi-results__item { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.spn-nodi-results__item figcaption { font-size: 11px; color: var(--color-text-secondary); }
 
 /* Mobile: vira folha inferior, sem cobrir a tela toda */
 @media (max-width: 640px) {
@@ -4168,6 +3590,19 @@ html.light {
 }
 @media (prefers-reduced-transparency: reduce) {
   .spn-glass--chrome, .spn-glass--raised { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* Identidade 3.0: no celular a tela inteira rola (formulário e prévia em
+   sequência). Sem isto o painel e o palco dividiam a altura e a prévia do link
+   ficava espremida em ~240 px, com dois scrolls aninhados. O dock continua
+   colado embaixo (sticky no scroll da tela). */
+.spn-identity .spn-render-stage { min-height: 0; }
+@media (max-width: 899.98px) {
+  .spn-identity { display: flex; flex-direction: column; overflow-y: auto; }
+  .spn-identity .spn-tool-panel,
+  .spn-identity .spn-render-stage { flex: 0 0 auto; overflow: visible; }
+  .spn-identity .spn-render-controls,
+  .spn-identity .spn-render-stage > div { flex: 0 0 auto; overflow: visible; }
 }
 
 /* Renderizar: a imagem ocupa o palco; todas as ações ficam acima do dock. */

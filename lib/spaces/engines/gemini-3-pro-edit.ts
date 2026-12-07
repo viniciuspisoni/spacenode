@@ -1,4 +1,7 @@
 // fal-ai/gemini-3-pro-image-preview/edit — Gemini 3 Pro Image (premium).
+// O nome fica como ID do router (rotas e histórico gravados); a chamada vai para
+// fal-ai/nano-banana-pro/edit, o mesmo modelo, porque o preview foi desligado
+// pelo Google em 25/06/2026.
 //
 // Endpoint premium/fallback do editRouter (~US$0.15/image, 5–6 nodes). Só é
 // escolhido quando o usuário liga o modo premium explicitamente (nunca por
@@ -49,7 +52,7 @@ export const callGemini3ProEdit: RetouchEngine = async (
   let gen
   try {
     gen = await generateImage({
-      falEndpoint: GEMINI_3_PRO_EDIT_ENDPOINT,
+      falEndpoint: 'fal-ai/nano-banana-pro/edit',
       falInput,
       timeoutMs:   TIMEOUT_MS,
       context:     'editar/gemini-3-pro',

@@ -3,7 +3,7 @@
 // Geração assistida de briefing por IA — camada PROVIDER-AGNÓSTICA.
 //
 // Desenho: ContentGenerationProvider é a interface; GeminiContentProvider é a
-// implementação atual (reusa lib/gemini.ts — gemini-2.5-flash com JSON forçado
+// implementação atual (reusa lib/gemini.ts — GEMINI_MODEL com JSON forçado
 // e retry de transiente). Trocar/adicionar provider (Vertex etc.) = implementar
 // a interface e registrar em PROVIDERS; a escolha vem de MARKETING_AI_PROVIDER
 // (default: gemini). Nenhuma dependência rígida com um único modelo.

@@ -1,7 +1,7 @@
 // ── Apresentar · Carousel copy generator ─────────────────────────────────────
 //
 // Gera título, captions e fechamento para o carrossel Instagram via Gemini
-// direto (gemini-2.5-flash, texto puro). Migrado do gateway FAL any-llm
+// direto (GEMINI_MODEL de lib/gemini.ts, texto puro). Migrado do gateway FAL any-llm
 // (claude-3.5-sonnet morto lá com 400). Ver lib/gemini.ts.
 //
 // O modelo NÃO vê as imagens nesta versão — recebe só metadados (vista_label,

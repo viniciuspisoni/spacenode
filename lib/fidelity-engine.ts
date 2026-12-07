@@ -1,6 +1,6 @@
 // lib/fidelity-engine.ts
 //
-// Analisa a imagem de referência com Gemini Vision (gemini-2.5-flash, direto) e
+// Analisa a imagem de referência com Gemini Vision (GEMINI_MODEL de lib/gemini.ts; gemini-3.8-flash desde 03/12/2026) e
 // retorna um briefing arquitetônico estruturado, usado depois pra montar o
 // prompt de geração com fidelidade máxima ao projeto original.
 //

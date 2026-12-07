@@ -2,7 +2,7 @@
 // Aqui: roundtrip válido, adulteração, expiração, dono errado, lixo.
 
 import { beforeAll, describe, expect, it } from 'vitest'
-import { signIntent, verifyIntent } from '@/lib/nodi/v3/intents'
+import { signIntent, verifyIntent, type RenderIntent } from '@/lib/nodi/v3/intents'
 
 beforeAll(() => {
   process.env.NODI_ACTION_SECRET = 'segredo-de-teste-v3'
@@ -25,7 +25,7 @@ const base = {
 describe('signIntent/verifyIntent', () => {
   it('roundtrip válido devolve a intent íntegra', () => {
     const token = signIntent(base)
-    const intent = verifyIntent(token, 'user-1')
+    const intent = verifyIntent(token, 'user-1') as RenderIntent | null
     expect(intent).not.toBeNull()
     expect(intent!.cost).toBe(40)
     expect(intent!.params.engine).toBe('vega')

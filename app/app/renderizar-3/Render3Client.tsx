@@ -4,17 +4,29 @@
 //   • sem Interior/Exterior e sem Cena: a leitura do print decide
 //   • Luz: Original / Dia / Entardecer / Noite + luminárias
 //   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
-//   • Motor: Rigel, Antares, Altair ou Sirius 3.0 (lib/render3/config)
+//     (e "do escritório" quando a equipe salvou materiais nos estilos)
+//   • Motor: Rigel, Antares, Quasar 3.0 ou Sirius 3.0 (lib/render3/config)
 //   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
 //   • "Acrescentar à cena": texto opcional
+//   • Guia da primeira imagem (Render3Guide) para quem chega pelo "Como usar",
+//     por #guia ou na primeira visita sem render concluído
 
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { track } from '@/lib/analytics/client'
+import { openNodi } from '@/lib/nodi/events'
+import type { RenderOnboardingSource } from '@/lib/onboarding'
+import {
+  RENDER3_GUIDE_DISMISSED_KEY, RENDER3_GUIDE_SURFACE, RENDER3_GUIDE_VERSION,
+  render3GuidePhase, shouldOpenRender3Guide,
+} from '@/lib/onboarding/render3-guide'
+import Render3Guide, { type Render3GuideNext, type Render3GuidePanel } from '@/components/app/Render3Guide'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-lights'
 import type { Render3Light } from '@/lib/render3/prompt'
 import type { Render3EngineId } from '@/lib/render3/config'
 import type { Render3Surface } from '@/lib/render3/read'
+import { matchesStyle, styleSummary, teamMaterials, type TeamStyle } from '@/lib/equipe/styles'
 import {
   ChoiceGroup, ContextPanel, PillGroup, RowIcon, SettingGroup, SettingRow, summarize,
 } from '@/components/app/glass'
@@ -26,7 +38,18 @@ export interface Render3EngineView {
   options: number
 }
 
-type SheetId = 'luz' | 'materiais' | 'motor'
+type SheetId = 'luz' | 'materiais' | 'motor' | 'estilo'
+
+/** Guia da primeira imagem — decidido no servidor (page.tsx). */
+export interface Render3GuideSetup {
+  userId: string
+  /** ?onboarding= do "Como usar": modelo ou foto. */
+  source: RenderOnboardingSource | null
+  /** Conta sem render concluído: o guia abre sozinho até ser fechado. */
+  firstRender: boolean
+  /** NODI_ENABLED: mostra "Perguntar ao Nodi". */
+  nodi: boolean
+}
 
 const LIGHT_LABELS: Record<Render3Light, string> = {
   original: 'Original', dia: 'Dia', entardecer: 'Entardecer', noite: 'Noite',
@@ -44,11 +67,19 @@ function downloadImage(url: string) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Render3Client({ initialCredits, engines, defaultEngine }: {
+export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null, guide = null }: {
+  /** Guia da primeira imagem. Nulo = sem guia (ex.: testes de tela). */
+  guide?: Render3GuideSetup | null
   initialCredits: number
   engines: Render3EngineView[]
   defaultEngine: Render3EngineId
+  /** Estilos do escritório (Equipe 3.0, Pro em diante). Vazio esconde a linha. */
+  teamStyles?: TeamStyle[]
+  /** Estilo aplicado ao abrir: ?estilo= ou o padrão do escritório. */
+  initialStyleId?: string | null
 }) {
+  const startStyle = teamStyles.find(s => s.id === initialStyleId) ?? null
+  const engineOf = (s: TeamStyle) => (s.engine && engines.some(x => x.id === s.engine) ? s.engine : defaultEngine)
   const fileRef = useRef<HTMLInputElement>(null)
   const [credits, setCredits] = useState(initialCredits)
   const [preview, setPreview] = useState<string | null>(null)
@@ -59,13 +90,16 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
   const [readingOk, setReadingOk] = useState(true)
 
   const [sheet, setSheet] = useState<SheetId | null>(null)
-  const [light, setLight] = useState<Render3Light>('original')
-  const [fixtures, setFixtures] = useState<FixtureLights>('preserve')
-  const [engine, setEngine] = useState<Render3EngineId>(defaultEngine)
-  const [sceneText, setSceneText] = useState('')
+  const [light, setLight] = useState<Render3Light>(startStyle?.light ?? 'original')
+  const [fixtures, setFixtures] = useState<FixtureLights>(startStyle?.fixtures ?? 'preserve')
+  const [engine, setEngine] = useState<Render3EngineId>(startStyle ? engineOf(startStyle) : defaultEngine)
+  const [sceneText, setSceneText] = useState(startStyle?.sceneText ?? '')
+  const [styleId, setStyleId] = useState<string | null>(startStyle?.id ?? null)
   /** Amostra por superfície (chave = nome da superfície no painel). */
   const [samples, setSamples] = useState<Record<string, string>>({})
   const [uploadingSample, setUploadingSample] = useState<string | null>(null)
+  /** Superfície com a lista "do escritório" aberta. */
+  const [pickFor, setPickFor] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,13 +107,77 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
   const [selected, setSelected] = useState(0)
   const [showOriginal, setShowOriginal] = useState(false)
 
+  // ── Guia da primeira imagem ───────────────────────────────────────────────
+  // Vindo do "Como usar" o servidor já sabe que abre; #guia e a primeira
+  // visita dependem do navegador e abrem depois de montar (sem mismatch).
+  const [guideOpen, setGuideOpen] = useState(Boolean(guide?.source))
+  const guideKey = guide ? `${RENDER3_GUIDE_DISMISSED_KEY}:${guide.userId}` : null
+  const guideSource = guide?.source ?? null
+  const firstRender = guide?.firstRender ?? false
+
+  useEffect(() => {
+    if (!guide) return
+    const raf = requestAnimationFrame(() => {
+      let dismissed = false
+      try { dismissed = !!guideKey && localStorage.getItem(guideKey) === '1' } catch {}
+      if (shouldOpenRender3Guide({ source: guideSource, hash: window.location.hash, firstRender, dismissed })) setGuideOpen(true)
+      // Recarregar a página não força o guia de novo: some o ?onboarding= e o #guia.
+      const url = new URL(window.location.href)
+      if (url.searchParams.has('onboarding') || url.hash === '#guia') {
+        url.searchParams.delete('onboarding')
+        window.history.replaceState(window.history.state, '', url.pathname + url.search)
+      }
+    })
+    return () => cancelAnimationFrame(raf)
+    // Só ao montar: as entradas vêm do servidor e não mudam na tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    track('renderizar_viewed', { first_render: firstRender, version: '3.0' })
+  }, [firstRender])
+
+  const guideEvent = useCallback((cta: string, props: Record<string, string | number | boolean | null> = {}) => {
+    track('cta_clicked', { cta, surface: RENDER3_GUIDE_SURFACE, source: guideSource, flow_version: RENDER3_GUIDE_VERSION, ...props })
+  }, [guideSource])
+
+  const guidePhase = render3GuidePhase({ preparing, ready: Boolean(inputUrl), loading, hasOutput: outputs.length > 0 })
+  const viewedPhase = useRef<string | null>(null)
+  useEffect(() => {
+    if (!guideOpen || viewedPhase.current === guidePhase) return
+    viewedPhase.current = guidePhase
+    guideEvent('onboarding_step_viewed', { step: guidePhase })
+  }, [guideOpen, guidePhase, guideEvent])
+
+  const closeGuide = (reason: 'close' | 'done') => {
+    setGuideOpen(false)
+    try { if (guideKey) localStorage.setItem(guideKey, '1') } catch {}
+    guideEvent(reason === 'done' ? 'onboarding_guide_completed' : 'onboarding_guide_dismissed', { step: guidePhase })
+  }
+  const openPanelFromGuide = (panel: Render3GuidePanel) => {
+    setSheet(panel)
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`r3-${panel}`)
+      target?.scrollIntoView({ block: 'nearest' })
+      target?.focus({ preventScroll: true })
+    })
+    guideEvent('onboarding_config_opened', { panel })
+  }
+  const askNodiFromGuide = () => {
+    guideEvent('onboarding_nodi_asked', { step: guidePhase })
+    openNodi({ kbId: 'renderizar-como', title: 'Como renderizo a partir do meu modelo?' })
+  }
+
   const q = engines.find(x => x.id === engine) ?? engines[0]
   const sampleCount = Object.keys(samples).length
+  // Materiais dos estilos da equipe: os do estilo aplicado primeiro.
+  const officeMaterials = teamMaterials(teamStyles, styleId)
 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
   const handleFile = async (file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
-    setError(null); setOutputs([]); setSamples({}); setSurfaces([]); setInputUrl(null)
+    track('render_reference_selected', { source: 'upload', version: '3.0' })
+    setError(null); setOutputs([]); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
     setPreview(URL.createObjectURL(file)); setPreparing(true)
     try {
       const { key } = await uploadDirect(file, 'render-source', {}, { confirm: false })
@@ -121,6 +219,19 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
     if (next === 'noite' && fixtures === 'preserve') setFixtures('on')
   }
 
+  // Estilo da equipe: aplica luz, luminárias, motor e texto de cena de uma vez.
+  // Mexer depois num desses ajustes não desfaz o estilo; a linha só avisa.
+  const applyStyle = (id: string) => {
+    const s = teamStyles.find(x => x.id === id)
+    setStyleId(s?.id ?? null)
+    if (!s) return
+    setLight(s.light); setFixtures(s.fixtures); setEngine(engineOf(s)); setSceneText(s.sceneText)
+  }
+  const activeStyle = teamStyles.find(s => s.id === styleId) ?? null
+  const estiloSummary = activeStyle
+    ? `${activeStyle.name}${matchesStyle(activeStyle, { light, fixtures, engine, sceneText }, defaultEngine) ? '' : ' · ajustado'}`
+    : 'Nenhum'
+
   // ── Geração ───────────────────────────────────────────────────────────────
   const handleGenerate = async () => {
     if (!inputUrl || loading) return
@@ -139,12 +250,22 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
       if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
       if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos gerar agora.')
       setOutputs(data.outputs); setSelected(0); setShowOriginal(false)
-      if (data.failed > 0) setError(`Uma das opções falhou; devolvemos ${data.refunded} nodes.`)
+      if (data.failed > 0) setError(`${data.failed === 1 ? 'Uma das opções falhou' : 'Algumas opções falharam'}; devolvemos ${data.refunded} nodes.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não conseguimos gerar agora.')
     } finally {
       setLoading(false)
     }
+  }
+
+  // Novo render: limpa só o ciclo da imagem atual e mantém luz, motor,
+  // estilo e cena — o mesmo comportamento do "Iniciar novo render" do 2.x.
+  const handleNewRender = () => {
+    if (loading || preparing) return
+    track('cta_clicked', { cta: 'render_new', version: '3.0' })
+    if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview)
+    setPreview(null); setInputUrl(null); setOutputs([]); setSelected(0); setShowOriginal(false)
+    setSurfaces([]); setSamples({}); setPickFor(null); setReadingOk(true); setError(null)
   }
 
   const luzSummary = summarize([
@@ -157,6 +278,10 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
   const motorSummary = `${q.name} · ${q.nodes} nodes`
   const current = outputs[selected]
   const stageImage = current && !showOriginal ? current.url : preview
+  const editHref = current
+    ? `/app/editar?source=${encodeURIComponent(current.url)}&source_type=render${current.renderId ? `&source_id=${current.renderId}` : ''}`
+    : null
+  const upscaleHref = current ? `/app/upscale?source=${encodeURIComponent(current.url)}` : null
 
   return (
     <div className="spn-tool spn-render-workspace">
@@ -175,6 +300,9 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             </Link>
 
             <SettingGroup>
+              {teamStyles.length > 0 && (
+                <SettingRow icon={<RowIcon name="scene" />} title="Estilo da equipe" value={estiloSummary} active={sheet === 'estilo'} controls="r3-estilo" onOpen={() => setSheet(s => s === 'estilo' ? null : 'estilo')} />
+              )}
               <SettingRow icon={<RowIcon name="light" />} title="Luz" value={luzSummary} active={sheet === 'luz'} controls="r3-luz" onOpen={() => setSheet(s => s === 'luz' ? null : 'luz')} />
               <SettingRow icon={<RowIcon name="materials" />} title="Materiais" value={materiaisSummary} active={sheet === 'materiais'} controls="r3-materiais" disabled={!inputUrl} onOpen={() => setSheet(s => s === 'materiais' ? null : 'materiais')} />
               <SettingRow icon={<RowIcon name="output" />} title="Motor" value={motorSummary} active={sheet === 'motor'} controls="r3-motor" onOpen={() => setSheet(s => s === 'motor' ? null : 'motor')} />
@@ -202,6 +330,24 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             </details>
           </div>
 
+          {teamStyles.length > 0 && (
+            <ContextPanel open={sheet === 'estilo'} title="Estilo da equipe" onClose={() => setSheet(null)} id="r3-estilo">
+              <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
+                O padrão do escritório: luz, motor e texto de cena de uma vez. Você ainda pode ajustar cada um.
+              </p>
+              <ChoiceGroup
+                label="Estilo da equipe"
+                cols={2}
+                value={styleId ?? 'none'}
+                onChange={v => (v === 'none' ? setStyleId(null) : applyStyle(v))}
+                options={[
+                  ...teamStyles.map(s => ({ value: s.id, title: s.isDefault ? `${s.name} · padrão` : s.name, note: styleSummary(s) })),
+                  { value: 'none', title: 'Nenhum', note: 'Ajustes à mão' },
+                ]}
+              />
+            </ContextPanel>
+          )}
+
           <ContextPanel open={sheet === 'luz'} title="Luz" onClose={() => setSheet(null)} id="r3-luz">
             <div className="spn-field">
               <span className="spn-field-label">Horário</span>
@@ -222,33 +368,61 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             <p className="spn-hint" style={{ marginTop: 0, marginBottom: 16 }}>
               Estas são as superfícies que lemos no seu projeto. Para trocar uma delas, anexe a
               <strong> foto do produto</strong>: cor e padrão são reproduzidos só naquela superfície.
+              {officeMaterials.length > 0 && <> Ou use um material do escritório.</>}
             </p>
             {!readingOk && (
               <p className="spn-hint">Não conseguimos ler as superfícies desta imagem. Você ainda pode renderizar normalmente.</p>
             )}
-            {surfaces.map(s => (
-              <div key={s.nome} className="spn-field" style={S.surfaceRow}>
-                <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-                  <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
-                  <span style={S.surfaceSub}>{s.material}</span>
-                </span>
-                {samples[s.nome] ? (
-                  <span style={S.chip}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb} />
-                    <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
-                      onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
-                  </span>
-                ) : (
-                  <label className="spn-pill" style={{ ...S.add, ...((uploadingSample !== null || sampleCount >= MAX_SAMPLES) ? { opacity: 0.5, cursor: 'not-allowed' } : null) }}>
-                    {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
-                    <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
-                      disabled={uploadingSample !== null || sampleCount >= MAX_SAMPLES}
-                      onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
-                  </label>
-                )}
-              </div>
-            ))}
+            {surfaces.map(s => {
+              const full = uploadingSample !== null || sampleCount >= MAX_SAMPLES
+              return (
+                <div key={s.nome} className="spn-field" style={{ display: 'grid', gap: 10 }}>
+                  <div style={S.surfaceRow}>
+                    <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                      <b style={{ fontSize: 12, fontWeight: 560 }}>{s.nome}</b>
+                      <span style={S.surfaceSub}>{s.material}</span>
+                    </span>
+                    {samples[s.nome] ? (
+                      <span style={S.chip}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={samples[s.nome]} alt={`Amostra de ${s.nome}`} style={S.thumb}
+                          title={officeMaterials.find(m => m.url === samples[s.nome])?.name} />
+                        <button type="button" style={S.remove} aria-label={`Remover amostra de ${s.nome}`}
+                          onClick={() => setSamples(prev => { const next = { ...prev }; delete next[s.nome]; return next })}>×</button>
+                      </span>
+                    ) : (
+                      <span style={S.chip}>
+                        {officeMaterials.length > 0 && (
+                          <button type="button" className="spn-pill" style={{ ...S.add, ...(full ? S.addOff : null) }}
+                            disabled={full} aria-expanded={pickFor === s.nome}
+                            onClick={() => setPickFor(p => (p === s.nome ? null : s.nome))}>
+                            do escritório
+                          </button>
+                        )}
+                        <label className="spn-pill" style={{ ...S.add, ...(full ? S.addOff : null) }}>
+                          {uploadingSample === s.nome ? 'enviando…' : '+ amostra'}
+                          <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+                            disabled={full}
+                            onChange={e => { const f = e.target.files?.[0]; if (f) handleSample(s.nome, f); e.target.value = '' }} />
+                        </label>
+                      </span>
+                    )}
+                  </div>
+                  {pickFor === s.nome && !samples[s.nome] && (
+                    <div style={S.office} role="group" aria-label={`Materiais do escritório para ${s.nome}`}>
+                      {officeMaterials.map(m => (
+                        <button key={m.url} type="button" style={S.officeBtn}
+                          onClick={() => { setSamples(prev => ({ ...prev, [s.nome]: m.url })); setPickFor(null) }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={m.url} alt="" style={S.officeImg} />
+                          <span style={S.officeName}>{m.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             {sampleCount >= MAX_SAMPLES && <p className="spn-hint">Máximo de {MAX_SAMPLES} amostras por imagem.</p>}
           </ContextPanel>
 
@@ -265,6 +439,23 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
 
         <div className="spn-dock spn-glass spn-glass--chrome">
           {error && <div className="spn-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
+          {current && !loading ? (
+            // Com o render pronto, o principal é baixar (feedback da Muda,
+            // 07/12): gerar de novo e começar outro passam a ser secundários.
+            <div style={S.resultDock}>
+              <button type="button" className="spn-cta"
+                onClick={() => { track('cta_clicked', { cta: 'render_download', version: '3.0' }); downloadImage(current.url) }}>
+                Baixar render ↓
+              </button>
+              <div style={S.resultRow}>
+                <button type="button" className="spn-ghost" onClick={handleGenerate}
+                  disabled={!inputUrl || uploadingSample !== null}>
+                  Renderizar de novo · {q.nodes} nodes
+                </button>
+                <button type="button" className="spn-ghost" onClick={handleNewRender}>Novo render</button>
+              </div>
+            </div>
+          ) : (
           <div className="spn-cost">
             <div className="spn-cost-figures">
               <div className="spn-cost-main">{q.nodes} nodes</div>
@@ -277,17 +468,42 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
             </div>
             <button type="button" className="spn-cta" onClick={handleGenerate}
               disabled={loading || preparing || !inputUrl || uploadingSample !== null}>
-              {loading ? 'Renderizando…' : outputs.length ? 'Renderizar de novo' : 'Renderizar'}
+              {loading ? 'Renderizando…' : 'Renderizar'}
             </button>
           </div>
+          )}
         </div>
       </div>
 
       <div className="spn-glass spn-render-stage" style={S.stage}>
         <div style={S.stageBody}>
+          {guide && guideOpen && (
+            <div style={S.guideSlot}>
+              <Render3Guide
+                phase={guidePhase}
+                source={guideSource}
+                nodes={q.nodes}
+                engineName={q.name}
+                hasMaterials={surfaces.length > 0}
+                comparing={showOriginal}
+                editHref={editHref}
+                upscaleHref={upscaleHref}
+                onUpload={() => { fileRef.current?.click(); guideEvent('onboarding_upload_opened') }}
+                onOpenPanel={openPanelFromGuide}
+                onCompare={() => { setShowOriginal(v => !v); guideEvent('onboarding_compare_toggled', { original: !showOriginal }) }}
+                onNext={(action: Render3GuideNext) => guideEvent('render_next_action', { action })}
+                onDismiss={closeGuide}
+                onAskNodi={guide.nodi ? askNodiFromGuide : undefined}
+              />
+            </div>
+          )}
+
           <div style={S.topbar}>
-            <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : `OPÇÃO ${selected + 1}`) : 'REFERÊNCIA'}</span>
+            <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER') : 'REFERÊNCIA'}</span>
             <span style={{ display: 'flex', gap: 14 }}>
+              {guide && !guideOpen && (
+                <button type="button" style={S.linkBtn} onClick={() => { setGuideOpen(true); guideEvent('onboarding_guide_reopened') }}>guia</button>
+              )}
               {preview && !loading && (
                 <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>trocar imagem</button>
               )}
@@ -305,9 +521,9 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
           {stageImage ? (
             <div style={S.frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={stageImage} alt={current && !showOriginal ? `Render, opção ${selected + 1}` : 'Imagem de referência'} style={S.img} />
+              <img src={stageImage} alt={current && !showOriginal ? (outputs.length > 1 ? `Render, opção ${selected + 1}` : 'Render') : 'Imagem de referência'} style={S.img} />
               {(loading || preparing) && (
-                <div style={S.overlay} role="status">{loading ? `Gerando ${q.options === 2 ? 'duas opções' : 'a imagem'}…` : 'Lendo o projeto…'}</div>
+                <div style={S.overlay} role="status">{loading ? (q.options > 1 ? `Gerando ${q.options} opções…` : 'Gerando a imagem…') : 'Lendo o projeto…'}</div>
               )}
             </div>
           ) : (
@@ -340,11 +556,14 @@ export default function Render3Client({ initialCredits, engines, defaultEngine }
 }
 
 const S: Record<string, React.CSSProperties> = {
+  resultDock: { display: 'grid', gap: 8 },
+  resultRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
   panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
   topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
   switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
   linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' },
+  guideSlot: { flex: '0 0 auto' },
   stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
   stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
   frame: { position: 'relative', flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' },
@@ -357,7 +576,12 @@ const S: Record<string, React.CSSProperties> = {
   optionImg: { width: 120, height: 90, objectFit: 'cover', borderRadius: 7 },
   surfaceRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   surfaceSub: { fontSize: 11, color: 'var(--color-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer' },
+  add: { fontSize: 10, padding: '3px 9px', whiteSpace: 'nowrap', cursor: 'pointer', fontFamily: 'inherit' },
+  addOff: { opacity: 0.5, cursor: 'not-allowed' },
+  office: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 8 },
+  officeBtn: { display: 'grid', gap: 4, padding: 4, borderRadius: 8, border: '1px solid var(--glass-line)', background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', minWidth: 0 },
+  officeImg: { width: '100%', aspectRatio: '1', objectFit: 'cover', borderRadius: 5 },
+  officeName: { fontSize: 10, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   chip: { display: 'inline-flex', alignItems: 'center', gap: 4 },
   thumb: { width: 26, height: 26, borderRadius: 4, objectFit: 'cover', border: '0.5px solid var(--glass-line-strong)' },
   remove: { fontSize: 13, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, lineHeight: 1 },

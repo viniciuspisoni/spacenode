@@ -16,7 +16,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { rateLimit } from '@/lib/rate-limit'
-import { isNodiEnabled } from '@/lib/nodi/flags'
+import { isNodiEnabled, nodiAiDailyCap } from '@/lib/nodi/flags'
 import { deriveNodiContext } from '@/lib/nodi/context'
 import {
   KB_STRONG_SCORE,
@@ -54,6 +54,14 @@ function parseHistory(raw: unknown): NodiTurn[] {
       }
     })
     .filter(t => t.text.length > 0)
+}
+
+/** Conta +1 resposta com IA no dia do usuário e diz se ainda cabe no teto. */
+async function withinAiDailyCap(admin: ReturnType<typeof createAdminClient>, userId: string): Promise<boolean> {
+  const cap = nodiAiDailyCap()
+  if (cap <= 0) return false
+  const rl = await rateLimit(admin, `nodi-ask-ai:${userId}`, cap, 86_400)
+  return rl.allowed
 }
 
 export async function POST(req: Request) {
@@ -119,9 +127,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ answer })
   }
 
-  // 3 — provedor de IA (se configurado), ancorado na base.
+  // 3 — provedor de IA (se configurado), ancorado na base, até o teto diário
+  //     do usuário. Passou do teto: segue para a base, sem erro.
   const provider = resolveNodiProvider()
-  if (provider) {
+  const aiAllowed = provider ? await withinAiDailyCap(admin, user.id) : false
+  const capMeta: Record<string, boolean> = provider && !aiAllowed ? { ai_capped: true } : {}
+  if (provider && aiAllowed) {
     try {
       const result = await provider.answer({
         question,
@@ -132,7 +143,13 @@ export async function POST(req: Request) {
       void logNodiEvent(admin, {
         ...tele,
         event: 'answer_ai',
-        meta: { provider: provider.id, confidence: result.confidence, count: candidates.length },
+        meta: {
+          provider: provider.id,
+          confidence: result.confidence,
+          count: candidates.length,
+          ...(result.model ? { model: result.model } : {}),
+          ...(result.costUsd !== undefined ? { cost_usd: result.costUsd } : {}),
+        },
       })
       const answer: NodiAnswer = {
         text: result.text,
@@ -151,7 +168,7 @@ export async function POST(req: Request) {
 
   // 4 — determinístico: melhor candidato fraco (confiança média) ou franqueza.
   if (candidates[0]) {
-    void logNodiEvent(admin, { ...tele, event: 'answer_kb', meta: { kb: candidates[0].id, source: 'weak' } })
+    void logNodiEvent(admin, { ...tele, event: 'answer_kb', meta: { kb: candidates[0].id, source: 'weak', ...capMeta } })
     const answer: NodiAnswer = {
       text: candidates[0].text,
       confidence: 'medium',
@@ -163,7 +180,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ answer })
   }
 
-  void logNodiEvent(admin, { ...tele, event: 'answer_none' })
+  void logNodiEvent(admin, { ...tele, event: 'answer_none', meta: capMeta })
   const answer: NodiAnswer = {
     text: NO_ANSWER_TEXT,
     confidence: 'low',

@@ -214,15 +214,18 @@ export function fluxFallbackEnabled(): boolean {
   return process.env.EDIT_FLUX_FALLBACK === '1'
 }
 
-/** Vertex Imagen masked editing (inpaint preciso, ~US$0.020/img). DEFAULT OFF —
- *  liga com VERTEX_IMAGEN_ENABLED=1 após provisionar GOOGLE_VERTEX_PROJECT /
- *  GOOGLE_VERTEX_LOCATION / GOOGLE_VERTEX_CREDENTIALS_JSON. */
+/** Vertex Imagen masked editing: DESLIGADO DE VEZ. O modelo
+ *  (imagen-3.0-capability-001) foi aposentado pelo Google em 30/06/2026, e em
+ *  03/12/2026 um "remover" ainda caiu nele e falhou. A env VERTEX_IMAGEN_ENABLED
+ *  é ignorada: as ferramentas seguem pelos motores que já eram o fallback
+ *  (Nano Banana 2 e flux-kontext-lora). O Google não oferece substituto com
+ *  máscara real em pixels. */
 export function vertexImagenEnabled(): boolean {
-  return process.env.VERTEX_IMAGEN_ENABLED === '1'
+  return false
 }
 
-/** @deprecated compat — preferir vertexImagenEnabled() (env-driven). */
-export const VERTEX_IMAGEN_ENABLED = process.env.VERTEX_IMAGEN_ENABLED === '1'
+/** @deprecated compat: sempre false (ver vertexImagenEnabled). */
+export const VERTEX_IMAGEN_ENABLED: boolean = false
 
 /** Camada de SUPERFÍCIE (segmentação SAM2, Fase 1) — atrás de flag, OFF por
  *  padrão. Liga com NEXT_PUBLIC_EDIT_SURFACE_SEGMENTATION=1 (lida no cliente pra
@@ -425,19 +428,17 @@ function decideGoogleFirst(input: EditRoutingInput): RoutingDecision {
   return decision(Math.max(1, NODE_COST.medium - vDisc), false, 'Edição de área média usando modelo padrão.')
 }
 
-/** Endpoint mask-aware Google-first por ferramenta.
- *  Vertex Imagen (inpaint com máscara REAL em pixels) é o motor padrão para
- *  todas as ferramentas de inpaint (remove/add/material/fix_detail), com ou sem
- *  referência — material_texture → REFERENCE_TYPE_STYLE, object_reference →
- *  REFERENCE_TYPE_SUBJECT (ver vertex-imagen-edit.ts). Nano Banana 2 fica como
- *  fallback quando Vertex está desligado ou para ferramentas fora do escopo. */
+/** Endpoint mask-aware Google-first por ferramenta. O Vertex Imagen era o
+ *  padrão das ferramentas de inpaint; aposentado (30/06/2026), tudo vai para o
+ *  Nano Banana 2 (Gemini 3.1 Flash Image) com a máscara como 2ª imagem. O
+ *  Nano Banana 1 (gemini-2.5-flash-image) saiu das rotas em 03/12/2026: o
+ *  Google o aposenta em 15/03/2027. */
 function maskedGoogleEndpoint(tool: EditTool, hasReferences: boolean): EditEndpoint {
   const vertexTool =
     tool === 'remove' || tool === 'add' || tool === 'material' || tool === 'fix_detail'
   // Com referências visuais → nano-banana (formato multi-imagem: source + mask + ref).
   // Sem referências → Vertex Imagen (inpaint preciso, US$0.020/img).
   if (vertexTool && vertexImagenEnabled() && !hasReferences) return 'vertex/imagen-edit'
-  if (tool === 'material' || tool === 'add') return 'fal-ai/nano-banana/edit'
   return 'fal-ai/nano-banana-2/edit'
 }
 
@@ -542,7 +543,7 @@ function decideLegacy(input: EditRoutingInput): RoutingDecision {
       : 'Edição ampla/contextual — modelo avançado para preservar qualidade.'
     // Com máscara + referências, usa o editor multi-imagem (Kontext é single-image
     // e ignoraria as referências).
-    const endpoint: EditEndpoint = (hasMask && hasRefs) ? 'fal-ai/nano-banana/edit' : 'fal-ai/flux-pro/kontext'
+    const endpoint: EditEndpoint = (hasMask && hasRefs) ? 'fal-ai/nano-banana-2/edit' : 'fal-ai/flux-pro/kontext'
     return {
       endpoint,
       costNodes:     NODE_COST.global,
@@ -645,11 +646,11 @@ function maskedToolEndpoint(tool: EditTool, references: EditReferenceImage[]): E
   // flux-kontext-lora/inpaint edita SÓ os pixels da máscara (âncora espacial forte)
   // e usa a referência como reference_image_url.
   if ((tool === 'material' || tool === 'add') && hasAnchorRef) return quickFixEndpoint()
-  if (tool === 'material' || tool === 'add') return 'fal-ai/nano-banana/edit'
+  if (tool === 'material' || tool === 'add') return 'fal-ai/nano-banana-2/edit'
   // fix_detail COM referência (consistência/restauração entre imagens) → editor
   // multi-imagem; sem referência → inpaint sutil. 'replace' usa a
   // reference_image_url real do flux-kontext-lora, então fica no inpaint.
-  if (tool === 'fix_detail' && references.length > 0) return 'fal-ai/nano-banana/edit'
+  if (tool === 'fix_detail' && references.length > 0) return 'fal-ai/nano-banana-2/edit'
   return quickFixEndpoint()
 }
 

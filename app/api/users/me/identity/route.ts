@@ -8,15 +8,28 @@
 //   email_contact:         string
 //   social_link:           string
 //   accent_color_mode:     'fixed' | 'derived_from_dna'
-//   accent_color_fixed:    '#RRGGBB' (opcional)
+//   accent_color_fixed:    '#RRGGBB' ou '#RGB' (opcional)
 //   footer_message:        string
-//   white_label_enabled:   '1' / '0'
+//   white_label_enabled:   '1' / '0' — '1' só do Pro em diante (403 abaixo disso)
+//
+// Textos passam por normalizeIdentityText (o mesmo do editor): limites de
+// tamanho, e-mail válido, social gravado como @perfil ou https://…
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { signStorageUrl } from '@/lib/storage/signed'
 import { LOGO_FORMATS_LABEL, LOGO_MAX_BYTES, detectLogoType, logoExtension } from '@/lib/spaces/logo-upload'
+import { normalizeHex, normalizeIdentityText, type IdentityField } from '@/lib/spaces/identity-form'
+import { hasWhiteLabel } from '@/lib/plans'
+
+const TEXT_FIELDS: Record<IdentityField, string> = {
+  name:     'name',
+  subtitle: 'subtitle',
+  email:    'email_contact',
+  social:   'social_link',
+  footer:   'footer_message',
+}
 
 export async function GET() {
   const supabase = await createClient()
@@ -48,11 +61,27 @@ export async function PUT(req: NextRequest) {
     return typeof v === 'string' ? v : null
   }
 
-  if (text('name') !== null)               update.name               = text('name')
-  if (text('subtitle') !== null)           update.subtitle           = text('subtitle')
-  if (text('email_contact') !== null)      update.email_contact      = text('email_contact')
-  if (text('social_link') !== null)        update.social_link        = text('social_link')
-  if (text('footer_message') !== null)     update.footer_message     = text('footer_message')
+  // Textos: a mesma regra do editor (lib/spaces/identity-form). Só os campos
+  // enviados mudam; os outros ficam como estão.
+  const sent = (Object.keys(TEXT_FIELDS) as IdentityField[]).filter(f => text(TEXT_FIELDS[f]) !== null)
+  if (sent.length > 0) {
+    const { values, errors } = normalizeIdentityText({
+      name:     text('name') ?? 'x',
+      subtitle: text('subtitle') ?? '',
+      email:    text('email_contact') ?? '',
+      social:   text('social_link') ?? '',
+      footer:   text('footer_message') ?? '',
+    })
+    const firstError = sent.map(f => errors[f]).find(Boolean)
+    if (firstError) {
+      return NextResponse.json({ error: firstError, field: sent.find(f => errors[f]) }, { status: 400 })
+    }
+    if (sent.includes('name'))     update.name           = values.name
+    if (sent.includes('subtitle')) update.subtitle       = values.subtitle
+    if (sent.includes('email'))    update.email_contact  = values.email_contact
+    if (sent.includes('social'))   update.social_link    = values.social_link
+    if (sent.includes('footer'))   update.footer_message = values.footer_message
+  }
 
   const accentMode = text('accent_color_mode')
   if (accentMode === 'fixed' || accentMode === 'derived_from_dna') {
@@ -60,19 +89,32 @@ export async function PUT(req: NextRequest) {
   }
   const accentFixed = text('accent_color_fixed')
   if (accentFixed) {
-    if (!/^#[0-9a-f]{6}$/i.test(accentFixed)) {
-      return NextResponse.json({ error: 'accent_color_fixed inválido' }, { status: 400 })
+    const hex = normalizeHex(accentFixed)
+    if (!hex) {
+      return NextResponse.json({ error: 'Cor inválida. Use o formato #RRGGBB.' }, { status: 400 })
     }
-    update.accent_color_fixed = accentFixed
+    update.accent_color_fixed = hex
   }
 
+  const admin = createAdminClient()
+
+  // White-label é do Pro em diante. Antes só o editor escondia a opção: um
+  // PUT direto ligava em qualquer plano.
   const wl = text('white_label_enabled')
-  if (wl !== null) update.white_label_enabled = wl === '1' || wl === 'true'
+  if (wl !== null) {
+    const wants = wl === '1' || wl === 'true'
+    if (wants) {
+      const { data: prof } = await admin.from('profiles').select('plan').eq('id', user.id).maybeSingle()
+      if (!hasWhiteLabel(prof?.plan as string | undefined)) {
+        return NextResponse.json({ error: 'White-label está disponível a partir do plano Pro.' }, { status: 403 })
+      }
+    }
+    update.white_label_enabled = wants
+  }
 
   // Logo upload
   const logo = fd.get('logo')
   const removeLogo = text('remove_logo') === '1'
-  const admin = createAdminClient()
 
   if (removeLogo) {
     update.logo_url = null

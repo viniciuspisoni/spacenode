@@ -32,6 +32,7 @@
 //   - vista mestre→ comportamento clássico (single-image).
 //   - prints > 1  → apenas ação Nova Vista (cada print vira uma vista).
 
+import { batchFailureMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { getRequestAuthContext } from '@/lib/auth/request-user'
@@ -431,7 +432,7 @@ export async function POST(
         const item = chunk[idx]
         console.error('[spaces.generate] item falhou:', item.axisLabel,
           r.reason instanceof Error ? r.reason.message : r.reason)
-        errors.push({ label: item.axisLabel, error: 'Falha ao gerar uma das vistas. Tente novamente.' })
+        errors.push({ label: item.axisLabel, error: batchFailureMessage(r.reason, 'Falha ao gerar uma das vistas. Tente novamente.') })
       }
     })
   }

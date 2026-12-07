@@ -13,6 +13,7 @@
 // Bypass de teste local (sem sessão de browser): header `x-edit-v3-test-user:
 // <uuid>` — aceito APENAS fora de produção e fora da Vercel.
 
+import { debitRefusalMessage } from '@/lib/workspaces/debit-errors'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { trackSecondTool } from '@/lib/analytics/activation'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -332,7 +333,7 @@ export async function POST(req: NextRequest) {
         })
         console.error('[edit-v3] debit falhou após sucesso:', debitErr.message)
         return NextResponse.json(
-          { error: status === 402 ? 'Saldo insuficiente.' : 'Não foi possível concluir a cobrança.', charge: { simulated: false, debited: false } },
+          { error: status === 402 ? debitRefusalMessage(debitErr, 'Saldo insuficiente.') : 'Não foi possível concluir a cobrança.', charge: { simulated: false, debited: false } },
           { status },
         )
       }

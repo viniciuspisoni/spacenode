@@ -1,8 +1,7 @@
-import type { ComponentProps } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
-import { sanitizeRenderListRow, selectRenderList } from '@/lib/history/redact'
 import {
   applyHistoryScope,
   historyReadClient,
@@ -10,13 +9,20 @@ import {
   runScopedQuery,
   scopeAuthorIds,
 } from '@/lib/history/scope'
+import { DEFAULT_FILTERS, isHistoryTab, type HistoryTab } from '@/lib/history/filters'
+import { listRenders, type ListCtx } from '@/lib/history/lists'
+import type { HistoryListResponse, RenderItem } from '@/lib/history/list-types'
 import { getPayerBalance } from '@/lib/workspaces/balance'
-import { signRows } from '@/lib/storage/signed'
 import { HistoryClient } from './HistoryClient'
 
-const PAGE_SIZE = 60
+export default async function HistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>
+}) {
+  const sp = await searchParams
+  const initialTab: HistoryTab = isHistoryTab(sp.tab) ? sp.tab : 'renders'
 
-export default async function HistoryPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -30,35 +36,33 @@ export default async function HistoryPage() {
   // escritório a RLS por user_id não deixa passar a linha do colega, então a
   // leitura vai de service-role com o filtro de escopo no lugar da RLS.
   // Ver lib/history/scope.ts. O 'office' aqui é o PEDIDO desta tela — as outras
-  // superfícies que usam as mesmas listagens (plugin SketchUp, modais de
+  // superfícies que usam as listagens antigas (plugin SketchUp, modais de
   // importação) não pedem, e seguem pessoais.
   const scope  = await resolveHistoryScope(admin, user.id, 'office')
-  const readSb = historyReadClient(scope, supabase, admin)
+  const session = supabase as unknown as SupabaseClient
+  const readSb = historyReadClient(scope, session, admin)
+  const ctx: ListCtx = { scope, readSb, session, admin, userId: user.id }
 
-  const [balance, { data: renders }, { data: folders }] = await Promise.all([
+  const [balance, firstPage, { data: folders }] = await Promise.all([
     // Saldo da bolsa (dono do workspace) — é dele que a geração debita.
     getPayerBalance(admin, user.id),
-    // Projeção explícita + tradução de campos de provider: as linhas viram
-    // props do client component (serializam no payload RSC) — nada de prompt
-    // final, fal_request_id ou endpoints aqui. Ver lib/history/redact.ts
-    // (selectRenderList tem fallback pra janela pré-migration do preview_url).
-    selectRenderList(readSb, scope, { limit: PAGE_SIZE }),
+    // Primeira página pela MESMA função que serve o resto (/api/history/list):
+    // projeção explícita, URLs assinadas, total do recorte. Falha aqui não
+    // derruba a tela — o client tenta de novo e mostra o aviso.
+    listRenders(ctx, DEFAULT_FILTERS, { withTotal: true }).catch((err: unknown): HistoryListResponse<RenderItem> | null => {
+      console.error('[history/page]', String((err as Error)?.message ?? err).slice(0, 300))
+      return null
+    }),
     // parent_id: null = pasta de topo (cliente), preenchido = subpasta (projeto).
     // Pastas seguem PESSOAIS mesmo no histórico de escritório: são organização
     // de quem abre a tela, e ninguém arquiva na pasta do outro.
     supabase.from('render_folders').select('id, name, parent_id, created_at').eq('user_id', user.id).order('created_at', { ascending: false }),
   ])
 
-  // ── Contagens dos chips ──────────────────────────────────────────────────────
+  // ── Contagens dos chips de pasta ─────────────────────────────────────────────
   // count exato no servidor (head: true — zero linha no payload), no MESMO
-  // escopo da grade: se "Todos" contar uma coisa e a grade mostrar outra, o
-  // "carregar mais" some no meio do histórico (hasMore compara os dois).
-  //
-  // Antes isto trazia UMA LINHA POR RENDER só pra contar no Node. Além do
-  // desperdício, o PostgREST corta a resposta no teto de linhas do projeto
-  // (Max rows, 1000 por padrão no Supabase) — a conta empacava em 1000 e o
-  // histórico parecia terminar ali. Com um usuário só isso era um teto
-  // distante; somando o escritório inteiro, deixa de ser.
+  // escopo da grade. Uma linha por render só pra contar empacava no teto de
+  // linhas do PostgREST (1.000) — ver o histórico deste arquivo.
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const countScoped = (narrow?: (q: any) => any) =>
     runScopedQuery(scope, s => {
@@ -70,8 +74,7 @@ export default async function HistoryPage() {
     })
   /* eslint-enable @typescript-eslint/no-explicit-any */
 
-  const [totalRes, unfiledRes, ...folderCountRes] = await Promise.all([
-    countScoped(),
+  const [unfiledRes, ...folderCountRes] = await Promise.all([
     countScoped(q => q.is('folder_id', null)),
     ...(folders ?? []).map(f => countScoped(q => q.eq('folder_id', f.id))),
   ])
@@ -79,26 +82,20 @@ export default async function HistoryPage() {
   const counts: Record<string, number> = {}
   ;(folders ?? []).forEach((f, i) => { counts[f.id] = folderCountRes[i]?.count ?? 0 })
   const unfiled = unfiledRes.count ?? 0
-  const total   = totalRes.count ?? 0
+  const total   = firstPage?.total ?? (await countScoped()).count ?? 0
 
   // ── Autoria ──────────────────────────────────────────────────────────────────
-  // Mapa user_id → perfil para o chip "Gerado por" na grid. Em escopo de
-  // escritório o mapa cobre TODOS os membros ativos, não só os autores da
-  // primeira página: quem só aparece depois do "carregar mais" cairia como
-  // "Autor não registrado". Admin client porque a RLS de profiles não permite
-  // ler perfis de outros membros.
+  // Mapa user_id → perfil para o selo de autoria e o filtro "Autor". Em escopo
+  // de escritório cobre TODOS os membros ativos, não só os autores da primeira
+  // página. Admin client: a RLS de profiles não deixa ler o perfil do colega.
   const authorIds = Array.from(new Set([
     ...(await scopeAuthorIds(admin, scope)),
-    ...(renders ?? []).map(r => r.user_id as string).filter(Boolean),
+    ...(firstPage?.items ?? []).map(r => r.user_id).filter((v): v is string => !!v),
   ]))
   const { data: authorRows } = await admin
     .from('profiles')
     .select('id, full_name, email')
     .in('id', authorIds)
-
-  // Assina input/output/preview server-side antes de passar pro client (bucket
-  // privado após o flip). Renders são FAL hoje → no-op, mas embrulhamos igual.
-  const signedRenders = await signRows(admin, renders ?? [], ['input_url', 'output_url', 'preview_url'])
 
   const authors: Record<string, { name: string | null; email: string | null }> = {}
   for (const a of authorRows ?? []) {
@@ -107,11 +104,9 @@ export default async function HistoryPage() {
 
   return (
     <HistoryClient
-      // selectRenderList devolve linhas não-tipadas (fallback de projeção);
-      // a forma real é a da projeção — cast único na fronteira do client.
-      renders={signedRenders.map(sanitizeRenderListRow) as unknown as ComponentProps<typeof HistoryClient>['renders']}
+      initialTab={initialTab}
+      initialPage={firstPage}
       folderCounts={{ counts, unfiled, total }}
-      pageSize={PAGE_SIZE}
       credits={balance.planBalance}
       folders={folders ?? []}
       authors={authors}

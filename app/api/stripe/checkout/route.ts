@@ -168,6 +168,17 @@ export async function POST(req: NextRequest) {
       })
       alreadySubscribed = subs.data.length > 0
     }
+    // Contrato anual pago pelo Asaas também conta como assinatura ativa.
+    // (Sem a tabela, antes da migration 20261203120000, não há contrato.)
+    if (!alreadySubscribed) {
+      const { data: asaasActive } = await createAdminClient()
+        .from('asaas_contracts')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .limit(1)
+      alreadySubscribed = (asaasActive?.length ?? 0) > 0
+    }
     if (alreadySubscribed) {
       return NextResponse.json(
         {

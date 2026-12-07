@@ -8,7 +8,8 @@
 //
 // Best-effort: se a flag estiver off ou o Gemini falhar, cai num fallback
 // determinístico (frase derivada por palavras-chave da instrução) — nunca
-// bloqueia. Custo/latência logados separados (~US$0,0015, gemini-2.5-flash).
+// bloqueia. Custo/latência logados separados (~US$0,0015 medido no 2.5 Flash;
+// o GEMINI_MODEL atual, 3.8 Flash, custa ~2,5× por token de entrada).
 
 import { geminiMultiVisionJson } from '@/lib/gemini'
 

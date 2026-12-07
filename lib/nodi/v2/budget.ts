@@ -10,9 +10,9 @@
 //     abrem o circuito por um período e a rota cai direto no fallback V1.
 //     (Por instância serverless; suficiente pra conter cascata de erro/custo.)
 //
-// Custos de referência (documentados em docs/NODI.md): gemini-2.5-flash
-// ~US$0,30/1M tokens de entrada e ~US$2,50/1M de saída (imagem conta como
-// entrada). Os tetos abaixo seguram o pior caso diário por usuário em
+// Custos de referência: gemini-3.8-flash (padrão desde 03/12/2026)
+// ~US$0,75/1M tokens de entrada e ~US$3,75/1M de saída, dobrando em 01/01/2027
+// (imagem conta como entrada; docs/NODI.md ainda traz os números do 2.5 Flash). Os tetos abaixo seguram o pior caso diário por usuário em
 // centavos de dólar.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -29,21 +29,43 @@ export const V2_LIMITS = {
   perMonth: Number(process.env.NODI_V2_MONTHLY_LIMIT ?? 1200),
 } as const
 
+/**
+ * Teto da conta grátis (só quando NODI_V2_AUDIENCE=todos): poucas mensagens e
+ * só o Luna. O CAPTCHA do cadastro ainda não é validado pelo Supabase, então
+ * conta descartável não pode virar uso ilimitado de IA.
+ */
+export const V2_FREE_LIMITS = {
+  perDay: Number(process.env.NODI_V2_FREE_DAILY_LIMIT ?? 10),
+  perMonth: Number(process.env.NODI_V2_FREE_MONTHLY_LIMIT ?? 100),
+} as const
+
 export interface BudgetCheck {
   allowed: boolean
   /** mensagem amigável quando negado */
   reason?: string
 }
 
-/** Caps por usuário (minuto/dia/mês). Fail-open por baixo (rate_limits). */
-export async function checkUserBudget(admin: SupabaseClient, userId: string): Promise<BudgetCheck> {
+/** Caps por usuário (minuto/dia/mês), menores no grátis. Fail-open por baixo (rate_limits). */
+export async function checkUserBudget(
+  admin: SupabaseClient,
+  userId: string,
+  level: 'staff' | 'paid' | 'free' = 'paid',
+): Promise<BudgetCheck> {
+  const caps = level === 'free' ? V2_FREE_LIMITS : V2_LIMITS
   const [minute, day, month] = await Promise.all([
     rateLimit(admin, `nodi-v2-min:${userId}`, V2_LIMITS.perMinute, 60),
-    rateLimit(admin, `nodi-v2-day:${userId}`, V2_LIMITS.perDay, 86_400),
-    rateLimit(admin, `nodi-v2-mon:${userId}`, V2_LIMITS.perMonth, 2_592_000),
+    rateLimit(admin, `nodi-v2-day:${userId}`, caps.perDay, 86_400),
+    rateLimit(admin, `nodi-v2-mon:${userId}`, caps.perMonth, 2_592_000),
   ])
   if (!minute.allowed) return { allowed: false, reason: 'Muitas mensagens em sequência. Aguarde alguns segundos.' }
-  if (!day.allowed) return { allowed: false, reason: 'O limite diário do assistente foi atingido. Ele volta amanhã — o suporte continua disponível.' }
+  if (!day.allowed) {
+    return {
+      allowed: false,
+      reason: level === 'free'
+        ? `Você usou as ${caps.perDay} mensagens de hoje do assistente no plano grátis. Ele volta amanhã; nos planos pagos o limite é maior.`
+        : 'O limite diário do assistente foi atingido. Ele volta amanhã — o suporte continua disponível.',
+    }
+  }
   if (!month.allowed) return { allowed: false, reason: 'O limite mensal do assistente foi atingido. O suporte continua disponível.' }
   return { allowed: true }
 }
