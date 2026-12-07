@@ -8,6 +8,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { hasPackAccess, packCookieName } from '@/lib/packs/access'
 import { unlockPack } from './actions'
 import { getAccentColor } from '@/lib/spaces/identity'
+import { parseSocialLink } from '@/lib/spaces/identity-form'
+import { hasWhiteLabel } from '@/lib/plans'
 import { getVisualDna } from '@/lib/spaces/dna'
 import { signStorageUrl } from '@/lib/storage/signed'
 import type { Pack, Space, Vista, ArchitectIdentity } from '@/lib/spaces/types'
@@ -59,9 +61,10 @@ export default async function PublicPackPage({
   // user_id, um pack poderia apontar para Space/Vistas de OUTRA conta e
   // publicá-los no link (IDOR, auditoria 2026-11-18 S3). Tudo que aparece aqui
   // tem que ser do dono do pack.
-  const [spaceRes, identityRes] = await Promise.all([
+  const [spaceRes, identityRes, ownerRes] = await Promise.all([
     admin.from('spaces').select('*').eq('id', pack.space_id).eq('user_id', pack.user_id).maybeSingle(),
     admin.from('architect_identity').select('*').eq('user_id', pack.user_id).maybeSingle(),
+    admin.from('profiles').select('plan').eq('id', pack.user_id).maybeSingle(),
   ])
   if (!spaceRes.data) notFound()
 
@@ -91,7 +94,10 @@ export default async function PublicPackPage({
   const accent = getAccentColor(identity, dna)
   const officeName    = identity?.name      ?? 'Estúdio'
   const officeContact = identity?.email_contact ?? null
-  const showSpAttr    = !identity?.white_label_enabled
+  const officeSocial  = parseSocialLink(identity?.social_link)
+  // White-label só vale enquanto o dono estiver em plano que tem (Pro em
+  // diante): quem desce de plano volta a mostrar a atribuição.
+  const showSpAttr    = !(identity?.white_label_enabled && hasWhiteLabel(ownerRes.data?.plan as string | undefined))
 
   const today = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })
                           .format(new Date(pack.created_at))
@@ -273,6 +279,15 @@ export default async function PublicPackPage({
         }}>
           <div style={{ fontSize: 12, color: '#424245' }}>
             {officeName}
+            {officeSocial && (
+              <>
+                <span style={{ color: '#c7c7cc', margin: '0 6px' }} aria-hidden>·</span>
+                <a href={officeSocial.href} target="_blank" rel="noopener noreferrer"
+                   style={{ color: '#424245', textDecoration: 'none' }}>
+                  {officeSocial.label}
+                </a>
+              </>
+            )}
             {identity?.footer_message && (
               <div style={{ fontSize: 11, color: '#86868b', marginTop: 2 }}>{identity.footer_message}</div>
             )}
