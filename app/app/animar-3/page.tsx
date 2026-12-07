@@ -7,8 +7,8 @@ import { canUseAnimar3 } from '@/lib/animar3/access'
 import { ANIMAR3_DEFAULT_ENGINE, animar3EngineViews } from '@/lib/animar3/engines'
 import Animar3Client from './Animar3Client'
 
-// Animar 3.0 — atrás de ANIMAR3_ENABLED=1 e, por enquanto, só para a equipe
-// interna (lib/animar3/access). Fora disso, a página não existe.
+// Animar 3.0 — aberto a todo usuário logado enquanto ANIMAR3_ENABLED=1
+// (lib/animar3/access). Com a chave desligada, a página não existe.
 export default async function Animar3Page({
   searchParams,
 }: {

@@ -181,15 +181,11 @@ describe('acesso', () => {
     expect(await canUseAnimar3({} as never, { id: 'u1', email: 'a@b.c' })).toBe(false)
   })
 
-  it('ligado, ainda exige a equipe interna', async () => {
+  it('ligado, abre a todo usuário logado, sem consultar o perfil', async () => {
     process.env.ANIMAR3_ENABLED = '1'
-    const admin = {
-      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: 'user' }, error: null }) }) }) }),
-    }
-    expect(await canUseAnimar3(admin as never, { id: 'u1', email: 'cliente@exemplo.com' })).toBe(false)
-    const staff = {
-      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: 'admin' }, error: null }) }) }) }),
-    }
-    expect(await canUseAnimar3(staff as never, { id: 'u2', email: 'equipe@exemplo.com' })).toBe(true)
+    const admin = { from: () => { throw new Error('não deve consultar o perfil') } }
+    expect(await canUseAnimar3(admin as never, { id: 'u1', email: 'cliente@exemplo.com' })).toBe(true)
+    expect(await canUseAnimar3(admin as never, null)).toBe(false)
+    expect(await canUseAnimar3(admin as never, { id: '' })).toBe(false)
   })
 })
