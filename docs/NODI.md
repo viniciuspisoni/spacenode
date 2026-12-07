@@ -94,8 +94,8 @@ componente. Cada entrada:
 
 Regras:
 
-- **Números vêm de import** (`lib/plans`, `lib/engines`, `lib/video/models`,
-  `lib/extra-nodes`, `lib/support`) — nunca digitados. Se o valor não é importável
+- **Números vêm de import** (`lib/plans`, `lib/engines`, `lib/render3/config`,
+  `lib/video/models`, `lib/extra-nodes`, `lib/support`) — nunca digitados. Se o valor não é importável
   (ex.: nodes de cortesia do cadastro, DEFAULT de coluna), a resposta fica
   qualitativa (regra de marca: não citar número sem fonte no código).
 - Voz do manual da marca: direto, específico, sem hype, sem emoji, sem jargão
@@ -105,6 +105,14 @@ Regras:
   na tela atual). Nada destrutivo/cobrável.
 - Erros novos do produto entram em `lib/nodi/known-issues.ts` (padrão regex →
   causa/sugestão/prioridade).
+- **Renderizar 3.0 (07/12/2026).** Com `RENDER3_ENABLED=1` as respostas de
+  custo (`custo-renderizar`), motor (`engines-diferenca`, agora "Qual motor
+  escolher?"), resolução (`resolucao-qual`) e "como renderizo"
+  (`renderizar-como`) falam do 3.0 e citam o clássico pelo link "Motores
+  clássicos"; sem a chave, voltam às do clássico. Motores do 3.0 só com nome e
+  preço, sem "melhor para X", como no seletor da tela e na LP (decisão do dono,
+  02/12). "Quasar 3.0" e o Quasar clássico têm o mesmo nome: a resposta diz "o
+  Quasar clássico".
 - Depois de editar: `npm test` (tests/nodi cobrem matching e conteúdo dinâmico).
 
 ## Como plugar outro provedor de IA
@@ -412,10 +420,12 @@ cada uma executada pela rota do próprio módulo (`lib/nodi/v4/executor.ts`):
   `upscale/source`. Se a cópia falhar, a rota nem é chamada e nada é cobrado.
 - **Quem vê**: o Nodi só oferece o 3.0 a quem a rota aceitaria
   (`withModules3` reusa `canUseRender3` e `canUseUpscale3`), e a rota confere
-  de novo na execução. Hoje o Renderizar 3.0 é só da equipe até a #370 e o
-  Ampliar 3.0 é de todo usuário logado com `UPSCALE3_ENABLED=1`.
-- **Resultado**: o Rigel entrega duas opções; o painel mostra as duas, lado a
-  lado, e o custo exibido é o débito real que a rota informa (opção que falhou
+  de novo na execução. Desde 07/12/2026 o Renderizar 3.0 é de todo usuário
+  logado com `RENDER3_ENABLED=1`, e o Ampliar 3.0 de todo usuário logado com
+  `UPSCALE3_ENABLED=1`.
+- **Resultado**: hoje cada motor 3.0 entrega uma imagem (o Rigel deixou de
+  entregar duas em 03/12); se um motor voltar a entregar mais de uma, o painel
+  mostra todas, lado a lado. O custo exibido é o débito real que a rota informa (opção que falhou
   já estornada). A revisão automática (original × resultado) vale para render;
   no Ampliar não roda.
 - `consultar_engines` traz `renderizar_3` (nome, opções por clique, custo; sem

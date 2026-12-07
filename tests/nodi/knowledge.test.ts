@@ -3,7 +3,7 @@
 // vêm das fontes de verdade (lib/engines, lib/plans, lib/extra-nodes) — não
 // de texto digitado na base.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   KB_STRONG_SCORE,
   buildKbAnswer,
@@ -14,6 +14,7 @@ import {
   normalizeText,
 } from '@/lib/nodi/knowledge'
 import { ENGINES } from '@/lib/engines'
+import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
 import { SELLABLE_PLANS } from '@/lib/plans'
 import { EXTRA_NODE_PACKS } from '@/lib/extra-nodes'
 import { EXTRA_NODES_VALIDITY_MONTHS } from '@/lib/billing/nodes'
@@ -145,5 +146,56 @@ describe('Como usar 3.0 pelo Nodi', () => {
     const { text, actions } = buildKbAnswer(getKbEntry('tour-refazer')!)
     expect(text).toContain('Como usar')
     expect(actions).toEqual([{ type: 'start-tour', label: 'Abrir o Como usar' }])
+  })
+})
+
+describe('Renderizar 3.0 como padrão (RENDER3_ENABLED=1)', () => {
+  const answer = (id: string) => buildKbAnswer(getKbEntry(id)!).text
+  beforeEach(() => { process.env.RENDER3_ENABLED = '1' })
+  afterEach(() => { delete process.env.RENDER3_ENABLED })
+
+  it('custo: os quatro motores 3.0 com o preço da tabela, e o clássico como link', () => {
+    const text = answer('custo-renderizar')
+    for (const id of RENDER3_ENGINE_ORDER) expect(text).toContain(`${RENDER3_ENGINES[id].name}: ${RENDER3_ENGINES[id].nodes} nodes`)
+    expect(text).toContain(`${RENDER3_ENGINES[RENDER3_DEFAULT_ENGINE].name}: ${RENDER3_ENGINES[RENDER3_DEFAULT_ENGINE].nodes} nodes (o padrão da tela)`)
+    expect(text).toContain('Ler o print não gasta nodes')
+    expect(text).toContain('Motores clássicos')
+    expect(text).toContain(`2K = ${ENGINES.vega.nodes['2k']} nodes`)
+  })
+
+  it('motores: só nome e preço, sem direcionar a escolha', () => {
+    const text = answer('engines-diferenca')
+    for (const id of RENDER3_ENGINE_ORDER) expect(text).toContain(RENDER3_ENGINES[id].name)
+    expect(text).toContain('o Quasar clássico')
+    expect(text).not.toMatch(/na dúvida|melhor para|para entrega final|iterar rápido/i)
+  })
+
+  it('resolução: 3.0 sai em 2K; mais que isso pelo Ampliar ou pelo clássico em 4K', () => {
+    const text = answer('resolucao-qual')
+    expect(text).toContain('todos os motores entregam em 2K')
+    expect(text).toContain('Ampliar')
+    expect(text).toContain('Vega e Pulsar')
+  })
+
+  it('como renderizar: a leitura do print, luz e amostras', () => {
+    const text = answer('renderizar-como')
+    expect(text).toContain('lê o print')
+    expect(text).toContain('amostra')
+    expect(text).not.toContain('direção criativa')
+  })
+
+  it('as perguntas pelos nomes novos acham as respostas certas', () => {
+    expect(matchKb('qual a diferença entre rigel e sirius?', 'renderizar')[0]?.entry.id).toBe('engines-diferenca')
+    expect(matchKb('qual o melhor motor?', 'renderizar')[0]?.entry.id).toBe('engines-diferenca')
+    expect(matchKb('quanto custa o rigel?', 'renderizar')[0]?.entry.id).toBe('custo-renderizar')
+  })
+})
+
+describe('Renderizar 3.0 desligado: respostas do clássico', () => {
+  it('custo e motores falam só do clássico', () => {
+    delete process.env.RENDER3_ENABLED
+    expect(buildKbAnswer(getKbEntry('custo-renderizar')!).text).not.toContain('3.0')
+    expect(buildKbAnswer(getKbEntry('engines-diferenca')!).text).not.toContain('3.0')
+    expect(buildKbAnswer(getKbEntry('renderizar-como')!).text).toContain('direção criativa')
   })
 })
