@@ -9,7 +9,7 @@ const KIND_RULE: Partial<Record<Edit3Kind, string>> = {
   piso: 'Replace the surface finish inside the region as requested. Keep its exact shape, edges, perspective and the shadows and reflections that fall on it. Objects standing on it stay as they are. Use a realistic scale for the room.',
   amostra: 'Apply the material shown in the LAST image exactly: same colour, pattern and texture, at a scale that fits the room. It is a product sample, not inspiration. Never paste it as a flat picture.',
   remover: 'Remove the requested object completely, including its shadow and reflection, and rebuild what would be behind it so the surface continues naturally. The area is larger than the object on purpose: continue the wall or floor pattern (tile joints, boards, texture) straight across it, with the same light and cast shadows as the surroundings. Leave no ghost, outline, flat panel or shadow of the removed object.',
-  inserir: 'Add the requested element inside the region, at a realistic size for the room, sitting correctly in the scene perspective, with lighting and shadows that match the scene.',
+  inserir: 'The outlined area is empty now. Draw the NEW object that was requested so that it clearly fills most of the outlined area, placed where it belongs (standing on the table or floor at the bottom edge of the area, hung on the wall, or laid on the floor), in the scene perspective, with contact shadow and lighting that match the scene. The object must be clearly visible: never return the image unchanged.',
 }
 
 /** Recorte com o contorno magenta desenhado (Flash, FLUX.2, Seedream). */

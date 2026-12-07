@@ -100,10 +100,11 @@ export function isEdit3Kind(v: unknown): v is Edit3Kind {
 
 /**
  * Tipos desligados: o pedido é lido (grátis) e recusado antes de cobrar.
- * Inserir saiu em 07/12 (dono): o Flash devolvia a imagem sem o objeto (0/3 no
- * smoke de 03/12) e cobrava 10 nodes. Volta quando o motor desenhar o objeto.
+ * Inserir ficou desligado em 07/12 (o Flash devolvia a imagem sem o objeto) e
+ * voltou no mesmo dia com recorte justo, prompt novo e recusa com estorno
+ * quando nada é desenhado (6/6 vasos nos casos que falhavam).
  */
-export const EDIT3_KINDS_OFF: ReadonlySet<Edit3Kind> = new Set<Edit3Kind>(['inserir'])
+export const EDIT3_KINDS_OFF: ReadonlySet<Edit3Kind> = new Set<Edit3Kind>()
 export const EDIT3_OFF_MESSAGE = 'Colocar objetos novos na imagem ainda não está disponível no Editar 3.0. Em breve.'
 
 /** Nodes do clique; o "Tentar de novo" custa o mesmo que o pedido. */
