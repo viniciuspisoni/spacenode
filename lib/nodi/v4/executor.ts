@@ -7,7 +7,7 @@
 // histórico do pipeline existente, nunca um caminho paralelo de cobrança.
 //
 //   render   → /api/generate  (Renderizar clássico)
-//   render3  → /api/render3   (Renderizar 3.0; o Rigel devolve 2 opções)
+//   render3  → /api/render3   (Renderizar 3.0; uma imagem por variante do motor)
 //   upscale3 → /api/upscale3  (Ampliar 3.0)
 //
 // No 3.0 a imagem de partida é copiada antes para a área que a rota aceita
@@ -28,7 +28,7 @@ export interface ExecutionResult {
   /** Primeira imagem (compatível com o painel antigo). */
   outputUrl?: string
   renderId?: string | null
-  /** Todas as imagens entregues (o Rigel 3.0 entrega duas opções). */
+  /** Todas as imagens entregues (motor 3.0 com mais de uma variante entrega mais de uma). */
   outputs?: ExecutionOutput[]
   /** Nodes efetivamente debitados (estorno parcial já descontado), quando a rota informa. */
   nodesCharged?: number

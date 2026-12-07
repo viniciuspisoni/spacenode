@@ -10,8 +10,9 @@ import {
   intentSourceUrl, signIntent, verifyIntent,
   type Render3Intent, type RenderIntent, type Upscale3Intent,
 } from '@/lib/nodi/v3/intents'
-import { resolveRender3Engine, resolveRender3Light, resolveUpscale3Factor } from '@/lib/nodi/v3/modules3'
-import { render3Nodes } from '@/lib/render3/config'
+import { render3Catalog, resolveRender3Engine, resolveRender3Light, resolveUpscale3Factor } from '@/lib/nodi/v3/modules3'
+import { RENDER3_ENGINES, render3Nodes } from '@/lib/render3/config'
+import { NODI_V2_SYSTEM_PROMPT } from '@/lib/nodi/v2/system-prompt'
 import { UPSCALE3_NODES } from '@/lib/upscale3/config'
 
 vi.mock('@/lib/workspaces/balance', () => ({ getPayerBalance: async () => ({ totalBalance: 500 }) }))
@@ -232,5 +233,15 @@ describe('consultar_engines', () => {
     expect(out2.renderizar_3).toBeUndefined()
     expect(out2.ampliar_3).toBeUndefined()
     expect(out2.imagem).toBeDefined()
+  })
+
+  it('quantas imagens o clique entrega vem do catálogo, não do texto do prompt', () => {
+    // O prompt dizia "o Rigel entrega 2 opções" depois de o Rigel passar a 1 (#370).
+    expect(NODI_V2_SYSTEM_PROMPT).not.toMatch(/Rigel entrega/)
+    expect(NODI_V2_SYSTEM_PROMPT).toContain('opcoes_por_clique')
+    for (const m of render3Catalog().motores) {
+      expect(m.opcoes_por_clique).toBe(RENDER3_ENGINES[m.id].variants.length)
+    }
+    expect(render3Catalog().motores.find(m => m.id === 'rigel')?.opcoes_por_clique).toBe(1)
   })
 })
