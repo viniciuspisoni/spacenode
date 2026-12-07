@@ -765,10 +765,12 @@ function StickyCta() {
   )
 }
 
-// Mesma medição da landing principal (app/page.tsx): visita pelo coletor first-party e
-// clique em todo link de cadastro, com a posição do botão lida do data-cta-position
-// mais próximo. Os botões de plano mandam junto o plano e o ciclo.
-const LP_SLUG = 'spacenode-3-launch'
+// Visita pelo coletor first-party e clique em todo link de cadastro, com a posição do
+// botão lida do data-cta-position mais próximo. Os botões de plano mandam junto o plano
+// e o ciclo. Histórico dos nomes: a landing anterior da página inicial era
+// 'home-presentation-v1'; esta, enquanto vivia em /3, 'spacenode-3-launch'; como página
+// inicial (desde 07/12/2026), 'home-3'.
+const LP_SLUG = 'home-3'
 
 function trackSignupClick(event: React.MouseEvent) {
   const target = event.target

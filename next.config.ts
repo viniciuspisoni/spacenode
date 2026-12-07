@@ -41,6 +41,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }]
   },
+  // A landing do 3.0 nasceu em /3 e virou a página inicial em 07/12/2026. Os links
+  // já divulgados de /3 seguem valendo; a query (UTMs) vai junto no redirecionamento.
+  async redirects() {
+    return [{ source: '/3', destination: '/', permanent: true }]
+  },
 };
 
 export default nextConfig;
