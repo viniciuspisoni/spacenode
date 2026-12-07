@@ -27,6 +27,11 @@ describe('preço (tabela fechada pelo dono em 02/12)', () => {
       expect(1 - s.estUsd / revenue, s.kind).toBeGreaterThan(0.8)
     }
   })
+  it('remover vai no Flash com 2 opções, nunca no Bria (apagava os vizinhos, 07/12)', () => {
+    const s = EDIT3_KINDS.remover
+    expect([s.engine, s.retryEngine, s.options]).toEqual(['flash', 'flash', 2])
+    expect(edit3SplitsAreas('remover', s.engine)).toBe(false)
+  })
   it('as partes de cada opção somam o total', () => {
     for (const k of Object.keys(EDIT3_KINDS) as Edit3Kind[]) {
       const shares = edit3Shares(k)

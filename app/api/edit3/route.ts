@@ -1,11 +1,11 @@
-// Editar 3.0 — a edição. Interno (lib/edit3/access) até o lançamento.
+// Editar 3.0 — a edição. Aberto a todos com EDIT3_ENABLED=1 (lib/edit3/access).
 //
 // Fluxo, na ordem (o mesmo do Renderizar 3.0):
 //   1. portão e validação — tudo antes de cobrar
 //   2. débito do clique inteiro (consume_workspace_nodes); pintura e exposição
 //      custam 0 e não debitam
 //   3. as opções do tipo, em paralelo (Flash: 2; os outros: 1). "Tentar de
-//      novo" (attempt 2) usa o motor de reserva do tipo — no remover, o Flash
+//      novo" (attempt 2) usa o motor de reserva do tipo
 //   4. por opção: resultado → bucket (área edit3) → linha em edit_v3_jobs, a
 //      tabela que a aba Edições do Histórico já lê
 //   5. estorno da parte de cada opção que falhou
