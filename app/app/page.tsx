@@ -11,6 +11,7 @@ import { canUseRender3 } from '@/lib/render3/access'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES } from '@/lib/render3/config'
 import { RETRO_MIN_RENDERS, isRetroLive, retroStart } from '@/lib/retrospectiva'
 import { REFERRAL_BAND_COOKIE, referralUrl, showReferralBand } from '@/lib/referrals/view'
+import { readEmailPreference } from '@/lib/email/preferences'
 import Dashboard, { type DashboardTool } from './_components/Dashboard'
 import type { RecentRender } from './_components/RecentCard'
 
@@ -54,7 +55,7 @@ export default async function AppPage() {
 
   const admin = createAdminClient()
   const retroLive = isRetroLive()
-  const [payerBalance, recentResult, countResult, monthResult, render3, retroCount, onboardingRow, signupsResult, cookieStore] = await Promise.all([
+  const [payerBalance, recentResult, countResult, monthResult, render3, retroCount, onboardingRow, signupsResult, cookieStore, emailPref] = await Promise.all([
     // Saldo/plano da bolsa (dono do workspace) — é dele que a geração debita.
     getPayerBalance(admin, user.id),
     supabase.from('renders')
@@ -89,6 +90,8 @@ export default async function AppPage() {
       .select('*', { count: 'exact', head: true })
       .eq('referrer_user_id', user.id),
     cookies(),
+    // Novidades por e-mail: sem escolha registrada, o Dashboard pergunta uma vez.
+    readEmailPreference(supabase, user.id),
   ])
 
   const planId = (payerBalance.planId as PlanId) ?? 'free'
@@ -103,6 +106,8 @@ export default async function AppPage() {
   })
     ? { url: referralUrl(process.env.NEXT_PUBLIC_APP_URL, user.id), signups: signupsResult.count ?? 0 }
     : null
+  // Tabela ausente (antes da migration) = indisponível: não pergunta.
+  const emailAsk = !emailPref.unavailable && !emailPref.pref && user.email ? { email: user.email } : null
 
   return (
     <Dashboard
@@ -121,6 +126,7 @@ export default async function AppPage() {
       render3={render3 ? { nodes: engine.nodes } : null}
       retro={retroEligible ? { autoOpen: !needsOnboarding } : null}
       referral={referral}
+      emailAsk={emailAsk}
     />
   )
 }

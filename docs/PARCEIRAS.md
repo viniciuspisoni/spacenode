@@ -90,12 +90,10 @@ demais cliques.
 
 ## Em aberto
 
-- **E-mail sobre o programa.** A Política de Privacidade (cláusula de
-  comunicações) diz que novidades e ofertas dependem de consentimento, e o
-  único consentimento coletado é o de WhatsApp (`customer_contacts`,
-  `marketing_opt_in`, texto "pelo WhatsApp"). Um e-mail de indicação para a
-  base precisa antes de uma escolha própria para e-mail (Conta e cadastro, nova
-  versão do aviso, descadastro no rodapé). Decisão do dono.
+- **E-mail sobre o programa.** A escolha de novidades por e-mail existe desde
+  07/12/2026 (`docs/EMAIL-CONSENTIMENTO.md`): cadastro, Conta, pergunta única no
+  Dashboard e descadastro sem login. Falta o envio, que deve ir só para quem
+  escolheu receber e levar o link de saída e os cabeçalhos de um clique.
 - **Membro de escritório que indica.** O prêmio vai para a conta pessoal dele,
   e o consumo debita a bolsa do dono do workspace. Decidir se o prêmio deveria
   ir para a bolsa do escritório.

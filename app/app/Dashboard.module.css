@@ -247,6 +247,10 @@
 .referText p { margin: 10px 0 0; max-width: 60ch; font-size: 14px; line-height: 1.55; color: var(--mute); }
 .referActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .referActions button.ctaSmall { border: 0; font-size: 14px; font-weight: 500; cursor: pointer; }
+/* Novidades por e-mail usa a mesma faixa, com as duas respostas em botão. */
+.referActions button.ctaGhost { background: none; font-size: 14px; font-weight: 500; cursor: pointer; }
+.referActions button:disabled { opacity: 0.5; cursor: default; transform: none; }
+.referText a { text-decoration: underline; text-underline-offset: 3px; }
 .referStatus { margin: 12px 0 0; font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
 .referStatus:empty { display: none; }
 

@@ -16,6 +16,11 @@
 // atribuição de campanha sn_attribution — first-party, sem dados pessoais,
 // citado na cláusula 7 em 2026-07-18. Se outro tracker de terceiro for
 // adicionado, a cláusula 7 PRECISA ser atualizada junto.
+// E-mail (2026-12-07): novidades e ofertas por e-mail só com opt-in próprio
+// (tabela email_preferences, histórico em email_preference_events, texto
+// versionado em lib/email/consent.ts) e link de descadastro sem login
+// (lib/email/unsubscribe.ts). O Resend, que já enviava os e-mails da conta,
+// entrou na lista de operadores (cláusula 5) junto.
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalShell, LegalSection, P, UL, LI, Strong } from '@/components/legal/LegalShell'
@@ -72,6 +77,8 @@ export default function PrivacidadePage() {
             Google, recebemos nome, e-mail e foto de perfil da sua conta Google.
             Na conclusão dos novos cadastros, solicitamos também seu número de WhatsApp e registramos
             suas preferências de contato, a data da escolha e a versão do aviso apresentado.
+            Fazemos o mesmo com a sua escolha sobre novidades por e-mail: guardamos o histórico das
+            escolhas (data, onde foi feita e versão do aviso) como registro do consentimento.
           </LI>
           <LI>
             <Strong>Conteúdo:</Strong> imagens e materiais que você envia, instruções e configurações de
@@ -119,6 +126,9 @@ export default function PrivacidadePage() {
             <Strong>Comunicações operacionais</Strong> — confirmações, avisos de conta e de pagamento
             (execução de contrato). Comunicações de novidades e ofertas dependem de consentimento e podem ser
             desativadas a qualquer momento.
+            Por e-mail, você escolhe no cadastro, na página Conta ou no aviso do painel se quer receber
+            novidades e ofertas; sem essa escolha, não enviamos. Todo e-mail desse tipo traz um link para
+            sair da lista, que funciona sem precisar entrar na conta.
             No WhatsApp, você escolhe separadamente se quer receber ajuda para começar e acompanhamento
             de uso, e se quer receber novidades e ofertas. Essas duas escolhas são opcionais e podem ser
             alteradas na página Conta. Informar o número não autoriza automaticamente esses contatos.
@@ -170,7 +180,8 @@ export default function PrivacidadePage() {
           <LI><Strong>BytePlus Pte. Ltd.</Strong> (ModelArk, modelos Seedream da ByteDance) — processamento de IA de gerações e edições de imagem;</LI>
           <LI><Strong>OpenAI</Strong> (modelos GPT Image) — processamento de IA de gerações de imagem;</LI>
           <LI><Strong>Stripe</Strong> — processamento de pagamentos da assinatura mensal;</LI>
-          <LI><Strong>Asaas</Strong> — processamento de pagamentos no Pix e no cartão (plano anual e nodes extras).</LI>
+          <LI><Strong>Asaas</Strong> — processamento de pagamentos no Pix e no cartão (plano anual e nodes extras);</LI>
+          <LI><Strong>Resend</Strong> — envio de e-mails, como convites de equipe, avisos da conta e, para quem escolheu recebê-las, novidades e ofertas.</LI>
         </UL>
         <P>
           Esses provedores atuam sob contratos com deveres de proteção de dados. Também podemos compartilhar

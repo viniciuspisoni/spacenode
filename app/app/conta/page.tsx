@@ -19,6 +19,8 @@ import ThemeSelector from '@/components/app/ThemeSelector'
 import GlassIntensitySlider from '@/components/app/GlassIntensitySlider'
 import ContactPreferencesForm from '@/components/app/ContactPreferencesForm'
 import { contactCaptureEnabled, readOwnContact } from '@/lib/customer-contact/server'
+import EmailPreferencesForm from '@/components/app/EmailPreferencesForm'
+import { readEmailPreference } from '@/lib/email/preferences'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,9 +31,11 @@ export default async function ContaPage() {
   const contactResult = contactCaptureEnabled() ? await readOwnContact(supabase, user.id) : null
 
   // Nome é do próprio usuário; plano/saldo são da bolsa (dono do workspace).
-  const [profileRes, balance] = await Promise.all([
+  const [profileRes, balance, emailPref] = await Promise.all([
     supabase.from('profiles').select('full_name').eq('id', user.id).single(),
     getPayerBalance(createAdminClient(), user.id),
+    // Sem a tabela (migration ainda não aplicada), o bloco de e-mail não aparece.
+    readEmailPreference(supabase, user.id),
   ])
 
   // Office (2026-08-31) e Starter (2026-09-12) são planos legados —
@@ -98,6 +102,12 @@ export default async function ContaPage() {
           <div className="spn-glass" style={{ borderRadius: 'var(--r-card)', padding: '18px 20px' }}>
             {contactResult.unavailable ? <p role="alert">Não foi possível carregar suas preferências. Tente novamente em instantes.</p> :
               <ContactPreferencesForm initial={contactResult.contact} />}
+          </div>
+        </Block>}
+
+        {!emailPref.unavailable && email && <Block title="Novidades por e-mail">
+          <div className="spn-glass" style={{ borderRadius: 'var(--r-card)', padding: '18px 20px' }}>
+            <EmailPreferencesForm email={email} initial={emailPref.pref?.marketing_opt_in ?? false} />
           </div>
         </Block>}
 

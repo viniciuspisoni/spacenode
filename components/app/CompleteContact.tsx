@@ -1,7 +1,11 @@
 import { Brandmark } from '@/components/brand'
 import ContactPreferencesForm from './ContactPreferencesForm'
 
-export default function CompleteContact({ unavailable = false }: { unavailable?: boolean }) {
+export default function CompleteContact({ unavailable = false, askEmail = false }: {
+  unavailable?: boolean
+  /** Pergunta também sobre novidades por e-mail (false se a tabela não existe). */
+  askEmail?: boolean
+}) {
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--color-bg)', color: 'var(--color-text-primary)',
       display: 'grid', placeItems: 'center', padding: '32px 20px', boxSizing: 'border-box' }}>
@@ -19,7 +23,7 @@ export default function CompleteContact({ unavailable = false }: { unavailable?:
             <p>Não foi possível carregar seus dados de contato. Tente novamente em instantes.</p>
             <a href="" style={{ color: 'inherit', textDecoration: 'underline' }}>Tentar novamente</a>
           </div>
-        ) : <ContactPreferencesForm requiredForSignup />}
+        ) : <ContactPreferencesForm requiredForSignup askEmail={askEmail} />}
         <form action="/auth/signout" method="POST">
           <button type="submit" className="spn-ghost" style={{ minHeight: 44, padding: '8px 12px' }}>Sair desta conta</button>
         </form>

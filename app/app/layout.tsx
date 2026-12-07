@@ -15,6 +15,7 @@ import { getPayerBalance } from '@/lib/workspaces/balance'
 import CompleteContact from '@/components/app/CompleteContact'
 import { contactCaptureEnabled, readOwnContact } from '@/lib/customer-contact/server'
 import { needsContactCapture } from '@/lib/customer-contact/validation'
+import { readEmailPreference } from '@/lib/email/preferences'
 
 export default async function AppLayout({
   children,
@@ -30,7 +31,12 @@ export default async function AppLayout({
 
   if (contactCaptureEnabled()) {
     const { contact, unavailable } = await readOwnContact(supabase, user.id)
-    if (unavailable || needsContactCapture(contact)) return <CompleteContact unavailable={unavailable} />
+    if (unavailable || needsContactCapture(contact)) {
+      // O mesmo passo pergunta sobre novidades por e-mail, se ainda não houver
+      // escolha e a tabela existir (migration 20261207120000).
+      const email = unavailable ? null : await readEmailPreference(supabase, user.id)
+      return <CompleteContact unavailable={unavailable} askEmail={!!email && !email.unavailable && !email.pref} />
+    }
   }
 
   const userName   = user.user_metadata.full_name ?? user.email ?? 'usuário'

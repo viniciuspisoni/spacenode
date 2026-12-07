@@ -11,6 +11,7 @@ import styles from '../Dashboard.module.css'
 import DraftNotice from './DraftNotice'
 import GuideButton from './GuideButton'
 import { RecentCard, type RecentRender } from './RecentCard'
+import EmailConsentPrompt from './EmailConsentPrompt'
 import ReferralBand from './ReferralBand'
 import Retrospectiva from './Retrospectiva'
 
@@ -42,6 +43,9 @@ export interface DashboardProps {
   retro?: { autoOpen: boolean } | null
   /** Faixa de Parcerias (link de indicação); null para quem não a vê. */
   referral?: { url: string; signups: number } | null
+  /** Pergunta única sobre novidades por e-mail; null para quem já escolheu.
+   *  Enquanto ela está na tela, a faixa de Parcerias espera (um pedido por vez). */
+  emailAsk?: { email: string } | null
   /** Para testes e capturas; em produção é a hora do servidor. */
   now?: Date
 }
@@ -65,7 +69,7 @@ function coverOf(renders: RecentRender[]): RecentRender | null {
 
 export default function Dashboard({
   userId, firstName, planName, planTotal, planBalance, extraBalance,
-  totalRenders, monthRenders, renders, tools, render3, retro = null, referral = null, now = new Date(),
+  totalRenders, monthRenders, renders, tools, render3, retro = null, referral = null, emailAsk = null, now = new Date(),
 }: DashboardProps) {
   const isNew = totalRenders === 0
   const cover = coverOf(renders)
@@ -190,7 +194,9 @@ export default function Dashboard({
           </div>
         </section>
 
-        {referral && <ReferralBand url={referral.url} signups={referral.signups} className={styles.section} />}
+        {emailAsk
+          ? <EmailConsentPrompt email={emailAsk.email} className={styles.section} />
+          : referral && <ReferralBand url={referral.url} signups={referral.signups} className={styles.section} />}
 
         {renders.length > 0 && (
           <section className={styles.section} aria-labelledby="dash-recent">
