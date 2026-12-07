@@ -7,8 +7,12 @@
 // motores do 3.0: render do Rigel aparecia como "interior" sem motor nenhum.
 
 import { upscaleProviderLabel, videoEngineLabel } from '@/lib/renderLabels'
+import { ANIMAR3_ENGINE_NAMES } from '@/lib/animar3/names'
 import { engineDisplayLabel, render3LightLabel, resolutionDisplayLabel, sentenceCase } from './generation-detail'
 import type { RenderItem } from './list-types'
+
+/** Motores do Animar 3.0 (Polaris 3.0, Capella 3.0): o cartão diz "Animar 3.0". */
+const ANIMAR3_MOTORS: ReadonlySet<string> = new Set(Object.values(ANIMAR3_ENGINE_NAMES))
 
 /** Valores de renders.engine do Renderizar 3.0 (lib/render3/config). */
 const RENDER3_ENGINE_IDS = new Set(['mai27flash', 'seedream55', 'nb21', 'mai27'])
@@ -73,7 +77,7 @@ export function renderCardLabels(r: RenderItem): RenderCardLabels {
       module: mod,
       title: 'Animação',
       sub: [r.lighting ? `Vídeo ${r.lighting}` : 'Vídeo', motor].filter(Boolean).join(' · '),
-      engine: motor?.startsWith('Animar 3.0') ? 'Animar 3.0' : null,
+      engine: motor && (motor.startsWith('Animar 3.0') || ANIMAR3_MOTORS.has(motor)) ? 'Animar 3.0' : null,
       quality: null,
       nodes,
     }

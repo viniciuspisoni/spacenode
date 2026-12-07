@@ -11,7 +11,12 @@ import { animar3FlagOn, canUseAnimar3 } from '@/lib/animar3/access'
 import { buildTransitionDirection } from '@/lib/animar3/brief'
 import { frameSize, prepareEndFrame } from '@/lib/animar3/frames'
 import { effectiveEngine } from '@/app/app/animar-3/useAnimar3'
-import { ANIMAR3_TYPE_LABELS, cameraMotionDisplayLabel, videoTypeDisplayLabel } from '@/lib/history/generation-detail'
+import { cameraMotionDisplayLabel, videoTypeDisplayLabel } from '@/lib/history/generation-detail'
+import { ANIMAR3_ENGINE_NAMES, ANIMAR3_TYPE_LABELS, animar3ProductId } from '@/lib/animar3/names'
+import { sanitizeRenderListRow } from '@/lib/history/redact'
+import { renderCardLabels } from '@/lib/history/card-labels'
+import { KB_ENTRIES } from '@/lib/nodi/knowledge/entries'
+import type { RenderItem } from '@/lib/history/list-types'
 import type { ImageReading } from '@/lib/video/direction/reading'
 
 const margin = (usd: number, nodes: number) => 1 - usd / (nodes * RENDER3_USD_REVENUE_PER_NODE)
@@ -168,6 +173,60 @@ describe('Histórico', () => {
     expect(cameraMotionDisplayLabel('aproximar')).toBe('Aproximar')
     expect(cameraMotionDisplayLabel('transicao')).toBe('Termina em outra imagem')
     expect(cameraMotionDisplayLabel('inexistente')).toBeNull()
+  })
+
+  const videoRow = (style: string): RenderItem & Record<string, unknown> => ({
+    id: 'r1', input_url: 'i', output_url: 'o', ambient: 'video', style, lighting: '5s',
+    status: 'completed', cost_credits: 85, nodes_charged: 85, created_at: '2026-12-07T00:00:00Z',
+  })
+
+  it('o cartão diz "Animar 3.0" e o nome do motor, sem endpoint', () => {
+    for (const id of ['polaris', 'capella'] as const) {
+      const row = sanitizeRenderListRow(videoRow(animar3ProductId(id)))
+      expect(row.style).toBe(ANIMAR3_ENGINE_NAMES[id])
+      const labels = renderCardLabels(row)
+      expect(labels.engine).toBe('Animar 3.0')
+      expect(labels.sub).toBe(`Vídeo 5s · ${ANIMAR3_ENGINE_NAMES[id]}`)
+    }
+    // os vídeos do smoke de 06/12 gravaram o endpoint do H3
+    expect(sanitizeRenderListRow(videoRow('minimax/h3-max/camera-controls')).style).toBe('Polaris 3.0')
+  })
+})
+
+describe('nomes', () => {
+  it('os motores usam os nomes batizados, e o id de produto é animar3-<motor>', () => {
+    expect(ANIMAR3_ENGINE_NAMES).toEqual({ polaris: 'Polaris 3.0', capella: 'Capella 3.0' })
+    for (const id of ['polaris', 'capella'] as const) {
+      expect(ANIMAR3_ENGINES[id].name).toBe(ANIMAR3_ENGINE_NAMES[id])
+      expect(ANIMAR3_TYPE_LABELS[animar3ProductId(id)]).toBe(ANIMAR3_ENGINE_NAMES[id])
+    }
+  })
+})
+
+describe('ajuda do Nodi', () => {
+  const prev = process.env.ANIMAR3_ENABLED
+  afterEach(() => { process.env.ANIMAR3_ENABLED = prev })
+  const text = (id: string) => KB_ENTRIES.find(e => e.id === id)!.build().text
+
+  it('com a chave, preço e motores do 3.0, sem citar o provedor', () => {
+    process.env.ANIMAR3_ENABLED = '1'
+    const price = text('custo-video')
+    for (const id of ['polaris', 'capella'] as const) {
+      expect(price).toContain(`${ANIMAR3_ENGINE_NAMES[id]} (${ANIMAR3_ENGINES[id].resolution}): 5 s = ${animar3Nodes(id, '5')} nodes · 10 s = ${animar3Nodes(id, '10')} nodes`)
+    }
+    expect(text('video-modelos')).toContain('Polaris 3.0 é o padrão')
+    expect(text('video-modelos')).toContain('faz aproximar, afastar, deslizar, revelar e detalhe')
+    expect(text('animar-o-que')).toContain('(aproximar, afastar, deslizar, revelar, detalhe ou câmera fixa)')
+    expect(text('animar-limites')).toContain('Polaris 3.0 em 768p, Capella 3.0 em 1080p')
+    for (const id of ['custo-video', 'video-modelos', 'animar-o-que', 'animar-limites']) {
+      expect(text(id)).not.toMatch(/kling|minimax|veo|seedance|cinem[aá]tico|r[aá]pido/i)
+    }
+  })
+
+  it('sem a chave, a ajuda segue a do clássico', () => {
+    delete process.env.ANIMAR3_ENABLED
+    expect(text('custo-video')).not.toContain('Polaris')
+    expect(text('video-modelos')).not.toContain('Polaris')
   })
 })
 

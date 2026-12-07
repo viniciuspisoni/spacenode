@@ -26,6 +26,9 @@ import {
 } from '@/lib/billing/nodes'
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
 import { listAvailableVideoModels } from '@/lib/video/models'
+import { animar3FlagOn } from '@/lib/animar3/access'
+import { ANIMAR3_ENGINES, ANIMAR3_ENGINE_ORDER, animar3Nodes } from '@/lib/animar3/engines'
+import { TAKES, type TakeId } from '@/lib/video/direction/takes'
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, supportWhatsAppUrl } from '@/lib/support'
 import type { NodiAction } from '../types'
 
@@ -56,6 +59,26 @@ const aboutTool = (word: string): RegExp[] => [
   new RegExp(`como (funciona|uso|usar)[a-z ]*${word}`),
   new RegExp(`${word}[a-z ]*(serve|funciona) (pra|para)`),
 ]
+
+// Animar 3.0 (lib/animar3): com ANIMAR3_ENABLED=1 o menu Animar abre o 3.0 para
+// todos, e a ajuda descreve os motores dele (nome, resolução, espera, nodes e
+// movimentos, todos importados de lib/animar3/engines). Sem a chave, o clássico.
+function animar3PriceRows(): string[] {
+  return ANIMAR3_ENGINE_ORDER.map(id => {
+    const e = ANIMAR3_ENGINES[id]
+    return `• ${e.name} (${e.resolution}): 5 s = ${animar3Nodes(id, '5')} nodes · 10 s = ${animar3Nodes(id, '10')} nodes`
+  })
+}
+
+/** "aproximar, afastar e deslizar": nomes dos movimentos em minúsculas. */
+function takeList(takes: readonly TakeId[], last: 'e' | 'ou' = 'e'): string {
+  const names = takes.map(t => TAKES[t].label.toLowerCase())
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1)}` : names.join('')
+}
+
+/** Todos os movimentos do Animar 3.0, na ordem dos motores. */
+const animar3AllTakes = (): TakeId[] =>
+  [...new Set(ANIMAR3_ENGINE_ORDER.flatMap(id => ANIMAR3_ENGINES[id].takes))]
 
 const ACT = {
   planos:    { type: 'navigate', label: 'Ver planos', href: '/app/billing' } as NodiAction,
@@ -164,6 +187,13 @@ export const KB_ENTRIES: KBEntry[] = [
     faq: true,
     suggest: true,
     build: () => {
+      if (animar3FlagOn()) {
+        return {
+          text:
+            'Custo por vídeo no Animar 3.0, conforme o motor e a duração:\n' + animar3PriceRows().join('\n') +
+            '\nO valor exato aparece no botão antes de gerar. Se a geração falhar, os nodes voltam.',
+        }
+      }
       const models = listAvailableVideoModels()
       const rows = models.map(m => {
         const parts = m.supportedDurations.map(d => `${d}s = ${m.costInNodes[d]} nodes`)
@@ -184,19 +214,32 @@ export const KB_ENTRIES: KBEntry[] = [
     modules: ['animar'],
     faq: true,
     build: () => ({
-      text:
-        'O Animar transforma uma imagem do seu projeto em vídeo curto de apresentação — movimento de câmera e atmosfera, com a cena preservada. ' +
-        'Você parte de um render ou foto, escolhe o tipo de vídeo, o formato e a duração; o custo em nodes aparece antes de confirmar.',
+      text: animar3FlagOn()
+        ? 'O Animar transforma um render ou foto do projeto em vídeo curto de apresentação: a câmera anda e a arquitetura fica como está. ' +
+          `Você escolhe o movimento (${takeList(animar3AllTakes(), 'ou')}), o formato, a duração e o motor. ` +
+          'Também dá para terminar em outra imagem da mesma vista, como do dia para a noite ou do print do SketchUp para o render. ' +
+          'O custo em nodes aparece no botão antes de gerar.'
+        : 'O Animar transforma uma imagem do seu projeto em vídeo curto de apresentação — movimento de câmera e atmosfera, com a cena preservada. ' +
+          'Você parte de um render ou foto, escolhe o tipo de vídeo, o formato e a duração; o custo em nodes aparece antes de confirmar.',
     }),
   },
   {
     id: 'video-modelos',
     title: 'Qual modelo de vídeo escolher?',
-    keywords: ['modelo video', 'kling', 'veo', 'cinematico', 'rapido video', 'qual modelo'],
-    patterns: [/qual modelo.*(video|animar)/, /(kling|veo).*(ou|vs|diferen)/],
+    keywords: ['modelo video', 'motor video', 'polaris', 'capella', 'kling', 'veo', 'cinematico', 'rapido video', 'qual modelo'],
+    patterns: [/qual (modelo|motor).*(video|animar)/, /(polaris|capella|kling|veo).*(ou|vs|diferen)/],
     modules: ['animar'],
     suggest: true,
     build: () => {
+      if (animar3FlagOn()) {
+        const [polaris, capella] = ANIMAR3_ENGINE_ORDER.map(id => ANIMAR3_ENGINES[id])
+        return {
+          text:
+            `${polaris.name} é o padrão: entrega em ${polaris.resolution}, fica pronto em ${polaris.wait['5']} (vídeo de 5 s) e faz ${takeList(polaris.takes)}.\n` +
+            `${capella.name} entrega em ${capella.resolution} e leva ${capella.wait['5']}. Faz os mesmos movimentos e é o único com câmera fixa (só a natureza se move) e com final em outra imagem.\n` +
+            'Se você pedir algo que o motor escolhido não faz, a tela troca para o outro e avisa.',
+        }
+      }
       const models = listAvailableVideoModels()
       return {
         text: models
@@ -213,6 +256,14 @@ export const KB_ENTRIES: KBEntry[] = [
     patterns: [/(dura[cs]ao|formato|propor[cs]ao).*(video|animar)/],
     modules: ['animar'],
     build: () => {
+      if (animar3FlagOn()) {
+        const engines = ANIMAR3_ENGINE_ORDER.map(id => `${ANIMAR3_ENGINES[id].name} em ${ANIMAR3_ENGINES[id].resolution}`)
+        return {
+          text:
+            'Vídeos de 5 ou 10 s, em 16:9 (horizontal), 9:16 (vertical) ou na proporção da própria imagem. ' +
+            `A resolução depende do motor: ${engines.join(', ')}.`,
+        }
+      }
       const models = listAvailableVideoModels()
       const rows = models.map(m =>
         `• ${m.label}: ${m.supportedDurations.map(d => `${d}s`).join('/')} · formatos ${m.supportedAspectRatios.join(', ')} · ${m.supportedResolutions.join(', ')}`,

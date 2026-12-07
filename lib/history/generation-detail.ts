@@ -15,6 +15,7 @@
 // completos e a UI exibe fallbacks ("Não registrado") em vez de quebrar.
 
 import { getVideoDisplayLabel } from '@/lib/renderLabels'
+import { ANIMAR3_TYPE_LABELS } from '@/lib/animar3/names'
 import { getCameraMotion } from '@/lib/video/cameraPresets'
 import { isTakeId, TAKES } from '@/lib/video/direction/takes'
 import { getSceneType } from '@/lib/video/scenes'
@@ -284,13 +285,9 @@ const VIDEO_FIDELITY_LABELS: Record<string, string> = {
   creative: 'Mais liberdade',
 }
 
-// Animar 3.0 grava video_type = `animar3-<motor>`. Só o nome do produto, sem
-// importar lib/animar3/engines (endpoints não vão para o bundle do cliente);
-// tests/animar3.test.ts confere que bate com os nomes de lá.
-export const ANIMAR3_TYPE_LABELS: Record<string, string> = {
-  'animar3-polaris': 'Polaris 3.0',
-  'animar3-capella': 'Capella 3.0',
-}
+// Animar 3.0 grava video_type = `animar3-<motor>`. Os nomes vêm de
+// lib/animar3/names (client-safe), não de lib/animar3/engines: endpoints não
+// vão para o bundle do cliente.
 
 export function videoTypeDisplayLabel(id: string | null): string | null {
   if (!id) return null
