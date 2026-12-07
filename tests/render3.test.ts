@@ -122,3 +122,19 @@ describe('leitura', () => {
     expect(parseRender3Reading('```json\n{"projectType":"exterior","surfaces":[]}\n```').projectType).toBe('exterior')
   })
 })
+
+describe('luminárias no prompt do 3.0', () => {
+  it('acesas vai no topo com prioridade e na checagem final, em todo perfil', () => {
+    for (const profile of ['orion', 'quasar', 'pulsar'] as const) {
+      const p = buildRender3Prompt({ projectType: 'interior', light: 'original', fixtures: 'on', variant: 'base', samples: [], profile })
+      expect(p.startsWith('PRIORITY — ARTIFICIAL LIGHTS ON')).toBe(true)
+      expect(p.trimEnd().endsWith('visibly switched on and glowing.')).toBe(true)
+    }
+  })
+  it('apagadas também ganha prioridade; manter original não muda nada', () => {
+    const off = buildRender3Prompt({ projectType: 'interior', light: 'noite', fixtures: 'off', variant: 'base', samples: [] })
+    expect(off.startsWith('PRIORITY — ARTIFICIAL LIGHTS OFF')).toBe(true)
+    const keep = buildRender3Prompt({ projectType: 'interior', light: 'original', fixtures: 'preserve', variant: 'base', samples: [] })
+    expect(keep).not.toContain('PRIORITY — ARTIFICIAL LIGHTS')
+  })
+})
