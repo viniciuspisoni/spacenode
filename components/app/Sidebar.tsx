@@ -172,7 +172,7 @@ export default function Sidebar({
         {/* Assinatura oficial em vetor. O N fica parado no eixo da barra; aberta,
             o nome aparece ao lado. Clicável: leva ao Dashboard (feedback de beta). */}
         <Link href="/app" className={styles.brand} title="Ir para o Dashboard" aria-label="SpaceNode — ir para o Dashboard">
-          <Brandmark size={32} wordmarkHidden={!expanded} title="SpaceNode" />
+          <Brandmark size={40} snap wordmarkHidden={!expanded} title="SpaceNode" />
         </Link>
 
         <nav className={styles.nav} aria-label="Principal">
