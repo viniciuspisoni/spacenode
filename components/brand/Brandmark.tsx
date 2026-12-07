@@ -20,9 +20,42 @@ type BrandmarkProps = {
   tone?: 'auto' | 'primary' | 'reverse';
   /** Esconde o nome mantendo a geometria da assinatura (ex.: sidebar recolhida). */
   wordmarkHidden?: boolean;
+  /**
+   * Encaixa o N na grade de pixel em qualquer `size` (sem isso, só o 32 encaixa):
+   * a escala vira haste/14 com haste inteira, e `size` passa a ser a caixa do SVG,
+   * com o N centrado nela. Em 32 o desenho sai idêntico ao padrão.
+   */
+  snap?: boolean;
   className?: string;
   title?: string;
 };
+
+/** Haste do N na grade 64: os apoios têm 14 unidades de largura (4→18 e 46→60). */
+const N_STEM = 14;
+/** Começo e fim do N na grade: 4 → 60 nos dois eixos. */
+const N_START = 4;
+const N_SPAN = 56;
+
+/**
+ * Escala e recorte do viewBox para o N cair em pixel inteiro numa caixa de `size` px.
+ * Os contornos retos do N ficam em x = 4, 18, 46, 60 e y = 4, 60: todos distam
+ * múltiplos de 14 unidades. Com escala haste/14 (haste inteira em px), basta pôr o
+ * começo do N (4, 4) num pixel inteiro para todas as bordas retas caírem na grade,
+ * em 1× e em 2×. A haste é a mais próxima da escala nominal size/64.
+ */
+function snapGeometry(size: number) {
+  const stem = Math.max(1, Math.round((N_STEM * size) / N_GRID));
+  const scale = stem / N_STEM;
+  const inset = Math.floor((size - (N_SPAN * stem) / N_STEM) / 2);
+  const origin = N_START - inset / scale;
+  const width = Math.ceil((LOCKUP_WIDTH - origin) * scale);
+  return {
+    width,
+    viewBox: [origin, origin, width / scale, size / scale]
+      .map((v) => Number(v.toFixed(4)))
+      .join(' '),
+  };
+}
 
 /**
  * Assinatura oficial: N estrutural + wordmark em curvas, com as proporções do manual.
@@ -33,6 +66,7 @@ export function Brandmark({
   variant = 'horizontal',
   tone = 'auto',
   wordmarkHidden = false,
+  snap = false,
   className,
   title = 'SpaceNode',
 }: BrandmarkProps) {
@@ -47,14 +81,21 @@ export function Brandmark({
   // cima e o viewBox cresce junto (só ganha respiro à direita), para a escala seguir
   // exatamente size/64 nos dois eixos. Com o viewBox fixo em 351 o "meet" encolhia o
   // desenho e o centralizava na vertical, tirando as hastes do N da grade de pixel.
-  // Em size 32 (escala 0,5) toda coordenada do N cai em pixel inteiro, em 1× e em 2×.
-  const width = Math.ceil((size * LOCKUP_WIDTH) / N_GRID);
-  const viewBoxWidth = Number(((width * N_GRID) / size).toFixed(4));
+  // Em size 32 (escala 0,5) toda coordenada do N cai em pixel inteiro, em 1× e em 2×;
+  // nos outros tamanhos, `snap` escolhe a escala que encaixa (ver snapGeometry).
+  let width: number;
+  let viewBox: string;
+  if (snap) {
+    ({ width, viewBox } = snapGeometry(size));
+  } else {
+    width = Math.ceil((size * LOCKUP_WIDTH) / N_GRID);
+    viewBox = `0 0 ${Number(((width * N_GRID) / size).toFixed(4))} ${N_GRID}`;
+  }
   return (
     <svg
       width={width}
       height={size}
-      viewBox={`0 0 ${viewBoxWidth} ${N_GRID}`}
+      viewBox={viewBox}
       fill={color}
       xmlns="http://www.w3.org/2000/svg"
       className={className}

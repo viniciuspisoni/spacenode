@@ -5,7 +5,8 @@
 
    Grade fixa para nada andar quando a barra abre:
    - eixo em x = 36: N do logo, ícones, números das seções e anel do avatar;
-   - coluna de texto em x = 63: começo do wordmark, rótulos, nome e saldo.
+   - coluna de texto em x = 70: começo do wordmark, rótulos, nome e saldo
+     (12 de recuo + 48 da caixa do ícone + --sb-gap).
    Recolhida, a barra mostra só o eixo; aberta, revela a coluna de texto por cima do
    conteúdo (não empurra a tela, então o dashboard não refaz o layout a cada hover). */
 
@@ -22,7 +23,7 @@
   --sb-bg: #000;
   --sb-raised: #0c0c0c;
   --sb-ink: #f5f5f3;
-  --sb-soft: rgba(245, 245, 243, 0.66);
+  --sb-soft: rgba(245, 245, 243, 0.74);
   --sb-mute: #7a7a76;
   --sb-line: rgba(255, 255, 255, 0.12);
   --sb-line-strong: rgba(255, 255, 255, 0.35);
@@ -36,6 +37,9 @@
   /* Azul dos destaques: só em detalhe (traço ativo, barra de hoje). */
   --sb-blue: var(--color-azul-destaques, #4d6685);
   --sb-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Do fim da caixa do ícone ao começo do texto: casa os rótulos com o "s" do
+     wordmark no logo de 40 (ver .brand). */
+  --sb-gap: 10px;
 
   position: absolute;
   inset: 0 auto 0 0;
@@ -54,7 +58,7 @@
   --sb-bg: #f7f7f5;
   --sb-raised: #ffffff;
   --sb-ink: #151618;
-  --sb-soft: rgba(21, 22, 24, 0.68);
+  --sb-soft: rgba(21, 22, 24, 0.76);
   --sb-mute: #6a6e75;
   --sb-line: rgba(0, 0, 0, 0.1);
   --sb-line-strong: rgba(0, 0, 0, 0.3);
@@ -84,13 +88,15 @@
 
 /* ── Marca ───────────────────────────────────────── */
 /* 72 de altura, como a largura da barra recolhida: o N fica num quadrado.
-   size 32 em y = 20 e x = 20: todas as hastes do N em pixel inteiro. */
+   Brandmark de 40 com snap: N de 36 px com haste de 9, centrado no eixo
+   (caixa em x = 16 e y = 16), todas as bordas retas em pixel inteiro em 1× e 2×.
+   O "s" do wordmark começa em x = 71, junto com a tinta dos rótulos. */
 .brand {
   display: flex;
   align-items: flex-start;
   flex-shrink: 0;
   height: 72px;
-  padding: 20px 0 0 20px;
+  padding: 16px 0 0 16px;
   border-bottom: 1px solid var(--sb-line);
   color: var(--sb-ink);
   text-decoration: none;
@@ -113,12 +119,12 @@
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--sb-gap);
   height: 22px;
   margin: 0 0 4px;
   padding-left: 12px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--sb-mute);
@@ -131,6 +137,7 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+  color: var(--sb-ink);
 }
 
 .list { list-style: none; margin: 0; padding: 0; }
@@ -139,7 +146,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--sb-gap);
   height: 34px;
   padding-left: 12px;
   color: var(--sb-soft);
@@ -168,12 +175,15 @@
   width: 48px;
   height: 100%;
 }
+/* Traço dos ícones acompanha o peso dos rótulos (o atributo do SVG cede ao CSS). */
+.icon svg { stroke-width: 1.7; }
+/* Geist 600 com tracking fechado, como os títulos da LP do 3.0. */
 .label {
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
-.item[aria-current='page'] .label { font-weight: 600; }
+.item[aria-current='page'] .label { font-weight: 650; }
 
 /* ── Aparência ───────────────────────────────────── */
 .appearance {
@@ -256,7 +266,7 @@
 .userBtn {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--sb-gap);
   width: 100%;
   height: 100%;
   padding: 0 52px 0 12px;
@@ -286,9 +296,9 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--sb-ink);
 }
 .userNodes {
