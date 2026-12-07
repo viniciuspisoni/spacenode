@@ -1,0 +1,409 @@
+/* "Como usar" 3.0 — caixinhas do passo a passo.
+   Identidade do 3.0 (mesmos tokens de app/app/Dashboard.module.css e da Sidebar):
+   superfície chapada, Geist 600 com tracking negativo, eyebrow em caixa alta,
+   filetes de 1 px, pílula para a ação principal e o azul só em detalhe
+   (passo atual, traço da escolha, anel do destaque). Sem vidro. */
+
+.dialog {
+  --tour-card: #0c0c0c;
+  --tour-ink: #f5f5f3;
+  --tour-soft: rgba(245, 245, 243, 0.74);
+  --tour-mute: #8a8a85;
+  --tour-line: rgba(255, 255, 255, 0.12);
+  --tour-line-strong: rgba(255, 255, 255, 0.35);
+  --tour-hover: rgba(255, 255, 255, 0.05);
+  --tour-pill: #fff;
+  --tour-pill-ink: #000;
+  --tour-dim: rgba(0, 0, 0, 0.68);
+  --tour-ring: rgba(255, 255, 255, 0.9);
+  --tour-shadow: 0 30px 90px -20px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --tour-blue: var(--color-azul-destaques, #4d6685);
+  --tour-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--tour-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:global(html.light) .dialog {
+  --tour-card: #fff;
+  --tour-ink: #151618;
+  --tour-soft: rgba(21, 22, 24, 0.74);
+  --tour-mute: #6a6e75;
+  --tour-line: rgba(0, 0, 0, 0.1);
+  --tour-line-strong: rgba(0, 0, 0, 0.3);
+  --tour-hover: rgba(0, 0, 0, 0.035);
+  --tour-pill: #151618;
+  --tour-pill-ink: #f7f7f5;
+  --tour-dim: rgba(12, 12, 14, 0.5);
+  --tour-ring: #fff;
+  --tour-shadow: 0 30px 90px -24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+/* A tela escurece pelo destaque (o recorte), não pelo backdrop. */
+.dialog::backdrop { background: transparent; }
+.dialog ::selection { background: var(--tour-blue); color: #fff; }
+.dialog button { font: inherit; color: inherit; }
+.dialog :is(button, input):focus-visible { outline: 2px solid var(--tour-ink); outline-offset: 3px; }
+
+/* ── Destaque ─────────────────────────────────────── */
+/* Um retângulo em volta do alvo cuja sombra gigante escurece todo o resto.
+   Sem alvo, encolhe até o centro e a tela inteira fica escura. */
+.spot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1.5px var(--tour-ring), 0 0 0 200vmax var(--tour-dim);
+  pointer-events: none;
+  transition:
+    top 0.45s var(--tour-ease), left 0.45s var(--tour-ease),
+    width 0.45s var(--tour-ease), height 0.45s var(--tour-ease),
+    border-radius 0.45s var(--tour-ease);
+}
+.spot[data-empty] { box-shadow: 0 0 0 200vmax var(--tour-dim); }
+/* Um pulso discreto chama o olho para o alvo assim que o passo abre. */
+.spot:not([data-empty])::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  border: 2px solid var(--tour-blue);
+  opacity: 0;
+  animation: pulse 2.4s var(--tour-ease) 0.5s infinite;
+}
+@keyframes pulse {
+  0% { opacity: 0.9; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.06); }
+}
+
+/* ── Caixa ───────────────────────────────────────── */
+.card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(384px, calc(100vw - 32px));
+  border: 1px solid var(--tour-line);
+  border-radius: 18px;
+  background: var(--tour-card);
+  box-shadow: var(--tour-shadow);
+  opacity: 0;
+  transform: translateY(8px);
+}
+.card[data-kind='intro'],
+.card[data-kind='start'] { width: min(560px, calc(100vw - 32px)); }
+/* A rolagem fica por dentro: na própria caixa ela cortaria a seta. */
+.inner {
+  max-height: calc(100dvh - 34px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 24px 20px;
+  border-radius: inherit;
+  scrollbar-width: thin;
+}
+.card[data-kind='intro'] .inner,
+.card[data-kind='start'] .inner { padding: 26px 28px 22px; }
+.card[data-ready] {
+  opacity: 1;
+  transform: none;
+  transition:
+    top 0.45s var(--tour-ease), left 0.45s var(--tour-ease),
+    opacity 0.3s ease, transform 0.4s var(--tour-ease);
+}
+
+/* A seta sai da borda que encosta no alvo e acompanha o centro dele (--arrow). */
+.arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--tour-card);
+  border: 1px solid var(--tour-line);
+  pointer-events: none;
+}
+.card[data-placement='right'] .arrow { left: -7px; top: calc(var(--arrow, 50%) - 6px); border-width: 0 0 1px 1px; transform: rotate(45deg); }
+.card[data-placement='left'] .arrow { right: -7px; top: calc(var(--arrow, 50%) - 6px); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.card[data-placement='bottom'] .arrow { top: -7px; left: calc(var(--arrow, 50%) - 6px); border-width: 1px 0 0 1px; transform: rotate(45deg); }
+.card[data-placement='top'] .arrow { bottom: -7px; left: calc(var(--arrow, 50%) - 6px); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.eyebrow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--tour-mute);
+}
+.eyebrow span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { flex: none; color: var(--tour-ink); font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--tour-line);
+  border-radius: 50%;
+  background: none;
+  color: var(--tour-mute) !important;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+.close:hover { color: var(--tour-ink) !important; border-color: var(--tour-line-strong); }
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.card[data-kind='intro'] .title,
+.card[data-kind='start'] .title { font-size: clamp(30px, 5vw, 40px); line-height: 0.98; letter-spacing: -0.05em; }
+.text {
+  margin: 12px 0 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--tour-soft);
+  text-wrap: pretty;
+}
+.tip {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--tour-line);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tour-mute);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Abertura: comparador do exemplo e os três tempos ── */
+.demo { margin: 0 0 22px; }
+.demoMedia {
+  position: relative;
+  aspect-ratio: 2.5;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #1a1a1a;
+}
+.demoMedia img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.demoMedia[data-sweep] img:last-of-type { transition: clip-path 1.6s var(--tour-ease) 0.25s; }
+.demoMedia[data-sweep] .demoHandle { transition: left 1.6s var(--tour-ease) 0.25s; }
+.demoHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.demoTag {
+  position: absolute;
+  bottom: 10px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.demoTag[data-side='left'] { left: 10px; }
+.demoTag[data-side='right'] { right: 10px; }
+.demoRange {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  accent-color: var(--tour-blue);
+  cursor: ew-resize;
+}
+.demo figcaption { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--tour-mute); }
+
+.tempos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--tour-line);
+}
+.tempos li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 14px 0 0; }
+.tempos li + li { padding-left: 14px; border-left: 1px solid var(--tour-line); }
+.tempos span { font-size: 11px; color: var(--tour-mute); font-variant-numeric: tabular-nums; }
+.tempos strong { margin-top: 8px; font-size: 24px; font-weight: 600; line-height: 1; letter-spacing: -0.05em; }
+.tempos small { font-size: 12.5px; line-height: 1.4; color: var(--tour-mute); }
+
+/* ── Escolha do primeiro caminho (lista como as ferramentas do dashboard) ── */
+.paths { margin-top: 18px; border-top: 1px solid var(--tour-line); }
+.path {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 8px 14px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--tour-line);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.path:hover { background: var(--tour-hover); }
+.path[aria-pressed='true'] { background: var(--tour-hover); border-bottom-color: var(--tour-blue); }
+.path[aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  background: var(--tour-blue);
+}
+.pathN { padding-left: 8px; font-size: 11px; color: var(--tour-mute); font-variant-numeric: tabular-nums; }
+.pathText { min-width: 0; }
+.pathText strong { display: block; font-size: 18px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.15; }
+.pathText small { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: var(--tour-mute); }
+.pathMark { justify-self: end; font-size: 15px; color: var(--tour-mute); transition: transform 0.3s var(--tour-ease); }
+.path:hover .pathMark { transform: translateX(3px); color: var(--tour-ink); }
+.path[aria-pressed='true'] .pathMark { color: var(--tour-ink); transform: none; }
+.pathHelp { padding: 14px 0 2px; }
+.pathHelp p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--tour-soft); }
+.pathHelp ul { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.pathHelp li { position: relative; padding-left: 18px; font-size: 12.5px; line-height: 1.45; color: var(--tour-mute); }
+.pathHelp li::before { content: '—'; position: absolute; left: 0; color: var(--tour-line-strong); }
+
+/* ── Nodi ────────────────────────────────────────── */
+.nodiAsk {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 11px 14px;
+  border: 1px solid var(--tour-line);
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.nodiAsk:hover { border-color: var(--tour-line-strong); background: var(--tour-hover); }
+.nodiAsk strong { display: block; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+.nodiAsk small { display: block; margin-top: 2px; overflow: hidden; font-size: 12px; color: var(--tour-mute); text-overflow: ellipsis; white-space: nowrap; }
+.nodiAsk > span:last-child { color: var(--tour-mute); font-size: 13px; }
+
+/* ── Progresso e ações ───────────────────────────── */
+.progress { display: flex; gap: 4px; margin-top: 20px; }
+.progress span { flex: 1; height: 3px; border-radius: 999px; background: var(--tour-line); transition: background-color 0.3s; }
+.progress span[data-state='done'] { background: var(--tour-line-strong); }
+.progress span[data-state='current'] { background: var(--tour-blue); }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 16px;
+}
+.actionsStart { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.actionsEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 16px; margin-left: auto; }
+.linkBtn {
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--tour-line-strong);
+  background: none;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.linkBtn:hover { border-color: var(--tour-ink); }
+.pill, .ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 20px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pill {
+  border: 0;
+  background: var(--tour-pill);
+  color: var(--tour-pill-ink) !important;
+  transition: transform 0.25s var(--tour-ease), opacity 0.2s;
+}
+.pill:hover:not(:disabled) { transform: scale(1.04); }
+.pill:disabled { opacity: 0.35; cursor: not-allowed; }
+/* O foco abre no botão principal a cada passo: anel azul, mais leve que o da tinta. */
+.dialog .pill:focus-visible { outline-color: var(--tour-blue); }
+.ghost { border: 1px solid var(--tour-line-strong); background: none; transition: border-color 0.2s; }
+.ghost:hover { border-color: var(--tour-ink); }
+
+/* ── Telas estreitas ─────────────────────────────── */
+@media (max-width: 560px) {
+  .card { border-radius: 16px; }
+  .inner, .card[data-kind='intro'] .inner, .card[data-kind='start'] .inner { padding: 18px 18px 16px; }
+  .title { font-size: 23px; }
+  .text { font-size: 14px; }
+  .tempos strong { font-size: 20px; }
+  .tempos li { padding-right: 8px; }
+  .tempos li + li { padding-left: 10px; }
+  .pathText strong { font-size: 16px; }
+  .actions { margin-top: 14px; }
+  .actionsEnd { width: 100%; }
+  .actionsEnd .pill { flex: 1; justify-content: center; }
+}
+@media (max-height: 560px) {
+  .demo { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot, .card[data-ready], .demoMedia[data-sweep] img:last-of-type, .demoMedia[data-sweep] .demoHandle { transition: none; }
+  .spot::after { animation: none; }
+  .pill:hover:not(:disabled) { transform: none; }
+}

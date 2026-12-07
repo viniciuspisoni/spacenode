@@ -15,33 +15,33 @@ import {
   IconHumanizedPlan, IconBlocos3D, IconIsometric, IconBoard, IconMoodboard,
   IconTeam, IconIdentity, IconAccount, IconPlans, IconGuide,
 } from './sidebar-icons'
-import { TOUR_START_EVENT } from './WelcomeTour'
 import { getSidebarModules, isModuleEnabled, type SidebarModule } from '@/lib/nav/modules-config'
+import { SIDEBAR_TOUR_EXPAND_EVENT, TOUR_START_EVENT, navTarget } from '@/lib/onboarding/tour'
 import styles from './Sidebar.module.css'
 
-// Ouvido pelo WelcomeTour: a etapa "Do seu jeito" aponta pro seletor de tema,
-// que só existe visualmente com a sidebar expandida (rail: expande só no
-// hover, e toque não dispara hover — sem isso a etapa mira em um alvo de
-// altura zero em qualquer tela sem mouse). O tour força a expansão antes de
-// entrar na etapa e devolve ao normal ao sair dela.
-export const SIDEBAR_TOUR_EXPAND_EVENT = 'spn:sidebar:tour-expand'
+// O "Como usar" (WelcomeTour) aponta para itens desta barra, que recolhida
+// só mostra os ícones e abre no hover (toque não tem hover). Nos passos que
+// miram aqui, o tour manda abrir a barra por este evento e devolve ao sair.
+export { SIDEBAR_TOUR_EXPAND_EVENT }
 
 type NavItem = {
   label: string
   href: string
+  /** data-tour: alvo das caixinhas do "Como usar" (lib/onboarding/tour.ts). */
+  tour: string
   exact?: boolean
   match?: (pathname: string) => boolean
   Icon: () => React.ReactElement
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void
 }
 
-// "Como usar" sempre reabre o onboarding completo. No dashboard o tour começa
-// sem navegar; nas demais telas o Link leva a /app#tour e o tour abre ao chegar.
+// "Como usar" abre o passo a passo na própria tela, sem navegar: os alvos das
+// caixinhas (esta barra, o saldo e o Nodi) estão em todas as telas do app. O
+// href /app#tour fica para abrir em outra aba (o tour abre ao chegar).
 function startTourClick(e: React.MouseEvent<HTMLAnchorElement>) {
-  if (window.location.pathname === '/app') {
-    e.preventDefault()
-    window.dispatchEvent(new Event(TOUR_START_EVENT))
-  }
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+  e.preventDefault()
+  window.dispatchEvent(new Event(TOUR_START_EVENT))
 }
 
 const MODULE_ICON: Record<SidebarModule['iconKey'], () => React.ReactElement> = {
@@ -62,6 +62,7 @@ function toNavItem(m: SidebarModule): NavItem {
   return {
     label: m.label,
     href: m.href,
+    tour: navTarget(m.id),
     exact: m.href === '/app/spaces/new',
     Icon: MODULE_ICON[m.iconKey],
   }
@@ -80,11 +81,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       // depois os Spaces, depois o Histórico. Nomenclatura "Meus Spaces" pra
       // não confundir com os projetos/pastas do Histórico. O match exclui
       // /app/spaces/new, que volta a ser o dono do item "Spaces" do CRIAR.
-      { label: 'Dashboard',     href: '/app',          exact: true,  Icon: IconDashboard },
+      { label: 'Dashboard',     href: '/app',          tour: navTarget('dashboard'), exact: true,  Icon: IconDashboard },
       // Spaces desativado temporariamente — some do PROJETOS junto com o item
       // do CRIAR (ver lib/nav/modules-config.ts). Reverter junto.
-      ...(isModuleEnabled('spaces') ? [{ label: 'Meus Spaces', href: '/app/spaces', exact: false, match: (p: string) => p.startsWith('/app/spaces') && !p.startsWith('/app/spaces/new'), Icon: IconProjects }] : []),
-      { label: 'Histórico',     href: '/app/history',  exact: false, Icon: IconHistory   },
+      ...(isModuleEnabled('spaces') ? [{ label: 'Meus Spaces', href: '/app/spaces', tour: navTarget('meus_spaces'), exact: false, match: (p: string) => p.startsWith('/app/spaces') && !p.startsWith('/app/spaces/new'), Icon: IconProjects }] : []),
+      { label: 'Histórico',     href: '/app/history',  tour: navTarget('historico'), exact: false, Icon: IconHistory   },
     ],
   },
   {
@@ -98,12 +99,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Escritório',
     items: [
-      { label: 'Equipe',     href: '/app/equipe',            exact: false, Icon: IconTeam      },
-      { label: 'Parcerias',  href: '/app/parcerias',         exact: false, Icon: IconTeam      },
-      { label: 'Identidade', href: '/app/settings/identity', exact: false, Icon: IconIdentity },
-      { label: 'Conta',      href: '/app/conta',             exact: false, Icon: IconAccount  },
-      { label: 'Planos',     href: '/app/billing',           exact: false, Icon: IconPlans    },
-      { label: 'Como usar',  href: '/app#tour',              exact: false, match: () => false, Icon: IconGuide, onClick: startTourClick },
+      { label: 'Equipe',     href: '/app/equipe',            tour: navTarget('equipe'),     exact: false, Icon: IconTeam      },
+      { label: 'Parcerias',  href: '/app/parcerias',         tour: navTarget('parcerias'),  exact: false, Icon: IconTeam      },
+      { label: 'Identidade', href: '/app/settings/identity', tour: navTarget('identidade'), exact: false, Icon: IconIdentity },
+      { label: 'Conta',      href: '/app/conta',             tour: navTarget('conta'),      exact: false, Icon: IconAccount  },
+      { label: 'Planos',     href: '/app/billing',           tour: navTarget('planos'),     exact: false, Icon: IconPlans    },
+      { label: 'Como usar',  href: '/app#tour',              tour: navTarget('como_usar'),  exact: false, match: () => false, Icon: IconGuide, onClick: startTourClick },
     ],
   },
 ]
@@ -149,7 +150,7 @@ export default function Sidebar({
   }, [])
 
   // Sem botões: rail por padrão; abre com o cursor, com o foco de teclado
-  // (quem navega por Tab precisa ler os rótulos) ou quando o tour força a etapa do tema.
+  // (quem navega por Tab precisa ler os rótulos) ou quando o "Como usar" aponta para ela.
   const expanded = hovered || focused || tourExpanded
 
   return (
@@ -184,7 +185,7 @@ export default function Sidebar({
                   <span id={groupId} className={styles.reveal}>{group.label}</span>
                 </p>
                 <ul className={styles.list}>
-                  {group.items.filter(item => item.href !== '/app/equipe' || hasTeamModule(planId)).map(({ label, href, exact, match, Icon, onClick }) => {
+                  {group.items.filter(item => item.href !== '/app/equipe' || hasTeamModule(planId)).map(({ label, href, tour, exact, match, Icon, onClick }) => {
                     const active = match ? match(pathname) : exact ? pathname === href : pathname.startsWith(href)
                     return (
                       <li key={href}>
@@ -192,6 +193,7 @@ export default function Sidebar({
                           href={href}
                           className={styles.item}
                           aria-current={active ? 'page' : undefined}
+                          data-tour={tour}
                           onClick={onClick}
                         >
                           <span className={styles.icon} aria-hidden><Icon /></span>
@@ -213,7 +215,7 @@ export default function Sidebar({
         </div>
 
         {/* Conta: anel de consumo no eixo, nome e saldo na coluna de texto */}
-        <div className={styles.account}>
+        <div className={styles.account} data-tour="saldo">
           <AvatarComConsumo
             userName={userName}
             userAvatar={userAvatar}

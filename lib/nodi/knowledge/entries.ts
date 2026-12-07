@@ -25,6 +25,13 @@ import {
   NODES_RULE_EFFECTIVE_SHORT,
 } from '@/lib/billing/nodes'
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
+import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
+import { render3FlagOn } from '@/lib/render3/access'
+import { UPSCALE3_NODES } from '@/lib/upscale3/config'
+import { upscale3FlagOn } from '@/lib/upscale3/access'
+import { UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE } from '@/lib/upscale3/scale'
+import { editV4UiEnabled } from '@/lib/edit-v4/flags'
+import { getEnabledModules } from '@/lib/nav/modules-config'
 import { listAvailableVideoModels } from '@/lib/video/models'
 import { animar3FlagOn } from '@/lib/animar3/access'
 import { ANIMAR3_ENGINES, ANIMAR3_ENGINE_ORDER, animar3Nodes } from '@/lib/animar3/engines'
@@ -59,6 +66,48 @@ const aboutTool = (word: string): RegExp[] => [
   new RegExp(`como (funciona|uso|usar)[a-z ]*${word}`),
   new RegExp(`${word}[a-z ]*(serve|funciona) (pra|para)`),
 ]
+
+// ── Renderizar: 3.0 (padrão) e clássico ─────────────────────────────────────
+// Com RENDER3_ENABLED=1 (lib/render3/access) o Renderizar 3.0 é a tela padrão:
+// custo, motor, resolução e "como renderizo" falam dele e citam o clássico
+// como o link "Motores clássicos". Sem a chave, as respostas de antes.
+// Motores do 3.0: só nome e preço, sem "melhor para X" — o seletor da tela e a
+// LP do 3.0 também não descrevem, para não direcionar a escolha (dono, 02/12).
+const listPt = (items: string[]) =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`
+const render3Engines = () => RENDER3_ENGINE_ORDER.map(id => ({
+  name: RENDER3_ENGINES[id].name,
+  nodes: RENDER3_ENGINES[id].nodes,
+  isDefault: id === RENDER3_DEFAULT_ENGINE,
+}))
+const classicCostRows = () => ENGINE_ORDER.map(id => {
+  const e = ENGINES[id]
+  const parts = e.resolutions.map(r => `${r.toUpperCase()} = ${e.nodes[r]} nodes`)
+  return `${e.name} (${e.tagline.toLowerCase()}): ${parts.join(' · ')}`
+})
+/** "Vega, Pulsar e o Quasar clássico": o Quasar 3.0 tem o mesmo nome. */
+const classicNames = () => listPt(ENGINE_ORDER.map(id => (id === 'quasar' ? `o ${ENGINES[id].name} clássico` : ENGINES[id].name)))
+
+// ── Visão geral do atelier ──────────────────────────────────────────────────
+// Sai dos módulos habilitados em lib/nav/modules-config (a mesma fonte da
+// sidebar e do dashboard): desligar ou ligar um módulo muda a resposta sozinho.
+// Módulo sem frase aqui aparece só pelo nome.
+const TOOL_BLURB: Record<string, () => string> = {
+  renderizar:        () => 'do print do modelo à imagem fotorrealista, preservando geometria e perspectiva',
+  editar:            () => editV4UiEnabled()
+    ? 'alteração localizada por IA e a pós-produção na mesma tela: cor, luz, máscaras e exportação'
+    : 'alteração localizada sem regenerar o resto',
+  ampliar:           () => 'mais resolução e nitidez na imagem aprovada',
+  animar:            () => 'vídeo de apresentação a partir da imagem',
+  finalizar:         () => 'pós-produção e exportação',
+  planta_humanizada: () => 'a planta técnica vestida para o cliente',
+  blocos_3d:         () => 'da foto de um objeto ao bloco para SketchUp, Archicad e Revit',
+}
+/** "Blocos 3D (beta, da foto de um objeto…)"; sem frase, "Blocos 3D (beta)". */
+const toolLine = (m: { id: string; label: string; beta?: boolean }) => {
+  const notes = [m.beta ? 'beta' : '', TOOL_BLURB[m.id]?.() ?? ''].filter(Boolean)
+  return notes.length ? `${m.label} (${notes.join(', ')})` : m.label
+}
 
 // Animar 3.0 (lib/animar3): com ANIMAR3_ENABLED=1 o menu Animar abre o 3.0 para
 // todos, e a ajuda descreve os motores dele (nome, resolução, espera, nodes e
@@ -129,33 +178,41 @@ export const KB_ENTRIES: KBEntry[] = [
     id: 'custo-renderizar',
     title: 'Quanto custa renderizar?',
     keywords: ['renderizar custo', 'render custo', 'custo renderizar', 'quanto custa renderizar', 'nodes render', 'preco render'],
-    patterns: [/quanto custa/, /custo.*(render|vega|pulsar|quasar)/],
+    patterns: [/quanto custa/, /custo.*(render|vega|pulsar|quasar|rigel|antares|sirius)/],
     modules: ['renderizar', 'spaces'],
     faq: true,
     suggest: true,
     build: () => {
-      const rows = ENGINE_ORDER.map(id => {
-        const e = ENGINES[id]
-        const parts = e.resolutions.map(r => `${r.toUpperCase()} = ${e.nodes[r]} nodes`)
-        return `${e.name} (${e.tagline.toLowerCase()}): ${parts.join(' · ')}`
-      })
+      const classic = classicCostRows().map(r => `• ${r}`).join('\n')
+      if (!render3FlagOn()) {
+        return { text: 'Custo por imagem, conforme motor e resolução:\n' + classic + '\nO valor aparece no botão antes de confirmar.' }
+      }
       return {
         text:
-          'Custo por imagem, conforme motor e resolução:\n' +
-          rows.map(r => `• ${r}`).join('\n') +
-          '\nO valor aparece no botão antes de confirmar.',
+          'No Renderizar 3.0, cada render sai em 2K e o custo depende só do motor:\n' +
+          render3Engines().map(e => `• ${e.name}: ${e.nodes} nodes${e.isDefault ? ' (o padrão da tela)' : ''}`).join('\n') +
+          '\nLer o print não gasta nodes, e anexar amostras de material não muda o preço. ' +
+          'O valor aparece no botão antes de confirmar; se a geração falhar, os nodes voltam.' +
+          '\nNos motores clássicos (link "Motores clássicos" na mesma tela), o custo depende do motor e da resolução:\n' +
+          classic,
       }
     },
   },
   {
     id: 'engines-diferenca',
-    title: 'Qual a diferença entre Vega, Pulsar e Quasar?',
-    keywords: ['vega', 'pulsar', 'quasar', 'engine', 'motor', 'motores', 'diferenca', 'qual escolher', 'melhor engine'],
-    patterns: [/diferen[cs]a entre.*(vega|pulsar|quasar|motor|engine)/, /qual (motor|engine)/],
+    title: 'Qual motor escolher?',
+    keywords: ['vega', 'pulsar', 'quasar', 'rigel', 'antares', 'sirius', 'engine', 'motor', 'motores', 'diferenca', 'qual escolher', 'melhor engine', 'melhor motor'],
+    patterns: [/diferen[cs]a entre.*(vega|pulsar|quasar|rigel|antares|sirius|motor|engine)/, /qual (motor|engine)/, /melhor (motor|engine)/],
     modules: ['renderizar', 'spaces'],
     faq: true,
     suggest: true,
-    build: () => ({
+    build: () => render3FlagOn() ? {
+      text:
+        `No Renderizar 3.0 são ${render3Engines().length} motores, todos em 2K: ` +
+        listPt(render3Engines().map(e => `${e.name} (${e.nodes} nodes${e.isDefault ? ', o padrão da tela' : ''})`)) + '. ' +
+        'Cada um interpreta o projeto do seu jeito. Para escolher, renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação. ' +
+        `Os motores clássicos (${classicNames()}) seguem a um clique, no link "Motores clássicos" da tela do Renderizar.`,
+    } : ({
       text: ENGINE_ORDER
         .map(id => {
           const e = ENGINES[id]
@@ -171,12 +228,25 @@ export const KB_ENTRIES: KBEntry[] = [
     keywords: ['resolucao', 'hd', '2k', '4k', 'qualidade', 'tamanho imagem'],
     patterns: [/qual resolu[cs]ao/, /(2k|4k|hd).*(ou|vs|diferen)/],
     modules: ['renderizar', 'spaces', 'ampliar'],
-    build: () => ({
-      text:
-        '2K resolve a maioria das apresentações e é o padrão. ' +
-        '4K é para entrega final ou impressão — custa mais nodes (a tabela de cada motor mostra o valor). ' +
-        'Um caminho econômico: iterar em 2K e ampliar a versão aprovada no Ampliar.',
-    }),
+    build: () => {
+      if (!render3FlagOn()) {
+        return {
+          text:
+            '2K resolve a maioria das apresentações e é o padrão. ' +
+            '4K é para entrega final ou impressão — custa mais nodes (a tabela de cada motor mostra o valor). ' +
+            'Um caminho econômico: iterar em 2K e ampliar a versão aprovada no Ampliar.',
+        }
+      }
+      const with4k = ENGINE_ORDER.filter(id => ENGINES[id].resolutions.includes('4k')).map(id => ENGINES[id].name)
+      return {
+        text:
+          'No Renderizar 3.0 todos os motores entregam em 2K, que resolve a maioria das apresentações. ' +
+          'Para entrega final ou impressão, amplie no Ampliar só a versão aprovada: você paga a resolução maior uma vez, na imagem escolhida. ' +
+          (with4k.length
+            ? `Se precisar gerar direto em 4K, os motores clássicos ${listPt(with4k)} têm essa opção, por mais nodes (link "Motores clássicos" na tela do Renderizar).`
+            : ''),
+      }
+    },
   },
   {
     id: 'custo-video',
@@ -375,11 +445,19 @@ export const KB_ENTRIES: KBEntry[] = [
     modules: ['ampliar'],
     faq: true,
     suggest: true,
-    build: () => ({
+    build: () => upscale3FlagOn() ? {
+      text:
+        'O Ampliar aumenta a resolução de uma imagem pronta. Você envia a imagem e escolhe 2× ou 4×, pelo mesmo preço: ' +
+        `no 2× um render 2K vira 4K; no 4× a imagem chega a ${UPSCALE3_MAX_OUTPUT_SIDE} px no lado maior (8K). ` +
+        'Plantas e desenhos técnicos têm um tratamento próprio e saem em PNG, para não borrar o traço fino. ' +
+        `Imagens com mais de ${UPSCALE3_MAX_INPUT_SIDE} px no lado maior já são grandes demais para ampliar. ` +
+        'O caminho econômico: iterar em 2K no Renderizar e ampliar só a versão aprovada. ' +
+        'O Ampliar clássico, com os modos de restauração e o Aprimorar sem ampliar, segue no link "Ampliar clássico" da tela.',
+    } : {
       text:
         'O Ampliar aumenta a resolução e a nitidez de uma imagem pronta — o caminho econômico é iterar em 2K e ampliar só a versão aprovada. ' +
         'Há modos para restauração, nitidez e fidelidade, com escala de 2×, 4× ou 8×; o custo aparece antes de confirmar.',
-    }),
+    },
   },
   {
     id: 'custo-ampliar',
@@ -387,11 +465,16 @@ export const KB_ENTRIES: KBEntry[] = [
     keywords: ['ampliar custo', 'upscale custo', 'quanto custa ampliar', 'melhorar resolucao'],
     patterns: [/quanto custa/, /custo.*(ampliar|upscale)/],
     modules: ['ampliar'],
-    build: () => ({
+    build: () => upscale3FlagOn() ? {
+      text:
+        `No Ampliar, é um preço só: ${UPSCALE3_NODES} nodes por imagem, em 2× ou 4×, seja render, foto ou planta. ` +
+        'O valor aparece no botão antes de confirmar; se a ampliação falhar, os nodes voltam. ' +
+        'No Ampliar clássico (link "Ampliar clássico" na tela), o custo depende do modo, da escala e do tamanho da imagem.',
+    } : {
       text:
         'Depende do modo (restauração, nitidez, fidelidade…), da escala (2×, 4× ou 8×) e do tamanho da imagem de entrada. ' +
         'O cálculo exato aparece no botão antes de confirmar — sem surpresa no débito.',
-    }),
+    },
   },
   {
     id: 'finalizar-o-que',
@@ -400,11 +483,16 @@ export const KB_ENTRIES: KBEntry[] = [
     patterns: [...aboutTool('finalizar'), /pos.?produ[cs]ao/],
     modules: ['finalizar'],
     suggest: true,
-    build: () => ({
+    build: () => editV4UiEnabled() ? {
+      text:
+        'O Finalizar foi incorporado ao Editar: na mesma tela você faz a alteração por IA e a pós-produção da entrega — ajustes de cor e luz não destrutivos, correções rápidas, máscaras, comparação antes/depois e exportação com presets, inclusive em lote. ' +
+        'Nada altera o arquivo original; cada ajuste pode ser revisto ou copiado entre imagens.',
+      actions: [{ type: 'navigate', label: 'Abrir o Editar', href: '/app/editar' }],
+    } : {
       text:
         'O Finalizar é a pós-produção da entrega: ajustes de cor e luz não destrutivos, correções rápidas, máscaras, comparação antes/depois e exportação com presets — inclusive em lote. ' +
         'Nada altera o arquivo original; cada ajuste pode ser revisto ou copiado entre imagens.',
-    }),
+    },
   },
   {
     id: 'planta-humanizada',
@@ -431,7 +519,11 @@ export const KB_ENTRIES: KBEntry[] = [
         'No SketchUp (2021 ou superior), use a extensão oficial da SpaceNode: ela captura a vista atual e o render volta na mesma janela, sem exportar nada. ' +
         'Instale pela página da extensão (no SketchUp: Window → Extension Manager → Install Extension) e clique em Conectar na barra da SpaceNode. ' +
         'Nos outros programas (Revit e afins), o insumo é uma imagem: exporte um print do modelo e envie no Renderizar; não há importação direta de arquivo 3D. ' +
-        'O motor preserva geometria, perspectiva e proporções do seu projeto; você controla estilo e materiais pela direção criativa.',
+        (render3FlagOn()
+          ? 'Antes de gerar, o Renderizar lê o print (ambiente, superfícies e materiais) e o render sai dessa leitura, preso à sua câmera. ' +
+            'Você escolhe a luz e pode trocar o material de uma superfície anexando a foto da amostra; o que você não pedir fica como no modelo. ' +
+            'Confira o resultado contra o print antes de levar ao cliente.'
+          : 'O motor preserva geometria, perspectiva e proporções do seu projeto; você controla estilo e materiais pela direção criativa.'),
       actions: [{ type: 'navigate', label: 'Ver a extensão do SketchUp', href: '/sketchup' }],
     }),
   },
@@ -444,13 +536,7 @@ export const KB_ENTRIES: KBEntry[] = [
     faq: true,
     build: () => ({
       text:
-        'O atelier hoje: ' +
-        'Renderizar (do print do modelo à imagem fotorrealista, preservando geometria e perspectiva) · ' +
-        'Editar (alteração localizada sem regenerar o resto) · ' +
-        'Ampliar (mais resolução e nitidez na imagem aprovada) · ' +
-        'Animar (vídeo de apresentação a partir da imagem) · ' +
-        'Finalizar (pós-produção e exportação) · ' +
-        'Planta humanizada (a planta técnica vestida para o cliente). ' +
+        'O atelier hoje: ' + getEnabledModules().map(toolLine).join(' · ') + '. ' +
         'Tudo fica guardado no Histórico.',
       actions: [{ type: 'navigate', label: 'Ir ao Dashboard', href: '/app' }],
     }),
@@ -527,13 +613,16 @@ export const KB_ENTRIES: KBEntry[] = [
   },
   {
     id: 'tour-refazer',
-    title: 'Como revejo o tour de boas-vindas?',
-    keywords: ['tour', 'boas vindas', 'onboarding', 'como usar', 'guia', 'apresentacao da plataforma'],
-    patterns: [/(rever|refazer|reabrir).*(tour|guia|onboarding)/, /como usar a (plataforma|spacenode)/],
+    title: 'Como usar a SpaceNode?',
+    keywords: ['tour', 'boas vindas', 'onboarding', 'como usar', 'guia', 'passo a passo', 'tutorial', 'apresentacao da plataforma'],
+    patterns: [/(rever|refazer|reabrir|abrir).*(tour|guia|onboarding|passo a passo|tutorial)/, /como usar a (plataforma|spacenode)/],
     modules: ['dashboard'],
     build: () => ({
-      text: 'Clique em "Como usar", no fim da barra lateral — o tour reabre no Dashboard, no ponto de partida.',
-      actions: [{ type: 'navigate', label: 'Ir ao Dashboard', href: '/app' }],
+      text:
+        'O "Como usar", no fim da barra lateral, abre um passo a passo na própria tela: caixinhas apontam para Renderizar, Editar, ' +
+        'Ampliar, Animar, o Histórico, o saldo de nodes e este assistente, e no fim você escolhe por onde começar. ' +
+        'Dá para pausar em qualquer passo para me perguntar algo; ao fechar o Nodi, o passo a passo volta de onde parou.',
+      actions: [{ type: 'start-tour', label: 'Abrir o Como usar' }],
     }),
   },
   {

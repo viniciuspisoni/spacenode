@@ -8,6 +8,7 @@ import WelcomeTour from '@/components/app/WelcomeTour'
 import AttributionBinder from '@/components/marketing/AttributionBinder'
 import NodiRoot from '@/components/nodi/NodiRoot'
 import { isNodiEnabled } from '@/lib/nodi/flags'
+import { render3FlagOn } from '@/lib/render3/access'
 import SignupConversionPing from '@/components/SignupConversionPing'
 import { getPlanById, type PlanId } from '@/lib/plans'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -96,7 +97,7 @@ export default async function AppLayout({
       <main style={{ flex: 1, overflow: 'hidden', minHeight: 0, display: 'flex', position: 'relative', zIndex: 1 }}>
         {children}
       </main>
-      <WelcomeTour needsOnboarding={needsOnboarding} />
+      <WelcomeTour needsOnboarding={needsOnboarding} nodiEnabled={isNodiEnabled()} render3Enabled={render3FlagOn()} />
       {/* Vincula a atribuição de campanha (cookie first-party) ao cadastro —
           uma única vez por CONTA (o flag por navegador engolia o cadastro de
           quem criava a segunda conta na mesma máquina), best-effort. */}

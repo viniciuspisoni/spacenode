@@ -2,7 +2,7 @@
 
 // Abre o guia de boas-vindas no próprio dashboard (o WelcomeTour escuta o evento).
 
-import { TOUR_START_EVENT } from '@/components/app/WelcomeTour'
+import { TOUR_START_EVENT } from '@/lib/onboarding/tour'
 
 export default function GuideButton({ className, children }: { className?: string; children: React.ReactNode }) {
   return (

@@ -39,7 +39,8 @@ app/api/nodi/
   telemetry/route.ts  POST evento de uso (whitelist)
 
 components/nodi/
-  NodiRoot.tsx        casco: botão flutuante, abrir/fechar, Esc/foco, contexto
+  NodiRoot.tsx        casco: botão flutuante, abrir/fechar, Esc/foco, contexto,
+                      eventos de abrir com pergunta e de fechamento (lib/nodi/events.ts)
   NodiPanel.tsx       painel: home, chat, fluxo de problema, revisão, chamados
   NodiAvatar.tsx      símbolo próprio (losango de 4 nós) com estados animados
   nodi-client.ts      wrappers de fetch (contrato {ok} único)
@@ -93,16 +94,34 @@ componente. Cada entrada:
 
 Regras:
 
-- **Números vêm de import** (`lib/plans`, `lib/engines`, `lib/video/models`,
-  `lib/extra-nodes`, `lib/support`) — nunca digitados. Se o valor não é importável
+- **Números vêm de import** (`lib/plans`, `lib/engines`, `lib/render3/config`,
+  `lib/upscale3/config`, `lib/video/models`, `lib/extra-nodes`, `lib/support`) — nunca digitados. Se o valor não é importável
   (ex.: nodes de cortesia do cadastro, DEFAULT de coluna), a resposta fica
   qualitativa (regra de marca: não citar número sem fonte no código).
 - Voz do manual da marca: direto, específico, sem hype, sem emoji, sem jargão
   de IA. Só recursos ativos em produção.
 - Ações permitidas (`NodiAction`): `navigate` (rota interna), `link` (nova
-  aba), `whatsapp`, `copy`, `start-problem`. Nada destrutivo/cobrável.
+  aba), `whatsapp`, `copy`, `start-problem`, `start-tour` (abre o "Como usar"
+  na tela atual). Nada destrutivo/cobrável.
 - Erros novos do produto entram em `lib/nodi/known-issues.ts` (padrão regex →
   causa/sugestão/prioridade).
+- **Renderizar 3.0 (07/12/2026).** Com `RENDER3_ENABLED=1` as respostas de
+  custo (`custo-renderizar`), motor (`engines-diferenca`, agora "Qual motor
+  escolher?"), resolução (`resolucao-qual`) e "como renderizo"
+  (`renderizar-como`) falam do 3.0 e citam o clássico pelo link "Motores
+  clássicos"; sem a chave, voltam às do clássico. Motores do 3.0 só com nome e
+  preço, sem "melhor para X", como no seletor da tela e na LP (decisão do dono,
+  02/12). "Quasar 3.0" e o Quasar clássico têm o mesmo nome: a resposta diz "o
+  Quasar clássico".
+- **Ampliar 3.0 e visão geral (07/12/2026).** Com `UPSCALE3_ENABLED=1`,
+  `ampliar-o-que` e `custo-ampliar` falam do Ampliar 3.0 (2× ou 4× pelo mesmo
+  preço de `UPSCALE3_NODES`, até 8192 px, planta em PNG, o clássico pelo link
+  "Ampliar clássico"); sem a chave, as respostas do clássico. A visão geral
+  (`ferramentas-overview`) sai dos módulos habilitados em
+  `lib/nav/modules-config` — a mesma fonte da sidebar —, então o Finalizar
+  saiu e o Blocos 3D entrou sozinhos. Com o Editar unificado
+  (`NEXT_PUBLIC_EDIT_V4=1`), o Editar aparece com a pós-produção e
+  `finalizar-o-que` explica que o Finalizar foi incorporado ao Editar.
 - Depois de editar: `npm test` (tests/nodi cobrem matching e conteúdo dinâmico).
 
 ## Como plugar outro provedor de IA
@@ -142,6 +161,29 @@ Atenção: com a base inteira no prompt, **uma entrada errada vira resposta
 errada com confiança alta**. O teste achou uma: `renderizar-como` dizia "não
 há plugin", e a extensão do SketchUp está em produção desde 09/2026
 (corrigido em 05/12). Revisar a base quando um recurso entra ou sai.
+
+## Integração com o "Como usar" (07/12/2026)
+
+O passo a passo do "Como usar" (`docs/ONBOARDING_ACTIVATION.md`, seção do
+3.0) e o Nodi conversam por eventos de janela, em `lib/nodi/events.ts`, para
+nenhuma tela importar o painel:
+
+- `NODI_OPEN_EVENT` com `{ kbId, title }` (helper `openNodi`) abre o painel
+  e já responde aquela entrada da base: resposta determinística, sem custo de
+  IA. O detail é lido por `readOpenDetail` (id no formato da base, título
+  curto). Sem detail, só abre.
+- `NODI_CLOSED_EVENT` sai sempre que o painel fecha, com `byUser`: `true` no
+  ×, no minimizar e no Esc; `false` quando uma ação do painel fecha para
+  navegar. O tour pausado só volta com `byUser`.
+- A entrada `tour-refazer` ("Como usar a SpaceNode?") responde com a ação
+  `start-tour`, e o rodapé da home do painel ganhou o link "Como usar": os
+  dois fecham o painel e abrem o passo a passo na tela atual.
+- O botão flutuante e o painel aberto têm `data-tour="nodi"`: é o alvo do
+  passo "Ficou com dúvida? Chame o Nodi".
+
+Cada passo do tour aponta para uma entrada da base (`nodi.kbId`) e repete o
+título dela; `tests/onboarding-tour.test.ts` falha se a entrada sumir ou o
+título mudar. Ao renomear uma entrada, atualizar `lib/onboarding/tour.ts`.
 
 ## Chamados
 
@@ -387,10 +429,12 @@ cada uma executada pela rota do próprio módulo (`lib/nodi/v4/executor.ts`):
   `upscale/source`. Se a cópia falhar, a rota nem é chamada e nada é cobrado.
 - **Quem vê**: o Nodi só oferece o 3.0 a quem a rota aceitaria
   (`withModules3` reusa `canUseRender3` e `canUseUpscale3`), e a rota confere
-  de novo na execução. Hoje o Renderizar 3.0 é só da equipe até a #370 e o
-  Ampliar 3.0 é de todo usuário logado com `UPSCALE3_ENABLED=1`.
-- **Resultado**: o Rigel entrega duas opções; o painel mostra as duas, lado a
-  lado, e o custo exibido é o débito real que a rota informa (opção que falhou
+  de novo na execução. Desde 07/12/2026 o Renderizar 3.0 é de todo usuário
+  logado com `RENDER3_ENABLED=1`, e o Ampliar 3.0 de todo usuário logado com
+  `UPSCALE3_ENABLED=1`.
+- **Resultado**: hoje cada motor 3.0 entrega uma imagem (o Rigel deixou de
+  entregar duas em 03/12); se um motor voltar a entregar mais de uma, o painel
+  mostra todas, lado a lado. O custo exibido é o débito real que a rota informa (opção que falhou
   já estornada). A revisão automática (original × resultado) vale para render;
   no Ampliar não roda.
 - `consultar_engines` traz `renderizar_3` (nome, opções por clique, custo; sem

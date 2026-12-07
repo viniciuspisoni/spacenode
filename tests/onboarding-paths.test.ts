@@ -1,17 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { ONBOARDING_PATHS, canOfferAfterValue, canOfferForContinuation } from '@/lib/onboarding'
+import { ONBOARDING_PATHS, canOfferAfterValue, canOfferForContinuation, onboardingHref, renderOnboardingSource } from '@/lib/onboarding'
 
 describe('onboarding até primeiro valor', () => {
-  it('encaminha imagens de modelo e fotos ao Renderizar com guia aberto', () => {
+  it('encaminha imagens de modelo e fotos ao Renderizar 3.0 com o guia da primeira imagem', () => {
     for (const source of ['model', 'photo'] as const) {
-      const url = new URL(ONBOARDING_PATHS[source].href, 'https://spacenode.app')
+      const url = new URL(onboardingHref(source, true), 'https://spacenode.app')
+      expect(url.pathname).toBe('/app/renderizar-3')
+      expect(url.searchParams.get('onboarding')).toBe(source)
+      expect(renderOnboardingSource(url.searchParams.get('onboarding'))).toBe(source)
+    }
+  })
+  it('sem o Renderizar 3.0 no ar, volta ao clássico com o guia aberto', () => {
+    for (const source of ['model', 'photo'] as const) {
+      const url = new URL(onboardingHref(source, false), 'https://spacenode.app')
       expect(url.pathname).toBe('/app/generate')
       expect(url.hash).toBe('#guia')
       expect(url.searchParams.get('onboarding')).toBe(source)
     }
   })
-  it('encaminha um render já existente ao Editar', () => {
-    expect(ONBOARDING_PATHS.render.href).toBe('/app/editar?onboarding=1')
+  it('encaminha um render já existente ao Editar, com ou sem o 3.0', () => {
+    expect(onboardingHref('render', true)).toBe('/app/editar?onboarding=1')
+    expect(onboardingHref('render', false)).toBe('/app/editar?onboarding=1')
+  })
+  it('o 3.0 só abre o guia para modelo ou foto', () => {
+    for (const v of ['render', '1', '', null, undefined, 'MODEL']) expect(renderOnboardingSource(v)).toBeNull()
+    expect(Object.keys(ONBOARDING_PATHS)).toEqual(['model', 'render', 'photo'])
   })
   it('não confunde conclusão ou silêncio com primeiro valor', () => {
     expect(canOfferAfterValue(true, null)).toBe(false)
