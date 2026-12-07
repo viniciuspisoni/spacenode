@@ -18,7 +18,7 @@ import { fetchStorageBuffer } from '@/lib/storage/fetch'
 import { uploadToStorage } from '@/lib/ai/image-provider'
 import { canUseEdit3 } from '@/lib/edit3/access'
 import {
-  EDIT3_KINDS, EDIT3_MASK_AREA, EDIT3_MAX_AREAS, EDIT3_MIN_SELECTION, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA,
+  EDIT3_KINDS, EDIT3_KINDS_OFF, EDIT3_OFF_MESSAGE, EDIT3_MASK_AREA, EDIT3_MAX_AREAS, EDIT3_MIN_SELECTION, EDIT3_RESULT_AREA, EDIT3_SOURCE_AREA,
   edit3Options, edit3SplitsAreas,
 } from '@/lib/edit3/config'
 import { kindFor, readEdit3, type Edit3Reading } from '@/lib/edit3/interpret'
@@ -73,6 +73,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Não consegui entender o pedido agora. Tente de novo.' }, { status: 502 })
   }
   const kind = kindFor(reading, sampleUrl !== null)
+  if (EDIT3_KINDS_OFF.has(kind)) {
+    console.log(`[edit3/plan] user=${user.id} kind=${kind} desligado`)
+    return NextResponse.json({ error: EDIT3_OFF_MESSAGE, kind }, { status: 422 })
+  }
   const spec = EDIT3_KINDS[kind]
 
   // ── 3. Área ─────────────────────────────────────────────────────────────────
