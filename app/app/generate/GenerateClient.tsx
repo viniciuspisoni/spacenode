@@ -1638,7 +1638,23 @@ export function GenerateClient({ userId, initialCredits, initialMaterials, initi
           {imagePreview && !outputUrl && !loading && !exampleReference && (
             <p className="spn-generate-assurance">A SpaceNode trabalha sobre o seu projeto, preservando geometria, proporções e perspectiva.</p>
           )}
-          {noNodes && !exampleReference ? (
+          {outputUrl && !loading && useAnchor && !refinementText.trim() && !exampleReference ? (
+            // Render pronto: o principal é baixar (feedback da Muda, 06–07/12).
+            // Variação e novo render ficam como secundários.
+            <div style={{ display: 'grid', gap: 8 }}>
+              <button type="button" className="spn-cta"
+                onClick={() => { trackNext('download'); downloadImage(outputUrl, outputFilename(outputUrl)) }}>
+                Baixar render ↓
+              </button>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button type="button" className="spn-ghost" onClick={() => handleGenerate()}
+                  disabled={noNodes || referenceConverting || !!firstImageSheet}>
+                  Gerar variação · {nodeCost} nodes
+                </button>
+                <button type="button" className="spn-ghost" onClick={handleNewRender}>Novo render</button>
+              </div>
+            </div>
+          ) : noNodes && !exampleReference ? (
             <InsufficientNodesCta
               needed={nodeCost}
               available={credits}
