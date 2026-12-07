@@ -33,7 +33,7 @@ export interface GenerationAuthor {
 // objetos de contexto sem ids internos)
 export interface DetailResponse {
   kind:      GenerationKind
-  viewer:    { privileged: boolean }
+  viewer:    { privileged: boolean; edit3?: boolean }
   row:       Record<string, unknown>
   author:    GenerationAuthor | null
   workspace: { name: string; type: string } | null
@@ -805,9 +805,13 @@ function normalizeVista(res: DetailResponse): GenerationDetail {
 }
 
 export function normalizeGeneration(res: DetailResponse): GenerationDetail {
-  if (res.kind === 'edit')  return normalizeEdit(res)
-  if (res.kind === 'vista') return normalizeVista(res)
-  return normalizeRender(res)
+  const d = res.kind === 'edit' ? normalizeEdit(res) : res.kind === 'vista' ? normalizeVista(res) : normalizeRender(res)
+  // Editar 3.0 ligado para quem vê: o botão Editar abre a tela nova com a
+  // mesma imagem. "Reutilizar" segue no editor antigo.
+  if (res.viewer?.edit3 && d.editHref?.startsWith('/app/editar?')) {
+    d.editHref = '/app/editar-3?' + d.editHref.slice('/app/editar?'.length)
+  }
+  return d
 }
 
 export { MODULE_LABEL }

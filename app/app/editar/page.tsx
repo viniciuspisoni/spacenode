@@ -22,6 +22,7 @@ import EditHandoff from '@/components/app/EditHandoff'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { redirect } from 'next/navigation'
+import { canUseEdit3 } from '@/lib/edit3/access'
 import { RetocarStandaloneFlow } from '@/components/spaces/RetocarStandaloneFlow'
 import { EditV2Flow } from '@/components/editar/EditV2Flow'
 import { EditCleanFlow } from '@/components/editar/EditCleanFlow'
@@ -58,10 +59,21 @@ export default async function EditarPage({
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
+  const params = await searchParams
+  // Editar 3.0 ligado: o menu e os atalhos para o Editar caem nele (com a
+  // imagem junto). ?classico=1 fica nesta tela, e os fluxos guiados antigos
+  // (onboarding, recuperação de render, handoff) também.
+  if (
+    params.classico !== '1' && !params.onboarding && !params.recovery && !params.handoff &&
+    (await canUseEdit3(createAdminClient(), { id: user.id, email: user.email }))
+  ) {
+    const src = safeSource(params.source)
+    redirect(src ? `/app/editar-3?source=${encodeURIComponent(src)}` : '/app/editar-3')
+  }
+
   // Saldo da bolsa (dono do workspace) — é dele que a edição debita.
   const payerBalance = await getPayerBalance(createAdminClient(), user.id)
   const balance = payerBalance.totalBalance
-  const params = await searchParams
   const guided = params.onboarding === '1'
   const recovery = await loadOwnRenderRecovery(supabase, user.id, params.recovery, params.reason)
   // A recovery always loads this owner's persisted output, never a URL supplied in the link.
