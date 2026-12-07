@@ -220,6 +220,37 @@ export function effectiveEngine(
   return engines.find(ok) ?? picked ?? engines[0]
 }
 
+/** Pedido que o Nodi preparou para esta tela (handoff), já validado. */
+export interface Animar3Handoff {
+  engine?: Animar3EngineId
+  duration?: DurationId
+  take?: TakeId
+  format?: FormatId
+  note?: string
+}
+
+/**
+ * Lê o handoff do Nodi (settings no vocabulário de lib/nodi/v3/modules3:
+ * motor, duracao, movimento, formato; prompt = ajuste). O que não for valor
+ * válido desta tela fica de fora: o usuário escolhe.
+ */
+export function readAnimar3Handoff(
+  engines: Animar3EngineView[],
+  settings: Record<string, string> | undefined,
+  prompt: string | undefined,
+): Animar3Handoff {
+  const s = settings ?? {}
+  const out: Animar3Handoff = {}
+  const engine = engines.find(e => e.id === s.motor)
+  if (engine) out.engine = engine.id
+  if (isDurationId(s.duracao)) out.duration = s.duracao
+  if (isTakeId(s.movimento)) out.take = s.movimento
+  if (isFormatId(s.formato)) out.format = s.formato
+  const note = prompt?.trim().slice(0, 200)
+  if (note) out.note = note
+  return out
+}
+
 export function useAnimar3(opts: {
   initialCredits: number
   engines: Animar3EngineView[]

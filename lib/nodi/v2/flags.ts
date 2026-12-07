@@ -14,6 +14,7 @@ import { isInternalStaff } from '@/lib/auth/privileged'
 import { isPayingAccount } from '@/lib/billing/paying'
 import { canUseRender3 } from '@/lib/render3/access'
 import { canUseUpscale3 } from '@/lib/upscale3/access'
+import { canUseAnimar3 } from '@/lib/animar3/access'
 
 export function isNodiV2Enabled(): boolean {
   return process.env.NODI_V2_ENABLED === '1'
@@ -106,6 +107,8 @@ export interface NodiV2Capabilities {
   render3?: boolean
   /** Ampliar 3.0 liberado para este usuário (mesmo portão de /api/upscale3). */
   upscale3?: boolean
+  /** Animar 3.0 liberado para este usuário (mesmo portão de /api/animar3/jobs). */
+  animar3?: boolean
 }
 
 export function capabilitiesFor(v2Allowed: boolean): NodiV2Capabilities {
@@ -120,8 +123,8 @@ export function capabilitiesFor(v2Allowed: boolean): NodiV2Capabilities {
 
 /**
  * Completa as capacidades com os módulos 3.0 que ESTE usuário pode usar. É o
- * mesmo portão das rotas (canUseRender3/canUseUpscale3): o Nodi só propõe o
- * que a rota aceitaria, e a rota confere de novo na execução.
+ * mesmo portão das rotas (canUseRender3/canUseUpscale3/canUseAnimar3): o Nodi
+ * só propõe o que a rota aceitaria, e a rota confere de novo na execução.
  */
 export async function withModules3(
   caps: NodiV2Capabilities,
@@ -129,9 +132,10 @@ export async function withModules3(
   user: { id: string; email?: string | null },
 ): Promise<NodiV2Capabilities> {
   if (!caps.v2) return caps
-  const [render3, upscale3] = await Promise.all([
+  const [render3, upscale3, animar3] = await Promise.all([
     canUseRender3(admin, user).catch(() => false),
     canUseUpscale3(admin, user).catch(() => false),
+    canUseAnimar3(admin, user).catch(() => false),
   ])
-  return { ...caps, render3, upscale3 }
+  return { ...caps, render3, upscale3, animar3 }
 }

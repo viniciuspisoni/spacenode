@@ -16,8 +16,9 @@ import { toMediaProxyUrl } from '@/lib/storage/media-url'
 import { TAKES, takesFor, type TakeId } from '@/lib/video/direction/takes'
 import type { DurationId, FormatId } from '@/lib/video/direction/engines'
 import type { Animar3EngineId, Animar3EngineView } from '@/lib/animar3/engines'
+import { consumeHandoff } from '@/components/nodi/actions-bus'
 import { useImageUpload } from '../video/_hooks/useImageUpload'
-import { useAnimar3, type Animar3Result } from './useAnimar3'
+import { readAnimar3Handoff, useAnimar3, type Animar3Handoff, type Animar3Result } from './useAnimar3'
 import s from './Animar3.module.css'
 
 const TAKE_ICON: Record<TakeId, string> = {
@@ -174,6 +175,29 @@ export default function Animar3Client({ initialCredits, engines, defaultEngine, 
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceUrl])
+
+  // Pedido preparado pelo Nodi (motor, duração, movimento, formato, ajuste).
+  // Motor, duração e ajuste entram já. Movimento e formato esperam a leitura
+  // da imagem, porque uma imagem nova redefine os dois; o movimento só vale se
+  // a leitura o oferece para esta cena.
+  const handoffRef = useRef<Animar3Handoff | null>(null)
+  useEffect(() => {
+    const handoff = consumeHandoff('animar')
+    if (!handoff) return
+    const pick = readAnimar3Handoff(engines, handoff.settings, handoff.prompt)
+    handoffRef.current = pick
+    if (pick.engine) dispatch({ type: 'engine', engine: pick.engine })
+    if (pick.duration) dispatch({ type: 'duration', duration: pick.duration })
+    if (pick.note) dispatch({ type: 'note', note: pick.note })
+  }, [engines, dispatch])
+
+  useEffect(() => {
+    const pick = handoffRef.current
+    if (!pick || state.phase !== 'ready' || !state.reading) return
+    handoffRef.current = null
+    if (pick.take && takesFor(state.reading).includes(pick.take)) dispatch({ type: 'take', take: pick.take })
+    if (pick.format) dispatch({ type: 'format', format: pick.format })
+  }, [state.phase, state.reading, dispatch])
 
   // Ctrl+V cola uma imagem como início (fora de campos de texto).
   useEffect(() => {
