@@ -77,20 +77,19 @@ const brl = (value: number) => `R$ ${value.toLocaleString('pt-BR', { maximumFrac
 
 // Empresas cujas tecnologias rodam dentro da SpaceNode. Só nomes em texto,
 // sem logo: evita guia de marca de cada uma e mantém a página tipográfica.
-// `v3: true` = entra com o 3.0. O dono decidiu em 30/11/2026 manter Anthropic
-// e Microsoft na lista; a página só vai ao ar junto com o 3.0, quando as duas
-// já rodam no Renderizar. A Meta (SAM 3, a seleção do Editar 3.0, PR #376) entrou
-// em 04/12/2026 por decisão do dono, já na página no ar, pelo mesmo critério:
-// faz parte do 3.0. O SAM 2 dos módulos antigos não conta.
+// Só o nome da empresa: qual modelo dela roda em qual recurso da SpaceNode não
+// aparece na página nem no código que vai para o navegador, porque essa
+// combinação é parte do diferencial (dono, 07/12/2026). Entram as empresas cujas
+// tecnologias rodam no 3.0 ou nos recursos em uso; módulos antigos não contam.
 const COMPANIES = [
-  { name: 'Google', models: 'Gemini · Nano Banana · Veo', role: 'Lê a cena, gera imagens e dá movimento aos ambientes.' },
-  { name: 'OpenAI', models: 'GPT Image', role: 'Gera visualizações novas a partir do seu projeto.' },
-  { name: 'Anthropic', models: 'Claude', role: 'Lê o print antes do render: paredes, materiais, luz.', v3: true },
-  { name: 'Microsoft', models: 'MAI-Image', role: 'O motor de render fotorrealista do 3.0.', v3: true },
-  { name: 'Meta', models: 'SAM 3', role: 'Seleciona no render exatamente o que você quer mudar: o piso, a parede, a planta.', v3: true },
-  { name: 'ByteDance', models: 'Seedream · Seedance', role: 'Cria e edita imagens fiéis ao desenho e as transforma em vídeo.' },
-  { name: 'Kling AI', models: 'Kling', role: 'Transforma uma imagem do projeto em vídeo.' },
-  { name: 'Topaz Labs', models: 'Topaz', role: 'Amplia e recupera detalhes até a impressão.' },
+  'Google',
+  'OpenAI',
+  'Anthropic',
+  'Microsoft',
+  'Meta',
+  'ByteDance',
+  'Kling AI',
+  'Topaz Labs',
 ] as const
 
 const STEPS = [
@@ -396,16 +395,12 @@ function Companies() {
       <ul className={styles.companyList}>
         {COMPANIES.map((company, i) => (
           <li
-            key={company.name}
+            key={company}
             ref={el => { rows.current[i] = el }}
             className={`${styles.company} ${active === i ? styles.companyActive : ''}`}
             style={{ transitionDelay: seen && active === -1 ? `${i * 70}ms` : '0ms' }}
           >
-            <span className={styles.companyName}>{company.name}</span>
-            <span className={styles.companyInfo}>
-              <strong>{company.models}</strong>
-              <span>{company.role}</span>
-            </span>
+            <span className={styles.companyName}>{company}</span>
           </li>
         ))}
       </ul>
