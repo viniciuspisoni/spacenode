@@ -3592,19 +3592,6 @@ html.light {
   .spn-glass--chrome, .spn-glass--raised { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
-/* Identidade 3.0: no celular a tela inteira rola (formulário e prévia em
-   sequência). Sem isto o painel e o palco dividiam a altura e a prévia do link
-   ficava espremida em ~240 px, com dois scrolls aninhados. O dock continua
-   colado embaixo (sticky no scroll da tela). */
-.spn-identity .spn-render-stage { min-height: 0; }
-@media (max-width: 899.98px) {
-  .spn-identity { display: flex; flex-direction: column; overflow-y: auto; }
-  .spn-identity .spn-tool-panel,
-  .spn-identity .spn-render-stage { flex: 0 0 auto; overflow: visible; }
-  .spn-identity .spn-render-controls,
-  .spn-identity .spn-render-stage > div { flex: 0 0 auto; overflow: visible; }
-}
-
 /* Renderizar: a imagem ocupa o palco; todas as ações ficam acima do dock. */
 .spn-render-workspace { grid-template-columns: 340px minmax(0, 1fr); }
 .spn-render-comparison { flex: 1; }
