@@ -7,8 +7,19 @@ Construída em 04/12/2026 na branch `feat/planta-3` (worktree
 abertos: a #242 (Claude, nomes desenhados por nós em Geist, nota do traço) e a
 #251 (Codex, correção do canal alfa). Nenhum dos dois chegou a rodar pago.
 
-**Nada disto foi testado com dinheiro de verdade.** Motor e preço são
-provisórios até o bench com plantas reais.
+**No ar para todos desde 07/12/2026** (dono: "vamos finalizar para colocar em
+produção", abrindo direto para todos, como o Editar 3.0). Até o merge, nada
+disto tinha rodado com dinheiro de verdade: motor e preço seguem provisórios
+até o bench com plantas reais, e o que aparecer em produção é corrigido depois.
+
+Em 06/12 entrou na main uma outra Planta 3.0, a #417 (página de equipe em
+`/app/planta-3`, tela clássica com seletor Vega/Quasar/Antares e refação pelo
+portão de tinta). O dono escolheu esta tela para produção. Da #417 ficaram: o
+portão de tinta em `lib/ai/fidelity/ink-score.ts` (era o mesmo código; a cópia
+em `lib/plan3` saiu), a chave `PLANTA3_ENABLED`, o preço único da 2.x
+(`apresentarToolNodes` + `expectedNodes`) e o ramo `version=3` da rota clássica
+como banco de testes de motores, só para a equipe
+(`docs/PLANTA-HUMANIZADA-3.0.md`). `/app/planta-3` redireciona para cá.
 
 ## O que muda para o usuário
 
@@ -31,9 +42,14 @@ provisórios até o bench com plantas reais.
 
 ## Acesso
 
-`PLAN3_ENABLED=1` **e** equipe interna (`isInternalStaff`), como os outros 3.0
-antes do lançamento. Com a flag, `/app/apresentar/planta-humanizada` redireciona
-para a nova; `?classico=1` mantém a antiga. Sem a flag, nada muda.
+Uma chave só: `PLANTA3_ENABLED=1` (Production na Vercel), e qualquer conta
+logada entra, como o Renderizar, o Ampliar e o Editar 3.0. Com a chave,
+`/app/apresentar/planta-humanizada` (o item do menu) redireciona para a nova;
+`?classico=1` mantém a antiga. O plugin do SketchUp segue na rota clássica.
+
+Desligar = apagar `PLANTA3_ENABLED` e fazer redeploy: a tela some, as rotas
+`/api/plan3/*` respondem 404 e o menu volta para a clássica. A mesma chave
+desliga também o ramo de motores da equipe (`version=3`).
 
 ## Decisões provisórias (o dono confirma)
 
@@ -88,8 +104,9 @@ como no app.
 
 ## Pendências conhecidas
 
-- **Bug no clássico:** a tela mostra 20 nodes e cobra 30 (Vega 2K depois da
-  #368); o catálogo do plugin também diz 20. Sem renders desde outubro, então
-  ninguém foi cobrado a mais ainda.
-- Smoke logado (só equipe) com `PLAN3_ENABLED=1` depois do bench.
-- Fechar a #242 e a #251 quando esta entrar.
+- ~~Bug no clássico: a tela mostrava 20 nodes e cobrava 30.~~ Corrigido pela
+  #417 (fonte única `apresentarToolNodes`).
+- Olhada logada em produção com plantas reais (primeiras gerações pagas).
+- Bench com plantas do dono para confirmar motor e preço.
+- Fechar a #242, a #251 e a #411 (a #417 já corrigiu o 20 × 30) quando esta
+  entrar.

@@ -7,7 +7,7 @@
 //   3. uma imagem no motor do momento (plan3Engine; Seedream 5.5 vai direto na
 //      ModelArk quando SEEDREAM_ROUTE=ark, com o fal de reserva)
 //   4. proporção acertada para os nomes alinharem (lib/plan3/output)
-//   5. portão de tinta como REGISTRO (lib/plan3/ink-score): sem retry por nota
+//   5. portão de tinta como REGISTRO (lib/ai/fidelity/ink-score): sem retry por nota
 //      até o bench medir a distribuição real
 //   6. bucket → linha em renders (ambient 'planta humanizada', como a clássica)
 //   7. falhou depois do débito = estorno total
@@ -28,7 +28,7 @@ import { PLAN3_SOURCE_AREA, plan3Engine, plan3Nodes } from '@/lib/plan3/config'
 import { buildPlan3Prompt } from '@/lib/plan3/prompt'
 import { sanitizePlan3Reading } from '@/lib/plan3/read'
 import { fitPlan3Output } from '@/lib/plan3/output'
-import { computeInkScore, type InkScoreBreakdown } from '@/lib/plan3/ink-score'
+import { computeInkScore, type InkScoreBreakdown } from '@/lib/ai/fidelity/ink-score'
 import { isPlan3Style } from '@/lib/plan3/vocab'
 import sharp from 'sharp'
 

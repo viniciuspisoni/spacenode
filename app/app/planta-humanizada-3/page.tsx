@@ -10,8 +10,8 @@ export const metadata = {
   title: 'Planta Humanizada 3.0 — SpaceNode',
 }
 
-// Planta Humanizada 3.0 — fechada até o dono aprovar o motor no bench
-// (PLAN3_ENABLED + equipe, lib/plan3/access). Para todo o resto não existe.
+// Planta Humanizada 3.0 — aberta a todo usuário logado atrás da chave
+// PLANTA3_ENABLED (lib/plan3/access). Sem a chave, a página não existe.
 export default async function PlantaHumanizada3Page() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()

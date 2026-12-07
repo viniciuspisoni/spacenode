@@ -504,7 +504,8 @@ export const KB_ENTRIES: KBEntry[] = [
     build: () => ({
       text:
         'Ela veste a planta técnica com materiais, mobiliário e sombras reais — o cliente leigo passa a ler o espaço sem esforço. ' +
-        'Envie a planta (imagem ou print do modelo) e escolha o estilo; a geometria e a setorização do desenho são preservadas.',
+        'Envie a planta (imagem, export do CAD ou print do modelo) e escolha o estilo; paredes, portas e janelas ficam onde estão. ' +
+        'Os nomes dos ambientes aparecem por cima da planta antes de você pagar, e renomear ou tirar um ambiente é grátis.',
     }),
   },
   {

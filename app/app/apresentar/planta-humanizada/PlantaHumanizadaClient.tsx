@@ -27,23 +27,9 @@ import {
   type HumanizedPlanOptions,
 } from '@/lib/apresentar/config'
 import { useObjectUrls } from '@/lib/browser/object-url'
-import type { Planta3EngineId } from '@/lib/planta3/config'
-
-/** O que a página de equipe do 3.0 passa: nome e preço vêm do servidor,
- *  calculados por planta3Nodes — a mesma função que a rota usa no débito. */
-export interface Planta3EngineView {
-  id:    Planta3EngineId
-  name:  string
-  nodes: number
-}
 
 interface Props {
   initialCredits: number
-  /** Presente só em /app/planta-3 (PLANTA3_ENABLED + equipe). */
-  planta3?: {
-    engines:       Planta3EngineView[]
-    defaultEngine: Planta3EngineId
-  }
   /** Planta Humanizada 3.0 ligada para esta conta: mostra o caminho para ela. */
   plan3Enabled?: boolean
 }
@@ -75,9 +61,9 @@ const OPTION_LABELS = OPTION_KEYS.map(k => OPTION_LABEL[k])
    pares id/label. Converte-se nas bordas — o id é o que viaja na API. */
 const TYPE_LABELS = HUMANIZED_PLAN_PROJECT_TYPES.map(t => t.label)
 
-type SheetId = 'cena' | 'estilo' | 'direcao' | 'motor'
+type SheetId = 'cena' | 'estilo' | 'direcao'
 
-export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3Enabled = false }: Props) {
+export default function PlantaHumanizadaClient({ initialCredits, plan3Enabled = false }: Props) {
   // Entrada
   const [imageFile,       setImageFile]       = useState<File | null>(null)
   const [imagePreview,    setImagePreview]    = useState<string | null>(null)
@@ -94,8 +80,6 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
   const [additionalInstructions, setAdditionalInstructions] = useState('')
 
   const [sheet, setSheet] = useState<SheetId | null>(null)
-  const [engine3, setEngine3] = useState<Planta3EngineId | null>(planta3?.defaultEngine ?? null)
-  const engineView = planta3?.engines.find(e => e.id === engine3) ?? planta3?.engines[0] ?? null
 
   // Geração
   const [isLoading,   setIsLoading]   = useState(false)
@@ -106,9 +90,9 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
 
   const loadingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  // Preço: a MESMA função que a rota usa para debitar (2.x: apresentarToolNodes;
-  // 3.0: planta3Nodes, calculado no servidor). A rota confere `expectedNodes`.
-  const nodeCost  = engineView ? engineView.nodes : apresentarToolNodes(TOOL)
+  // Preço: a MESMA função que a rota usa para debitar (apresentarToolNodes).
+  // A rota confere `expectedNodes`.
+  const nodeCost  = apresentarToolNodes(TOOL)
   const canSubmit = !!imageFile && credits >= nodeCost && !isLoading
 
   // O papel de parede é o trabalho em foco: a planta que saiu, ou a que entrou.
@@ -185,10 +169,6 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
       formData.append('additionalInstructions', additionalInstructions.trim())
     }
     formData.append('expectedNodes', String(nodeCost))
-    if (engineView) {
-      formData.append('version', '3')
-      formData.append('engine',  engineView.id)
-    }
 
     try {
       const res  = await fetch('/api/apresentar/humanized-plan', { method: 'POST', body: formData })
@@ -216,7 +196,7 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
       {/* ── Painel ─────────────────────────────────────────────────────────── */}
       <div className="spn-tool-panel spn-glass spn-glass--chrome">
         <ToolHeader
-          title={planta3 ? `${TOOL.name} 3.0` : TOOL.name}
+          title={TOOL.name}
           desc="Mobiliário, vegetação e texturas sobre a sua planta técnica — paredes, aberturas e proporções ficam como estão."
         />
 
@@ -270,11 +250,6 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
             <SettingRow icon={<RowIcon name="direction" />} title="Direção"
                         value={summarize([additionalInstructions.trim()])}
                         onOpen={() => setSheet('direcao')} />
-            {engineView ? (
-              <SettingRow icon={<RowIcon name="scene" />} title="Motor"
-                          value={summarize([engineView.name, `${engineView.nodes} nodes`])}
-                          onOpen={() => setSheet('motor')} />
-            ) : null}
           </SettingGroup>
 
           <p className="spn-hint" style={{ marginTop: 14 }}>
@@ -308,7 +283,7 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
               gap: 12, flexWrap: 'wrap', width: '100%', maxWidth: 860,
             }}>
               <span className="spn-hint" style={{ marginTop: 0 }}>
-                Planta humanizada · {styleLabel} · {levelSpec?.label}{engineView ? ` · ${engineView.name}` : ''}
+                Planta humanizada · {styleLabel} · {levelSpec?.label}
               </span>
               {/* Proxy /api/download força attachment — o atributo download é
                   ignorado cross-origin e abriria a imagem fora do site. */}
@@ -370,25 +345,6 @@ export default function PlantaHumanizadaClient({ initialCredits, planta3, plan3E
           <p className="spn-hint">Tudo ligado é o padrão. Desligue o que não quiser na planta.</p>
         </div>
       </Sheet>
-
-      {planta3 ? (
-        <Sheet open={sheet === 'motor'} title="Motor" onClose={() => setSheet(null)}>
-          <div className="spn-field">
-            <span className="spn-field-label">Motor</span>
-            <ChoiceGroup
-              label="Motor"
-              cols={2}
-              value={engineView?.id ?? planta3.defaultEngine}
-              onChange={(v) => setEngine3(v as Planta3EngineId)}
-              options={planta3.engines.map(e => ({ value: e.id, title: `${e.name} · ${e.nodes} nodes` }))}
-            />
-            <p className="spn-hint">
-              Mesmo prompt, mesma resolução e as mesmas opções nos três. O preço já inclui a
-              segunda tentativa do portão geométrico; ela não cobra nada a mais.
-            </p>
-          </div>
-        </Sheet>
-      ) : null}
 
       <Sheet open={sheet === 'direcao'} title="Direção" onClose={() => setSheet(null)}>
         <div className="spn-field">

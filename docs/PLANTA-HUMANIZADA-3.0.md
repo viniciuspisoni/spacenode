@@ -1,5 +1,12 @@
 # Planta Humanizada 3.0
 
+> **07/12/2026:** a Planta 3.0 que foi para produção é a tela de
+> `/app/planta-humanizada-3` (`lib/plan3`, `docs/SPACENODE-3.0-PLANTA.md`),
+> aberta a todos atrás de `PLANTA3_ENABLED`. A página de equipe `/app/planta-3`
+> descrita abaixo saiu e redireciona para lá. O que segue valendo daqui: o ramo
+> `version=3` da rota clássica, só para a equipe, como banco de testes de
+> motores, o teste cego `tests/planta3/bench` e o preço único da 2.x.
+
 Humanizar a planta sem mexer no projeto. Paredes, portas (posição, largura e sentido de abertura), janelas, escadas, cômodos, proporção e circulação ficam iguais à original. Materiais, mobiliário e vegetação entram conforme as opções do usuário.
 
 O motor padrão **ainda não foi escolhido**. A escolha sai do teste cego abaixo. Até lá, o padrão é o controle (Vega).
@@ -14,7 +21,7 @@ O motor padrão **ainda não foi escolhido**. A escolha sai do teste cego abaixo
 | Prompt único dos três motores | `lib/planta3/prompt.ts` |
 | Tentativas e portão de tinta | `lib/planta3/generate.ts` |
 | Portão geométrico (ink score) | `lib/ai/fidelity/ink-score.ts` |
-| Página de equipe | `app/app/planta-3/page.tsx` → `/app/planta-3` |
+| ~~Página de equipe~~ | `app/app/planta-3/page.tsx` → redireciona para `/app/planta-humanizada-3` |
 | Teste cego | `tests/planta3/bench/` |
 
 A página fica em `/app/planta-3`, e não em `/app/apresentar/planta-humanizada`, porque a página web da 2.x está sendo aposentada (04/12). A rota continua aberta para o plugin do SketchUp.
