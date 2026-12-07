@@ -178,6 +178,15 @@ export function hasClientLinkControls(planId: string | null | undefined): boolea
   return planId === 'pro' || planId === 'studio' || planId === 'office'
 }
 
+/**
+ * White-label: tira o "criado com spacenode" do link do cliente (Pro em
+ * diante). Vale na gravação (PUT /api/users/me/identity) e na leitura do link
+ * público — quem desce de plano volta a mostrar a atribuição.
+ */
+export function hasWhiteLabel(planId: string | null | undefined): boolean {
+  return planId === 'pro' || planId === 'studio' || planId === 'office'
+}
+
 /** Cota mensal de nodes por membro da Equipe (Studio; Office legado mantém). */
 export function hasMemberQuotas(planId: string | null | undefined): boolean {
   return planId === 'studio' || planId === 'office'
