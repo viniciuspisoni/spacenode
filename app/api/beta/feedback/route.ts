@@ -4,7 +4,8 @@
 // Só para quem está ativo (sozinho ou pela equipe) ou é da equipe interna (o envio
 // da equipe interna entra marcado e fica fora dos números do painel). A ficha é
 // validada de novo aqui contra lib/beta-feedback/forms; o navegador não decide.
-// No check-in, a pasta do projeto precisa ser da pessoa, e o nome vem do Histórico.
+// No check-in, a pasta do projeto precisa ser da pessoa (ou, pela equipe ativada,
+// de um membro ativo dela), e o nome vem do Histórico.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getRequestUser } from '@/lib/auth/request-user'
@@ -74,8 +75,10 @@ export async function POST(req: NextRequest) {
       context.period_days = access.cadenceDays
       const project = parsed.answers.projeto as ProjectAnswer
       if (project.folderId) {
-        const folder = await resolveProjectFolder(admin, user.id, project.folderId, access.cadenceDays)
-        if (!folder) return fail('Essa pasta não está no seu Histórico.', 400, 'projeto')
+        const folder = await resolveProjectFolder(admin, user.id, project.folderId, access.cadenceDays, access.team?.id ?? null)
+        if (!folder) {
+          return fail(access.team ? 'Essa pasta não está no Histórico da sua equipe.' : 'Essa pasta não está no seu Histórico.', 400, 'projeto')
+        }
         folderId = folder.id
         parsed.answers.projeto = { folderId: folder.id, name: folder.name }
         context.folder_images_period = folder.imagesPeriod

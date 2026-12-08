@@ -299,7 +299,7 @@ describe('POST /api/beta/feedback', () => {
     mocks.folder.mockResolvedValue({ id: FOLDER, name: 'Casa do Lago / Cozinha', imagesPeriod: 12, imagesTotal: 40 })
     const res = await POST(post({ form: 'projeto', answers: { ...checkin, projeto: { folderId: FOLDER, name: 'nome do navegador' } } }))
     expect(res.status).toBe(201)
-    expect(mocks.folder).toHaveBeenCalledWith(expect.anything(), 'u1', FOLDER, 7)
+    expect(mocks.folder).toHaveBeenCalledWith(expect.anything(), 'u1', FOLDER, 7, 'w1')
     expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({
       form: 'projeto',
       form_version: PROJETO_FORM.version,
@@ -314,8 +314,13 @@ describe('POST /api/beta/feedback', () => {
     mocks.folder.mockResolvedValue(null)
     const res = await POST(post({ form: 'projeto', answers: { ...checkin, projeto: { folderId: FOLDER, name: '' } } }))
     expect(res.status).toBe(400)
-    expect(await res.json()).toMatchObject({ field: 'projeto' })
+    expect(await res.json()).toMatchObject({ field: 'projeto', error: 'Essa pasta não está no seu Histórico.' })
+    expect(mocks.folder).toHaveBeenCalledWith(expect.anything(), 'u1', FOLDER, 14, null)
     expect(mocks.insert).not.toHaveBeenCalled()
+
+    mocks.access.mockResolvedValue({ ...ACCESS, team: TEAM, cadenceDays: 7 })
+    const team = await POST(post({ form: 'projeto', answers: { ...checkin, projeto: { folderId: FOLDER, name: '' } } }))
+    expect(await team.json()).toMatchObject({ field: 'projeto', error: 'Essa pasta não está no Histórico da sua equipe.' })
   })
 
   it('check-in sem pasta fica com o nome escrito', async () => {

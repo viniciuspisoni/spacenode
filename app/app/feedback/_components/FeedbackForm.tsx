@@ -460,7 +460,11 @@ function Project({ q, value, folders, periodDays, onSet }: {
   const current = value && typeof value === 'object' ? value as ProjectAnswer : null
   // Sem pastas no Histórico, o nome escrito é o único caminho.
   const typing = folders.length === 0 || (!!current && !current.folderId)
-  const shown = query.trim() ? folders.filter(f => fold(f.name).includes(fold(query.trim()))) : folders
+  // Pastas da equipe: cada uma diz de quem é (as da própria pessoa, "Você"), e a busca acha pelo nome dela também.
+  const team = folders.some(f => f.owner)
+  const meta = (f: ProjectFolder) => team ? `${f.owner ?? 'Você'} · ${imagesLabel(f.imagesPeriod, periodDays)}` : imagesLabel(f.imagesPeriod, periodDays)
+  const needle = fold(query.trim())
+  const shown = needle ? folders.filter(f => fold(`${f.name} ${f.owner ?? ''}`).includes(needle)) : folders
 
   return (
     <div className={styles.project}>
@@ -469,7 +473,7 @@ function Project({ q, value, folders, periodDays, onSet }: {
           className={styles.other}
           type="search"
           aria-label="Buscar pasta"
-          placeholder="Buscar pasta"
+          placeholder={team ? 'Buscar pasta ou pessoa' : 'Buscar pasta'}
           value={query}
           onChange={e => setQuery(e.target.value)}
         />
@@ -487,7 +491,7 @@ function Project({ q, value, folders, periodDays, onSet }: {
               />
               <span className={styles.mark} aria-hidden="true" />
               <span className={styles.folderName}>{f.name}</span>
-              <span className={styles.folderMeta}>{imagesLabel(f.imagesPeriod, periodDays)}</span>
+              <span className={styles.folderMeta}>{meta(f)}</span>
             </label>
           ))}
           {shown.length === 0 && <p className={styles.folderEmpty}>Nenhuma pasta com esse nome.</p>}
@@ -515,7 +519,7 @@ function Project({ q, value, folders, periodDays, onSet }: {
           className={styles.other}
           type="text"
           aria-label="Nome do projeto"
-          placeholder={folders.length ? 'Nome do projeto' : 'Nome do projeto (você ainda não tem pastas no Histórico)'}
+          placeholder={folders.length ? 'Nome do projeto' : 'Nome do projeto (ainda não há pastas no Histórico)'}
           maxLength={PROJECT_NAME_MAX}
           value={current?.name ?? ''}
           onChange={e => onSet(q.id, { folderId: null, name: e.target.value })}
