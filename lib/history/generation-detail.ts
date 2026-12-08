@@ -16,6 +16,7 @@
 
 import { getVideoDisplayLabel } from '@/lib/renderLabels'
 import { ANIMAR3_TYPE_LABELS } from '@/lib/animar3/names'
+import { PLAN3_STYLES } from '@/lib/plan3/vocab'
 import { getCameraMotion } from '@/lib/video/cameraPresets'
 import { isTakeId, TAKES } from '@/lib/video/direction/takes'
 import { getSceneType } from '@/lib/video/scenes'
@@ -220,6 +221,9 @@ export function fidelityLabel(level?: string | null, mode?: string | null): stri
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : null
 }
+
+// Planta Humanizada 3.0: renders.style = id do estilo (lib/plan3/vocab).
+const PLAN3_STYLE_LABELS: Record<string, string> = Object.fromEntries(PLAN3_STYLES.map(s => [s.id, s.label]))
 
 // Ampliar/Melhorar: style = 'upscale:<provider>' (v2) ou id legado.
 const UPSCALE_ENGINE_LABELS: Record<string, string> = {
@@ -448,6 +452,7 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
   const isUpscale = ambient === 'upscale'
   const isVideo   = ambient === 'video'
   const cs        = (r.config_snapshot ?? null) as Record<string, unknown> | null
+  const isPlan3   = cs?.plan3 === true
   const um        = (r.upscale_meta ?? null) as Record<string, unknown> | null
   const log       = (r.generation_log ?? null) as Record<string, unknown> | null
 
@@ -551,6 +556,22 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
       { label: 'Luminárias',      value: fixturesLabel(str(cs?.fixtures)) },
       { label: 'Amostras de material', value: samples ? String(samples) : 'Nenhuma', advanced: true },
     )
+  } else if (isPlan3) {
+    // ── Planta Humanizada 3.0 (lib/plan3): estilo e nomes no lugar de luz e
+    // tipo de projeto. Um produto só, como o Ampliar 3.0: o motor por trás
+    // não aparece (é escolha nossa e troca por PLAN3_ENGINE).
+    moduleLabel = 'Planta Humanizada 3.0'
+    title       = 'Planta humanizada'
+    engine      = 'Planta Humanizada 3.0'
+    const reading = (cs?.reading ?? null) as { rooms?: unknown[] } | null
+    const rooms = Array.isArray(reading?.rooms) ? reading.rooms.length : 0
+    config.push(
+      { label: 'Módulo', value: 'Planta Humanizada 3.0' },
+      { label: 'Estilo', value: PLAN3_STYLE_LABELS[str(cs?.style) ?? ''] ?? null },
+      { label: 'Nomes dos ambientes', value: cs?.labels === true ? `Desenhados (${rooms})` : 'Sem nomes' },
+    )
+    const ink = (cs?.ink ?? null) as { score?: unknown } | null
+    if (num(ink?.score) != null) config.push({ label: 'Fidelidade do traço', value: `${Math.round(num(ink?.score)! * 100)}%`, advanced: true })
   } else {
     // ── Renderizar
     moduleLabel = 'Renderizar'
@@ -590,20 +611,22 @@ function normalizeRender(res: DetailResponse): GenerationDetail {
   // config_snapshot desta render.
   // TODO(reuse-config): consumir `reuse` em app/app/generate para preencher
   // engine, resolução, fidelidade, iluminação etc. a partir do config_snapshot.
-  // 3.0: o Renderizar 3.0 ainda não lê ?source= (a base vem do print); o
-  // Ampliar 3.0 lê e pré-carrega a imagem.
+  // 3.0: o Renderizar 3.0 e a Planta 3.0 ainda não leem ?source= (a base vem
+  // do print / da planta); o Ampliar 3.0 lê e pré-carrega a imagem.
   const reuseHref = render3
     ? '/app/renderizar-3'
-    : ampliar3
-      ? (inputUrl ? `/app/ampliar-3?source=${encodeURIComponent(inputUrl)}` : '/app/ampliar-3')
-      : !isUpscale && !isVideo && inputUrl
-        ? `/app/generate?source=${encodeURIComponent(inputUrl)}&reuse=${r.id}`
-        : isUpscale ? '/app/upscale' : isVideo ? '/app/video' : '/app/generate'
+    : isPlan3
+      ? '/app/planta-humanizada-3'
+      : ampliar3
+        ? (inputUrl ? `/app/ampliar-3?source=${encodeURIComponent(inputUrl)}` : '/app/ampliar-3')
+        : !isUpscale && !isVideo && inputUrl
+          ? `/app/generate?source=${encodeURIComponent(inputUrl)}&reuse=${r.id}`
+          : isUpscale ? '/app/upscale' : isVideo ? '/app/video' : '/app/generate'
 
   // "Criar variação": mesma base + mesma configuração, nova geração.
   // TODO(variation): quando o GenerateClient consumir ?reuse=, o param
   // &variation=1 deve apenas pular direto para o passo de geração.
-  const variationHref = !isUpscale && !isVideo && !render3 && inputUrl
+  const variationHref = !isUpscale && !isVideo && !render3 && !isPlan3 && inputUrl
     ? `/app/generate?source=${encodeURIComponent(inputUrl)}&reuse=${r.id}&variation=1`
     : null
 
