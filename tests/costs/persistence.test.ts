@@ -19,15 +19,21 @@ describe('cost source persistence', () => {
     const result = await readCostRows(adminFor(range), 'renders', 'id', 'from', 'to')
     expect(result.available).toBe(false); expect(result.rows).toEqual([])
   })
+  // Sobe um Postgres em WASM (PGlite): ~1 s sozinho, mas passa dos 5 s padrão
+  // do vitest quando a bateria inteira disputa a CPU. Prazo próprio, como os
+  // outros testes de PGlite do repo.
   it('has an idempotent schema with RLS, financial constraints and no customer-role access', async () => {
     const db = new PGlite()
-    await db.exec('create role anon; create role authenticated; create role service_role;')
-    const sql = readFileSync('supabase/api-cost-dashboard.sql', 'utf8')
-    await db.exec(sql); await db.exec(sql)
-    const checks = await db.query<{ rls: boolean; customer_select: boolean }>("select relrowsecurity as rls, has_table_privilege('authenticated',oid,'select') as customer_select from pg_class where relname in ('api_cost_events','api_cost_invoices')")
-    expect(checks.rows).toHaveLength(2); expect(checks.rows.every(r => r.rls && !r.customer_select)).toBe(true)
-    await expect(db.exec("insert into api_cost_invoices(provider,month,currency,amount,updated_by) values('fal','2026-10-02','USD',1,'00000000-0000-0000-0000-000000000001')")).rejects.toThrow()
-    await expect(db.exec("insert into api_cost_events(id,module,provider,endpoint,status,estimated_usd) values('00000000-0000-0000-0000-000000000001','Renderizar','fal','model','completed',-1)")).rejects.toThrow()
-    await db.close()
-  })
+    try {
+      await db.exec('create role anon; create role authenticated; create role service_role;')
+      const sql = readFileSync('supabase/api-cost-dashboard.sql', 'utf8')
+      await db.exec(sql); await db.exec(sql)
+      const checks = await db.query<{ rls: boolean; customer_select: boolean }>("select relrowsecurity as rls, has_table_privilege('authenticated',oid,'select') as customer_select from pg_class where relname in ('api_cost_events','api_cost_invoices')")
+      expect(checks.rows).toHaveLength(2); expect(checks.rows.every(r => r.rls && !r.customer_select)).toBe(true)
+      await expect(db.exec("insert into api_cost_invoices(provider,month,currency,amount,updated_by) values('fal','2026-10-02','USD',1,'00000000-0000-0000-0000-000000000001')")).rejects.toThrow()
+      await expect(db.exec("insert into api_cost_events(id,module,provider,endpoint,status,estimated_usd) values('00000000-0000-0000-0000-000000000001','Renderizar','fal','model','completed',-1)")).rejects.toThrow()
+    } finally {
+      await db.close()
+    }
+  }, 60_000)
 })
