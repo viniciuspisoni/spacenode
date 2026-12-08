@@ -1,27 +1,12 @@
-import { notFound, redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { getBetaFeedbackAccess } from '@/lib/beta-feedback/access'
-import FeedbackForm from './_components/FeedbackForm'
+import FeedbackHub from './_components/FeedbackHub'
+import { requireBetaAccess } from './access'
 
-export const metadata = { title: 'Ficha beta · SpaceNode', robots: { index: false, follow: false } }
+export const metadata = { title: 'Fichas beta · SpaceNode', robots: { index: false, follow: false } }
 
-// Ficha de feedback do grupo beta. Só para quem o dono ativou em /admin/beta (e a
-// equipe interna, para conferir). Para os outros a página não existe.
-export default async function FeedbackPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const access = await getBetaFeedbackAccess(createAdminClient(), user)
-  if (!access.allowed) notFound()
-
-  return (
-    <FeedbackForm
-      userId={user.id}
-      // Equipe: o envio entra como interno (fora dos números do painel).
-      preview={access.staff}
-      lastSubmittedAt={access.lastSubmittedAt}
-    />
-  )
+// As fichas do grupo beta: a geral (uma vez) e o check-in do projeto (toda semana
+// ou a cada quinze dias, um por projeto). Só para quem o dono ativou em /admin/beta,
+// sozinho ou pela equipe, e para a equipe interna (para conferir).
+export default async function FeedbackHubPage() {
+  const { access } = await requireBetaAccess()
+  return <FeedbackHub access={access} />
 }

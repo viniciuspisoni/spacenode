@@ -112,7 +112,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 // Ficha do grupo beta: só aparece para quem o dono ativou em /admin/beta (o
 // layout decide e passa betaFeedback). Fecha o grupo Escritório, depois do "Como usar".
 const FEEDBACK_ITEM: NavItem = {
-  label: 'Ficha beta', href: '/app/feedback', tour: navTarget('feedback_beta'), exact: false, Icon: IconFeedback,
+  label: 'Fichas beta', href: '/app/feedback', tour: navTarget('feedback_beta'), exact: false, Icon: IconFeedback,
 }
 const NAV_GROUPS_BETA = NAV_GROUPS.map((group, i) =>
   i === NAV_GROUPS.length - 1 ? { ...group, items: [...group.items, FEEDBACK_ITEM] } : group,

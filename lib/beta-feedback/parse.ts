@@ -1,18 +1,22 @@
-// Validação da ficha beta: a mesma regra no navegador (para apontar o que falta)
+// Validação das fichas beta: a mesma regra no navegador (para apontar o que falta)
 // e na rota (que não confia no navegador). Pergunta desconhecida, opção fora da
-// lista ou texto longo demais = ficha recusada; campo opcional vazio some.
+// lista ou texto longo demais = ficha recusada; campo opcional vazio some, e a
+// resposta de uma seção que ficou escondida (ex.: "A entrega" com o projeto ainda
+// em andamento) também some.
 
 import {
-  BETA_FEEDBACK_QUESTIONS, OTHER, OTHER_MAX, otherKey, questionById,
-  type BetaFeedbackAnswers, type GridAnswer, type Question,
+  OTHER, OTHER_MAX, PROJECT_NAME_MAX, otherKey, questionIn, questionsOf, visibleQuestions,
+  type FeedbackAnswers, type FeedbackFormDef, type GridAnswer, type Question,
 } from './form'
 
 export type ParseResult =
-  | { ok: true; answers: BetaFeedbackAnswers }
+  | { ok: true; answers: FeedbackAnswers }
   | { ok: false; error: string; field?: string }
 
-const OTHER_KEYS = new Set(
-  BETA_FEEDBACK_QUESTIONS
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const otherKeysOf = (form: FeedbackFormDef) => new Set(
+  questionsOf(form)
     .filter(q => 'options' in q && q.options.some(o => o.id === OTHER))
     .map(q => otherKey(q.id)),
 )
@@ -20,7 +24,7 @@ const OTHER_KEYS = new Set(
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** Respondida = tem algo que conta. Texto em branco, lista vazia e grade vazia não contam. */
+/** Respondida = tem algo que conta. Texto em branco, lista vazia e objeto vazio não contam. */
 export function isAnswered(value: unknown): boolean {
   if (value === undefined || value === null) return false
   if (typeof value === 'string') return value.trim().length > 0
@@ -30,11 +34,11 @@ export function isAnswered(value: unknown): boolean {
   return false
 }
 
-function checkScale(q: Question & { min: number; max: number }, value: unknown): number | null {
+function checkScale(q: { min: number; max: number }, value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= q.min && value <= q.max ? value : null
 }
 
-function checkOne(q: Question, value: unknown, all: Record<string, unknown>): { value?: BetaFeedbackAnswers[string]; error?: string } {
+function checkOne(q: Question, value: unknown, all: Record<string, unknown>): { value?: FeedbackAnswers[string]; error?: string } {
   switch (q.kind) {
     case 'single': {
       if (typeof value !== 'string' || !q.options.some(o => o.id === value)) return { error: 'Opção inválida.' }
@@ -78,19 +82,31 @@ function checkOne(q: Question, value: unknown, all: Record<string, unknown>): { 
       }
       return { value: out }
     }
+    case 'project': {
+      if (!isPlainObject(value) || Object.keys(value).some(k => k !== 'folderId' && k !== 'name')) return { error: 'Projeto inválido.' }
+      const folderId = value.folderId ?? null
+      if (folderId !== null && (typeof folderId !== 'string' || !UUID_RE.test(folderId))) return { error: 'Projeto inválido.' }
+      if (value.name !== undefined && typeof value.name !== 'string') return { error: 'Projeto inválido.' }
+      const name = typeof value.name === 'string' ? value.name.trim() : ''
+      if (name.length > PROJECT_NAME_MAX) return { error: `Use até ${PROJECT_NAME_MAX} caracteres.` }
+      // Com pasta, o nome vem do Histórico (a rota confere); sem pasta, precisa do nome.
+      if (!folderId && !name) return { error: 'Escolha a pasta ou escreva o nome do projeto.' }
+      return { value: { folderId, name } }
+    }
   }
 }
 
 /** Valida e limpa a ficha inteira. Devolve o primeiro problema, com o id da pergunta. */
-export function parseBetaFeedback(raw: unknown): ParseResult {
+export function parseFeedback(form: FeedbackFormDef, raw: unknown): ParseResult {
   if (!isPlainObject(raw)) return { ok: false, error: 'Ficha inválida.' }
 
+  const otherKeys = otherKeysOf(form)
   for (const key of Object.keys(raw)) {
-    if (!questionById(key) && !OTHER_KEYS.has(key)) return { ok: false, error: 'Ficha inválida.' }
+    if (!questionIn(form, key) && !otherKeys.has(key)) return { ok: false, error: 'Ficha inválida.' }
   }
 
-  const answers: BetaFeedbackAnswers = {}
-  for (const q of BETA_FEEDBACK_QUESTIONS) {
+  const answers: FeedbackAnswers = {}
+  for (const q of visibleQuestions(form, raw)) {
     const value = raw[q.id]
     if (!isAnswered(value)) {
       if (q.required) return { ok: false, error: 'Responda esta pergunta.', field: q.id }
@@ -102,14 +118,14 @@ export function parseBetaFeedback(raw: unknown): ParseResult {
     else if (q.required) return { ok: false, error: 'Responda esta pergunta.', field: q.id }
   }
 
-  for (const key of OTHER_KEYS) {
+  for (const key of otherKeys) {
     const qid = key.slice(0, -(OTHER.length + 2))
     const value = raw[key]
     if (!isAnswered(value)) continue
     if (typeof value !== 'string') return { ok: false, error: 'Texto inválido.', field: qid }
     const picked = answers[qid]
     const selected = Array.isArray(picked) ? picked.includes(OTHER) : picked === OTHER
-    if (!selected) continue // texto de "Outra" sem a opção marcada: ignora em silêncio
+    if (!selected) continue // texto de "Outra" sem a opção marcada (ou escondida): ignora em silêncio
     const text = value.trim()
     if (text.length > OTHER_MAX) return { ok: false, error: `Use até ${OTHER_MAX} caracteres.`, field: qid }
     answers[key] = text
@@ -118,7 +134,7 @@ export function parseBetaFeedback(raw: unknown): ParseResult {
   return { ok: true, answers }
 }
 
-/** Perguntas obrigatórias que ainda faltam, na ordem da ficha. */
-export function missingRequired(answers: Record<string, unknown>): string[] {
-  return BETA_FEEDBACK_QUESTIONS.filter(q => q.required && !isAnswered(answers[q.id])).map(q => q.id)
+/** Perguntas obrigatórias à vista que ainda faltam, na ordem da ficha. */
+export function missingRequired(form: FeedbackFormDef, answers: Record<string, unknown>): string[] {
+  return visibleQuestions(form, answers).filter(q => q.required && !isAnswered(answers[q.id])).map(q => q.id)
 }

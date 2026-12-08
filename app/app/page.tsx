@@ -9,7 +9,7 @@ import { getEnabledModules } from '@/lib/nav/modules-config'
 import { canUseRender3 } from '@/lib/render3/access'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES } from '@/lib/render3/config'
 import { RETRO_MIN_RENDERS, isRetroLive, retroStart } from '@/lib/retrospectiva'
-import { getBetaFeedbackAccess } from '@/lib/beta-feedback/access'
+import { betaInvite, getBetaFeedbackAccess } from '@/lib/beta-feedback/access'
 import Dashboard, { type DashboardTool } from './_components/Dashboard'
 import type { RecentRender } from './_components/RecentCard'
 
@@ -83,7 +83,7 @@ export default async function AppPage() {
       .select('onboarding_completed_at')
       .eq('id', user.id)
       .maybeSingle(),
-    // Grupo beta: convite para a ficha enquanto a pessoa não respondeu.
+    // Grupo beta: convite para a ficha geral ou para o check-in vencido.
     getBetaFeedbackAccess(admin, user),
   ])
 
@@ -109,7 +109,7 @@ export default async function AppPage() {
       tools={TOOLS}
       render3={render3 ? { nodes: engine.nodes } : null}
       retro={retroEligible ? { autoOpen: !needsOnboarding } : null}
-      betaInvite={beta.tester && !beta.lastSubmittedAt}
+      betaInvite={betaInvite(beta)}
     />
   )
 }
