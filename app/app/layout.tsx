@@ -14,6 +14,7 @@ import SignupConversionPing from '@/components/SignupConversionPing'
 import { getPlanById, type PlanId } from '@/lib/plans'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
+import { canSeeBetaFeedback } from '@/lib/beta-feedback/access'
 import CompleteContact from '@/components/app/CompleteContact'
 import { contactCaptureEnabled, readOwnContact } from '@/lib/customer-contact/server'
 import { needsContactCapture } from '@/lib/customer-contact/validation'
@@ -55,7 +56,8 @@ export default async function AppLayout({
   // O terceiro é o papel de parede: o último render do usuário, borrado, é o
   // que o vidro refrata (mesmo recurso do painel v1 do plugin). Uma linha só,
   // e a falha não é erro visível — sem ele fica o degradê neutro do CSS.
-  const [balance, onboardingRow, lastRenderRow] = await Promise.all([
+  // O último diz se a ficha do grupo beta aparece na sidebar (falha = não aparece).
+  const [balance, onboardingRow, lastRenderRow, betaFeedback] = await Promise.all([
     getPayerBalance(createAdminClient(), user.id),
     supabase
       .from('profiles')
@@ -71,6 +73,7 @@ export default async function AppLayout({
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    canSeeBetaFeedback(createAdminClient(), user),
   ])
 
   const [signedLastRender] = await signRows(
@@ -104,6 +107,7 @@ export default async function AppLayout({
         planTotal={planTotal}
         extraBalance={extraBalance}
         planId={planId}
+        betaFeedback={betaFeedback}
       />
       {/* z-index 1: acima do papel de parede, que é fixed em z-index 0. */}
       <main style={{ flex: 1, overflow: 'hidden', minHeight: 0, display: 'flex', position: 'relative', zIndex: 1 }}>

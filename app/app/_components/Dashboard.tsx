@@ -38,6 +38,8 @@ export interface DashboardProps {
   /** Retrospectiva do ano (cartões no estilo stories); null quando não se aplica.
    *  autoOpen = pode abrir sozinha (o tour de boas-vindas não está na fila). */
   retro?: { autoOpen: boolean } | null
+  /** Convite para a ficha do grupo beta: só para quem foi ativado e ainda não respondeu. */
+  betaInvite?: boolean
   /** Para testes e capturas; em produção é a hora do servidor. */
   now?: Date
 }
@@ -61,7 +63,7 @@ function coverOf(renders: RecentRender[]): RecentRender | null {
 
 export default function Dashboard({
   userId, firstName, planName, planTotal, planBalance, extraBalance,
-  totalRenders, monthRenders, renders, tools, render3, retro = null, now = new Date(),
+  totalRenders, monthRenders, renders, tools, render3, retro = null, betaInvite = false, now = new Date(),
 }: DashboardProps) {
   const isNew = totalRenders === 0
   const cover = coverOf(renders)
@@ -109,6 +111,21 @@ export default function Dashboard({
         </header>
 
         <DraftNotice key={userId} userId={userId} className={styles.section} />
+
+        {betaInvite && (
+          <section className={`${styles.draft} ${styles.section}`} aria-labelledby="dash-beta">
+            <div className={styles.draftText}>
+              <p className={styles.eyebrow} id="dash-beta">Grupo beta</p>
+              <p>
+                <strong>Você está no grupo beta.</strong>{' '}
+                <span>Conte o que trava e o que falta para você produzir mais. Leva uns 8 minutos.</span>
+              </p>
+            </div>
+            <Link className={styles.ctaSmall} href="/app/feedback">
+              Responder a ficha <span aria-hidden="true">→</span>
+            </Link>
+          </section>
+        )}
 
         {isNew && (
           <section className={styles.section} aria-labelledby="dash-start">

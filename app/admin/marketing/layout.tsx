@@ -10,6 +10,7 @@ import { getMarketingStaffContext } from '@/lib/marketing/auth'
 
 const NAV = [
   { href: '/admin/custos',              label: 'Custos' },
+  { href: '/admin/beta',                label: 'Beta' },
   { href: '/admin/marketing',            label: 'Dashboard' },
   { href: '/admin/marketing/ads',        label: 'Tráfego' },
   { href: '/admin/marketing/ads/conversao', label: 'Conversão' },
