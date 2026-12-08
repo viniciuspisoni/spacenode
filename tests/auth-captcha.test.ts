@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { isCaptchaError } from '@/lib/auth/turnstile'
 
 const ROOT = join(__dirname, '..')
@@ -41,8 +41,11 @@ describe('CAPTCHA nos formulários de senha', () => {
     .flatMap(dir => sourceFiles(join(ROOT, dir)))
     .flatMap(file => {
       const source = readFileSync(file, 'utf8')
+      // Caminho sempre com "/": no Windows o relative() devolve "app\login\…",
+      // e os formulários conhecidos abaixo estão escritos com barra normal.
+      const rel = relative(ROOT, file).split(sep).join('/')
       return [...source.matchAll(CAPTCHA_GUARDED)].map(match => ({
-        where: `${relative(ROOT, file)} → ${match[1]}`,
+        where: `${rel} → ${match[1]}`,
         text: callText(source, match.index! + match[0].length - 1),
       }))
     })
