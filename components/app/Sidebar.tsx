@@ -13,7 +13,7 @@ import {
   IconProjects, IconDashboard, IconHistory,
   IconGenerate, IconSpaces, IconRetocar, IconEnhance, IconVideo, IconFinalizar,
   IconHumanizedPlan, IconBlocos3D, IconIsometric, IconBoard, IconMoodboard,
-  IconTeam, IconIdentity, IconAccount, IconPlans, IconGuide,
+  IconTeam, IconIdentity, IconAccount, IconPlans, IconGuide, IconFeedback,
 } from './sidebar-icons'
 import { getSidebarModules, isModuleEnabled, type SidebarModule } from '@/lib/nav/modules-config'
 import { SIDEBAR_TOUR_EXPAND_EVENT, TOUR_START_EVENT, navTarget } from '@/lib/onboarding/tour'
@@ -109,6 +109,15 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ]
 
+// Ficha do grupo beta: só aparece para quem o dono ativou em /admin/beta (o
+// layout decide e passa betaFeedback). Fecha o grupo Escritório, depois do "Como usar".
+const FEEDBACK_ITEM: NavItem = {
+  label: 'Fichas beta', href: '/app/feedback', tour: navTarget('feedback_beta'), exact: false, Icon: IconFeedback,
+}
+const NAV_GROUPS_BETA = NAV_GROUPS.map((group, i) =>
+  i === NAV_GROUPS.length - 1 ? { ...group, items: [...group.items, FEEDBACK_ITEM] } : group,
+)
+
 /** Atraso para abrir: cruzar a barra a caminho da borda da janela não a abre. */
 const OPEN_DELAY = 60
 /** Atraso para fechar: passar do limite por um instante não fecha e reabre. */
@@ -122,11 +131,13 @@ interface SidebarProps {
   /** Nodes extras (avulsos; 12 meses desde a regra de dezembro/2026). */
   extraBalance: number
   planId: PlanId
+  /** Mostra a ficha do grupo beta (/app/feedback). */
+  betaFeedback?: boolean
 }
 
 export default function Sidebar({
   userName, userAvatar,
-  planBalance, planTotal, extraBalance, planId,
+  planBalance, planTotal, extraBalance, planId, betaFeedback = false,
 }: SidebarProps) {
   const pathname = usePathname()
   const [hovered, setHovered] = useState(false)
@@ -176,7 +187,7 @@ export default function Sidebar({
         </Link>
 
         <nav className={styles.nav} aria-label="Principal">
-          {NAV_GROUPS.map((group, gi) => {
+          {(betaFeedback ? NAV_GROUPS_BETA : NAV_GROUPS).map((group, gi) => {
             const groupId = `sb-group-${gi}`
             return (
               <div key={group.label} className={styles.group} role="group" aria-labelledby={groupId}>
