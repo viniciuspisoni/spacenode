@@ -20,6 +20,10 @@
 
 import { GoogleGenAI, createPartFromBase64, createPartFromText, type Part } from '@google/genai'
 import { fetchStorageBytes } from '@/lib/storage/fetch'
+type GeminiUsageObserver = (event: {
+  provider: string; endpoint: string; status: 'completed' | 'failed'
+  request_id?: string; input_tokens?: number; output_tokens?: number
+}) => Promise<void>
 
 // Modelo de texto/visão de todos os callers deste arquivo (briefing e audit do
 // Renderizar, leitura do 3.0, DNA do Spaces, Apresentar, marketing).
@@ -164,6 +168,7 @@ async function generateVia(
   parts:       Part[],
   temperature: number,
   maxTokens:   number,
+  observe?:    GeminiUsageObserver,
 ): Promise<string> {
   const sdk = transport === 'vertex' ? vertexClient() : client()
   const response = await sdk.models.generateContent({
@@ -176,7 +181,13 @@ async function generateVia(
       responseMimeType:  'application/json',
       thinkingConfig:    { thinkingBudget: 0 },
     },
+  }).catch(async error => {
+    await observe?.({provider: transport, endpoint: GEMINI_MODEL, status: 'failed'})
+    throw error
   })
+  await observe?.({ provider: transport, endpoint: GEMINI_MODEL, status: 'completed',
+    request_id: response.responseId, input_tokens: response.usageMetadata?.promptTokenCount,
+    output_tokens: response.usageMetadata?.candidatesTokenCount })
   const text = response.text
   if (!text) throw new Error('Gemini returned empty output')
   return text
@@ -187,17 +198,18 @@ async function generate(
   parts:       Part[],
   temperature: number,
   maxTokens:   number,
+  observe?:    GeminiUsageObserver,
 ): Promise<string> {
   const transport = primaryTransport()
   try {
-    return await generateVia(transport, system, parts, temperature, maxTokens)
+    return await generateVia(transport, system, parts, temperature, maxTokens, observe)
   } catch (err) {
     // Vertex com erro que não se cura sozinho (404 de modelo, 403, credencial)
     // → API direta, se houver chave. Transiente (503/429/timeout) segue pro
     // retry normal do mesmo transporte.
     if (transport === 'vertex' && !isRetryable(err) && process.env.GEMINI_API_KEY?.trim()) {
       console.warn(`[gemini] vertex falhou (${String((err as Error)?.message ?? err).slice(0, 140)}) — caindo pra API direta`)
-      return generateVia('direct', system, parts, temperature, maxTokens)
+      return generateVia('direct', system, parts, temperature, maxTokens, observe)
     }
     throw err
   }
@@ -213,11 +225,12 @@ async function generateWithRetry(
   temperature: number,
   maxTokens:   number,
   timeoutMs:   number,
+  observe?:    GeminiUsageObserver,
 ): Promise<string> {
   let lastErr: unknown
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      return await withTimeout(generate(system, parts, temperature, maxTokens), timeoutMs)
+      return await withTimeout(generate(system, parts, temperature, maxTokens, observe), timeoutMs)
     } catch (err) {
       lastErr = err
       if (attempt === MAX_ATTEMPTS || !isRetryable(err)) throw err
@@ -239,6 +252,7 @@ export interface GeminiVisionOpts {
   temperature?: number
   maxTokens?:   number
   timeoutMs?:   number
+  observe?:     GeminiUsageObserver
 }
 
 // Visão: prompt + imagem (inline). Já retenta erro transiente por dentro
@@ -255,6 +269,7 @@ export async function geminiVisionJson(opts: GeminiVisionOpts): Promise<string> 
     opts.temperature ?? 0.1,
     opts.maxTokens ?? DEFAULT_MAX_TOKENS,
     opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    opts.observe,
   )
 }
 
@@ -279,6 +294,7 @@ export interface GeminiMultiVisionOpts {
   temperature?: number
   maxTokens?:   number
   timeoutMs?:   number
+  observe?:     GeminiUsageObserver
 }
 
 // Visão multi-imagem (ex.: comparar original × resultado × referência no quality
@@ -293,6 +309,7 @@ export async function geminiMultiVisionJson(opts: GeminiMultiVisionOpts): Promis
     opts.temperature ?? 0.1,
     opts.maxTokens ?? DEFAULT_MAX_TOKENS,
     opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    opts.observe,
   )
 }
 
@@ -302,6 +319,7 @@ export interface GeminiTextOpts {
   temperature?: number
   maxTokens?:   number
   timeoutMs?:   number
+  observe?:     GeminiUsageObserver
 }
 
 // Texto puro (sem imagem). Mesmo contrato do geminiVisionJson.
@@ -312,5 +330,6 @@ export async function geminiTextJson(opts: GeminiTextOpts): Promise<string> {
     opts.temperature ?? 0.4,
     opts.maxTokens ?? DEFAULT_MAX_TOKENS,
     opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    opts.observe,
   )
 }

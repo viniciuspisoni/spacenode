@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, type CSSProperties, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sheet } from '@/components/app/glass'
+import { RevisionEntry } from './RevisionEntry'
 import { RenderFeedback } from '@/components/app/RenderFeedback'
 import { TeamReviewPanel } from '@/components/history/TeamReviewPanel'
 import {
@@ -139,6 +140,7 @@ export function GenerationDetailDrawer({ kind, id, onClose }: Props) {
 
               {/* Ações — um CTA primário só (baixar); o resto é fantasma. */}
               <div style={T.actionsGrid}>
+                {kind === 'render' && d.imageUrl && !d.isVideo && <RevisionEntry id={id} />}
                 {downloadHref && (
                   <a href={downloadHref} className="spn-cta" style={T.actionPrimary}>
                     {d.isVideo ? 'Baixar vídeo' : 'Baixar imagem'}

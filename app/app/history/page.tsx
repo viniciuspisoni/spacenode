@@ -14,6 +14,8 @@ import { listRenders, type ListCtx } from '@/lib/history/lists'
 import type { HistoryListResponse, RenderItem } from '@/lib/history/list-types'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { HistoryClient } from './HistoryClient'
+import { revisionTier } from '@/lib/nodi/revisions/access'
+import { RevisionHistory } from '@/components/history/RevisionEntry'
 
 export default async function HistoryPage({
   searchParams,
@@ -103,6 +105,7 @@ export default async function HistoryPage({
   }
 
   return (
+    <RevisionHistory enabled={!!revisionTier(balance.planId)}>
     <HistoryClient
       initialTab={initialTab}
       initialPage={firstPage}
@@ -113,5 +116,6 @@ export default async function HistoryPage({
       currentUserId={user.id}
       teamView={scope.kind === 'workspace'}
     />
+    </RevisionHistory>
   )
 }
