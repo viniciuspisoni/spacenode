@@ -5,9 +5,10 @@
 //   • Luz: Original / Dia / Entardecer / Noite + luminárias
 //   • Materiais: as superfícies LIDAS do print, cada uma com "+ amostra"
 //     (e "do escritório" quando a equipe salvou materiais nos estilos)
-//   • Motor: Rigel, Antares, Quasar 3.0 ou Sirius 3.0 (lib/render3/config)
+//   • Motor: Rigel, Antares, Quasar, Sirius ou Vega 3.0 (lib/render3/config)
 //   • Link para o Renderizar clássico (Vega, Pulsar, Quasar, Orion)
-//   • "Acrescentar à cena": texto opcional
+//   • "Informações do projeto": texto opcional, sempre à vista (era "Acrescentar à cena")
+//   • Arrastar o print para a área da imagem, ou colar com Ctrl+V
 //   • Guia da primeira imagem (Render3Guide) para quem chega pelo "Como usar",
 //     por #guia ou na primeira visita sem render concluído
 
@@ -24,7 +25,7 @@ import Render3Guide, { type Render3GuideNext, type Render3GuidePanel } from '@/c
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
 import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-lights'
 import type { Render3Light } from '@/lib/render3/prompt'
-import type { Render3EngineId } from '@/lib/render3/config'
+import type { Render3EngineId, Render3Quality } from '@/lib/render3/config'
 import type { Render3Surface } from '@/lib/render3/read'
 import { matchesStyle, styleSummary, teamMaterials, type TeamStyle } from '@/lib/equipe/styles'
 import {
@@ -36,7 +37,11 @@ export interface Render3EngineView {
   name: string
   nodes: number
   options: number
+  /** Nodes em 4K; nulo = o motor só gera em 2K. */
+  uhdNodes: number | null
 }
+
+const QUALITY_LABELS: Record<Render3Quality, string> = { '2k': '2K', '4k': '4K' }
 
 type SheetId = 'luz' | 'materiais' | 'motor' | 'estilo'
 
@@ -93,6 +98,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const [light, setLight] = useState<Render3Light>(startStyle?.light ?? 'original')
   const [fixtures, setFixtures] = useState<FixtureLights>(startStyle?.fixtures ?? 'preserve')
   const [engine, setEngine] = useState<Render3EngineId>(startStyle ? engineOf(startStyle) : defaultEngine)
+  const [quality, setQuality] = useState<Render3Quality>('2k')
   const [sceneText, setSceneText] = useState(startStyle?.sceneText ?? '')
   const [styleId, setStyleId] = useState<string | null>(startStyle?.id ?? null)
   /** Amostra por superfície (chave = nome da superfície no painel). */
@@ -169,14 +175,19 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   }
 
   const q = engines.find(x => x.id === engine) ?? engines[0]
+  // 4K só nos motores que geram nativo (Antares, Quasar e Vega 3.0). Trocar
+  // para um motor só 2K volta a 2K sem perder a escolha para o próximo motor.
+  const effQuality: Render3Quality = quality === '4k' && q.uhdNodes ? '4k' : '2k'
+  const nodes = effQuality === '4k' && q.uhdNodes ? q.uhdNodes : q.nodes
   const sampleCount = Object.keys(samples).length
   // Materiais dos estilos da equipe: os do estilo aplicado primeiro.
   const officeMaterials = teamMaterials(teamStyles, styleId)
 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
-  const handleFile = async (file: File) => {
+  const handleFile = async (file: File, source: 'upload' | 'drop' | 'paste' = 'upload') => {
+    if (loading || preparing) return
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
-    track('render_reference_selected', { source: 'upload', version: '3.0' })
+    track('render_reference_selected', { source, version: '3.0' })
     setError(null); setOutputs([]); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
     setPreview(URL.createObjectURL(file)); setPreparing(true)
     try {
@@ -197,6 +208,58 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
       setPreparing(false)
     }
   }
+
+  // ── Arrastar o print para a área da imagem, ou colar (Ctrl+V) ─────────────
+  // A área inteira recebe o arquivo, com ou sem imagem na tela (pedido do
+  // dono, 09/12). Arrastar com render pronto troca o print, como "trocar imagem".
+  const [dragOver, setDragOver] = useState(false)
+  const dragDepth = useRef(0)
+  const busy = loading || preparing
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+  const stageDrag = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      dragDepth.current += 1
+      if (!busy) setDragOver(true)
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = busy ? 'none' : 'copy'
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (dragDepth.current === 0) setDragOver(false)
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      dragDepth.current = 0
+      setDragOver(false)
+      const file = e.dataTransfer.files?.[0]
+      if (file && !busy) handleFile(file, 'drop')
+    },
+  }
+
+  // Print tirado com Win+Shift+S / Cmd+Ctrl+Shift+4 vai direto pela área de
+  // transferência. Não interfere em quem está digitando num campo.
+  const pasteRef = useRef<(file: File) => void>(() => {})
+  useEffect(() => { pasteRef.current = file => { handleFile(file, 'paste') } })
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.closest('input, textarea, [contenteditable="true"]'))) return
+      const item = Array.from(e.clipboardData?.items ?? []).find(i => i.kind === 'file' && IMAGE_MIME.includes(i.type))
+      const file = item?.getAsFile()
+      if (!file) return
+      e.preventDefault()
+      pasteRef.current(file)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
 
   const handleSample = async (surface: string, file: File) => {
     if (!IMAGE_MIME.includes(file.type)) { setError('A amostra deve ser JPG, PNG ou WebP.'); return }
@@ -235,7 +298,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   // ── Geração ───────────────────────────────────────────────────────────────
   const handleGenerate = async () => {
     if (!inputUrl || loading) return
-    if (credits < q.nodes) { setError('Nodes insuficientes.'); return }
+    if (credits < nodes) { setError('Nodes insuficientes.'); return }
     setError(null); setLoading(true); setSheet(null)
     try {
       const sampleList = surfaces
@@ -244,7 +307,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
       const res = await fetch('/api/render3', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inputUrl, engine, light, fixtures, projectType, samples: sampleList, sceneText }),
+        body: JSON.stringify({ inputUrl, engine, quality: effQuality, light, fixtures, projectType, samples: sampleList, sceneText }),
       })
       const data = await res.json().catch(() => null)
       if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
@@ -275,7 +338,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const materiaisSummary = sampleCount
     ? `${sampleCount} amostra${sampleCount > 1 ? 's' : ''}`
     : 'Como no projeto'
-  const motorSummary = `${q.name} · ${q.nodes} nodes`
+  const motorSummary = `${q.name} · ${QUALITY_LABELS[effQuality]} · ${nodes} nodes`
   const current = outputs[selected]
   const stageImage = current && !showOriginal ? current.url : preview
   const editHref = current
@@ -314,20 +377,23 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
               </p>
             )}
 
-            <details className="spn-field">
-              <summary className="spn-field-label" style={{ cursor: 'pointer' }}>
-                Acrescentar à cena (opcional){sceneText.trim() ? ' · preenchido' : ''}
-              </summary>
+            {/* Sempre à vista (era um <details> fechado): informação do projeto
+                que a imagem não mostra bem, ou o que acrescentar (dono, 09/12).
+                Entra no prompt como direção do usuário, abaixo do contrato de
+                preservação (lib/prompts, refinementText). */}
+            <label className="spn-field" htmlFor="r3-info">
+              <span className="spn-field-label">Informações do projeto (opcional)</span>
               <textarea
+                id="r3-info"
                 className="spn-textarea"
                 value={sceneText}
                 onChange={e => setSceneText(e.target.value)}
-                placeholder="Ex.: um vaso com flores brancas sobre a mesa de jantar."
+                placeholder="Ex.: o forro é de gesso branco liso; o piso é porcelanato cinza-claro; um vaso com flores sobre a mesa."
                 rows={3}
                 maxLength={500}
                 disabled={loading}
               />
-            </details>
+            </label>
           </div>
 
           {teamStyles.length > 0 && (
@@ -434,6 +500,21 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
               onChange={setEngine}
               options={engines.map(x => ({ value: x.id, title: `${x.name} · ${x.nodes} nodes` }))}
             />
+            <div className="spn-field" style={{ marginTop: 16 }}>
+              <span className="spn-field-label">Qualidade de saída</span>
+              {q.uhdNodes ? (
+                <PillGroup
+                  label="Qualidade de saída"
+                  options={[`2K · ${q.nodes} nodes`, `4K · ${q.uhdNodes} nodes`]}
+                  value={effQuality === '4k' ? `4K · ${q.uhdNodes} nodes` : `2K · ${q.nodes} nodes`}
+                  onChange={label => setQuality(label.startsWith('4K') ? '4k' : '2k')}
+                />
+              ) : (
+                <p className="spn-hint" style={{ margin: 0 }}>
+                  {q.name} gera em 2K. Em 4K: {engines.filter(x => x.uhdNodes).map(x => x.name).join(', ')}. Ou amplie o render depois.
+                </p>
+              )}
+            </div>
           </ContextPanel>
         </div>
 
@@ -450,7 +531,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
               <div style={S.resultRow}>
                 <button type="button" className="spn-ghost" onClick={handleGenerate}
                   disabled={!inputUrl || uploadingSample !== null}>
-                  Renderizar de novo · {q.nodes} nodes
+                  Renderizar de novo · {nodes} nodes
                 </button>
                 <button type="button" className="spn-ghost" onClick={handleNewRender}>Novo render</button>
               </div>
@@ -458,7 +539,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
           ) : (
           <div className="spn-cost">
             <div className="spn-cost-figures">
-              <div className="spn-cost-main">{q.nodes} nodes</div>
+              <div className="spn-cost-main">{nodes} nodes</div>
               {/* Sem "2 opções / 1 opção": não direcionar a escolha do motor (dono, 02/12). */}
               {(!preview || preparing) && (
                 <div className="spn-cost-sub">
@@ -475,14 +556,20 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
         </div>
       </div>
 
-      <div className="spn-glass spn-render-stage" style={S.stage}>
+      <div className="spn-glass spn-render-stage" style={S.stage} {...stageDrag}>
+        {dragOver && (
+          <div style={S.dropOverlay} aria-hidden>
+            <b>Solte o print aqui</b>
+            <span>{current ? 'troca a imagem de referência' : 'JPG, PNG ou WebP'}</span>
+          </div>
+        )}
         <div style={S.stageBody}>
           {guide && guideOpen && (
             <div style={S.guideSlot}>
               <Render3Guide
                 phase={guidePhase}
                 source={guideSource}
-                nodes={q.nodes}
+                nodes={nodes}
                 engineName={q.name}
                 hasMaterials={surfaces.length > 0}
                 comparing={showOriginal}
@@ -528,8 +615,8 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
             </div>
           ) : (
             <button type="button" style={S.drop} onClick={() => fileRef.current?.click()}>
-              <b>Envie o print do seu modelo</b>
-              <span>SketchUp, Revit, Lumion… JPG, PNG ou WebP</span>
+              <b>Envie ou arraste o print do seu modelo</b>
+              <span>SketchUp, Revit, Lumion… JPG, PNG ou WebP · ou cole com Ctrl+V</span>
             </button>
           )}
 
@@ -564,7 +651,8 @@ const S: Record<string, React.CSSProperties> = {
   switchPill: { alignSelf: 'flex-start', fontSize: 11, padding: '5px 12px', textDecoration: 'none', whiteSpace: 'nowrap', marginTop: -6 },
   linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' },
   guideSlot: { flex: '0 0 auto' },
-  stage: { minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
+  stage: { position: 'relative', minHeight: 0, borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
+  dropOverlay: { position: 'absolute', inset: 8, zIndex: 5, pointerEvents: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: '1px dashed rgba(255,255,255,0.7)', borderRadius: 12, background: 'rgba(8,8,10,0.92)', backdropFilter: 'blur(6px)', color: '#fff', fontSize: 13 },
   stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
   frame: { position: 'relative', flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   img: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 10 },

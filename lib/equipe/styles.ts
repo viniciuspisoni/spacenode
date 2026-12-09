@@ -1,7 +1,7 @@
 // Equipe 3.0 · estilos da equipe. Client-safe.
 //
 // Um estilo guarda as escolhas do Renderizar 3.0 que dão a cara do escritório:
-// luz, luminárias, motor e o texto de cena ("Acrescentar à cena"). O gestor
+// luz, luminárias, motor e o texto de cena ("Informações do projeto"). O gestor
 // cria; todo o time aplica no Renderizar 3.0 com um clique, e o padrão já vem
 // aplicado ao abrir a ferramenta.
 //

@@ -22,6 +22,7 @@ import { getRequestUser } from '@/lib/auth/request-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerId } from '@/lib/workspaces/context'
 import { refundNodes } from '@/lib/billing/refund-nodes'
+import sharp from 'sharp'
 import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
@@ -30,17 +31,21 @@ import { teamMaterialUrls } from '@/lib/equipe/server'
 import { isMaterialUrl } from '@/lib/equipe/styles'
 import {
   RENDER3_ENGINES, RENDER3_MAX_SAMPLES, RENDER3_SOURCE_AREA,
-  isRender3EngineId, render3Nodes, render3Shares,
+  isRender3EngineId, isRender3Quality, render3EstUsd, render3Nodes, render3Params, render3Shares,
+  render3SupportsQuality,
 } from '@/lib/render3/config'
 import {
   buildRender3Prompt, isRender3Light, samplePalette,
   type PaletteColor, type Render3Variant,
 } from '@/lib/render3/prompt'
 import { matchExposure } from '@/lib/render3/exposure'
+import { fitForStorage } from '@/lib/storage/fit-for-storage'
 
 export const maxDuration = 300
 
 const OPTION_TIMEOUT_MS = 150_000
+/** 4K demora mais no gerador (16 MP no Nano Banana); cabe no maxDuration de 300 s. */
+const OPTION_TIMEOUT_4K_MS = 210_000
 const BUCKET_PATH = '/space-mestres/'
 
 const text = (v: unknown, max: number): string =>
@@ -91,6 +96,10 @@ export async function POST(req: NextRequest) {
 
   const engineId = body.engine
   if (!isRender3EngineId(engineId)) return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
+  const quality = body.quality ?? '2k'
+  if (!isRender3Quality(quality) || !render3SupportsQuality(engineId, quality)) {
+    return NextResponse.json({ error: 'Esta qualidade não está disponível neste motor.' }, { status: 400 })
+  }
   const light = body.light ?? 'original'
   if (!isRender3Light(light)) return NextResponse.json({ error: 'Luz inválida' }, { status: 400 })
   const fixtures = resolveFixtureLights(body.fixtures)
@@ -135,9 +144,21 @@ export async function POST(req: NextRequest) {
   }
 
   const spec = RENDER3_ENGINES[engineId]
-  const nodes = render3Nodes(engineId)
-  const shares = render3Shares(engineId)
+  const nodes = render3Nodes(engineId, quality)
+  const shares = render3Shares(engineId, quality)
   const variants = spec.variants
+  const estUsd = render3EstUsd(engineId, quality)
+  const timeoutMs = quality === '4k' ? OPTION_TIMEOUT_4K_MS : OPTION_TIMEOUT_MS
+  // 4K sem preset (Seedream 5.5): largura x altura pela proporção do print.
+  let params = spec.params
+  try {
+    const needsSize = quality === '4k' && Boolean(spec.uhd?.maxPixels)
+    const meta = needsSize ? await sharp(original).metadata() : null
+    params = render3Params(engineId, quality, meta?.width && meta?.height ? { width: meta.width, height: meta.height } : undefined)
+  } catch (err) {
+    console.warn('[render3] tamanho do print ilegível:', String((err as Error)?.message ?? err).slice(0, 200))
+    return NextResponse.json({ error: 'Não foi possível ler a imagem. Envie de novo.' }, { status: 400 })
+  }
 
   // ── Débito ────────────────────────────────────────────────────────────────
   const { error: debitError } = await admin.rpc('consume_workspace_nodes', { user_id_input: user.id, amount: nodes })
@@ -156,26 +177,28 @@ export async function POST(req: NextRequest) {
     const started = Date.now()
     const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
     try {
-      // Antares vai direto na ModelArk e Altair direto no Google (Vertex), com
+      // Antares vai direto na ModelArk e Altair e Vega 3.0 direto no Google (Vertex), com
       // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
       // o image-provider pelo endpoint, com as mesmas envs dos clássicos
       // (SEEDREAM_ROUTE=ark, IMAGE_PROVIDER_PRIMARY=gcp).
       const result = await withTimeout(
         generateImage({
           falEndpoint: spec.falEndpoint,
-          falInput: { prompt, image_urls: imageUrls, ...spec.params },
-          timeoutMs: OPTION_TIMEOUT_MS,
-          context: `render3/${engineId}`,
+          falInput: { prompt, image_urls: imageUrls, ...params },
+          timeoutMs,
+          context: `render3/${engineId}/${quality}`,
           deliver: { kind: 'dataUrl' },
         }),
-        OPTION_TIMEOUT_MS + 5_000,
+        timeoutMs + 5_000,
       )
       const img = result.images[0]
       if (!img?.url) throw new Error('resposta sem imagem')
       const res = await fetch(img.url)
       if (!res.ok) throw new Error(`download do resultado falhou: ${res.status}`)
       const fixed = await matchExposure(Buffer.from(await res.arrayBuffer()), original)
-      const url = await uploadToStorage(fixed.png, 'image/png', user.id, 'renders')
+      // 4K em PNG passa dos 15 MB do bucket: vira JPEG de alta qualidade.
+      const file = await fitForStorage(fixed.png)
+      const url = await uploadToStorage(file.buffer, file.mime, user.id, 'renders')
       const ms = Date.now() - started
 
       // Histórico. Sem a migration 20261130120000 o CHECK de engine recusa a
@@ -189,19 +212,19 @@ export async function POST(req: NextRequest) {
         style: projectType,
         lighting: light,
         engine: spec.dbEngine,
-        resolution: '2k',
+        resolution: quality,
         nodes_charged: share,
         fal_request_id: result.requestId ?? null,
         status: 'completed',
         completed_at: new Date().toISOString(),
         duration_ms: ms,
         config_snapshot: {
-          render3: true, engine3: engineId, variant, light, fixtures, projectType,
+          render3: true, engine3: engineId, variant, quality, light, fixtures, projectType,
           sceneText: sceneText || null,
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
         },
         generation_log: {
-          render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, estUsd: spec.estUsdPerOption, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
+          render3: { endpoint: spec.falEndpoint, provider: result.provider, providerModel: result.providerModel, fallbackUsed: result.fallbackUsed, variant, quality, estUsd, outputMime: file.mime, exposureGamma: fixed.gamma, medianBefore: fixed.before, medianAfter: fixed.after },
         },
       }).select('id').single()
       if (insertError) console.error('[render3] insert em renders falhou (imagem entregue sem Histórico):', insertError.code, insertError.message)
@@ -232,7 +255,7 @@ export async function POST(req: NextRequest) {
         await trackServerEvent(admin, {
           event: 'generation_completed', userId: user.id, req, feature: 'renderizar',
           dedupeKey: r.renderId ? `render:${r.renderId}` : null,
-          props: { engine: engineId, resolution: '2k', first_render: firstRender, nodes: shares[i], version: '3.0' },
+          props: { engine: engineId, resolution: quality, first_render: firstRender, nodes: shares[i], version: '3.0' },
         })
       }
       if (firstRender) await trackServerEvent(admin, {

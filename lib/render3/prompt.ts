@@ -83,10 +83,38 @@ export function materialSamplesStrong(samples: MaterialSampleSpec[]): { head: st
 
 export interface PaletteColor { hex: string; name: string; share: number }
 
-export function colorName(r: number, g: number, b: number): string {
+function hsl(r: number, g: number, b: number): { l: number; s: number } {
   const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2 / 255
   const s = max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255))
+  return { l, s }
+}
+
+// Neutro muito claro é BRANCO, não "cinza muito claro". Até 09/12 toda
+// amostra branca entrava na trava de cor como "very light grey #e6e6e6" (e um
+// branco levemente quente, como "very light orange / terracotta", porque a
+// saturação HSL explode perto do branco). Provável causa do forro branco que
+// saiu cinza mesmo com amostra (relato do dono, 09/12).
+const WHITE_L = 0.92
+const OFF_WHITE_L = 0.84
+/** Croma máxima (0–1) para um claro ainda contar como branco. */
+const WHITE_CHROMA = 0.1
+
+/** Branco ou quase branco: neutro claro, ou claro com croma baixa (branco quente/frio). */
+function whiteName(r: number, g: number, b: number): string | null {
+  const { l, s } = hsl(r, g, b)
+  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255
+  if (l < OFF_WHITE_L || (s >= 0.12 && chroma >= WHITE_CHROMA)) return null
+  const base = l >= WHITE_L ? 'white' : 'off-white'
+  const tint = chroma < 0.04 ? '' : r > b ? 'warm ' : b > r ? 'cool ' : ''
+  return `${tint}${base}`
+}
+
+export function colorName(r: number, g: number, b: number): string {
+  const { l, s } = hsl(r, g, b)
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
   const tone = l < 0.22 ? 'very dark' : l < 0.4 ? 'dark' : l < 0.62 ? 'mid' : l < 0.82 ? 'light' : 'very light'
+  const white = whiteName(r, g, b)
+  if (white) return white
   if (s < 0.12) return `${tone} grey`
   let h = 0
   if (max === r) h = ((g - b) / (max - min)) % 6
@@ -121,8 +149,34 @@ export async function samplePalette(input: Buffer, k = 3): Promise<PaletteColor[
     .filter(c => c.share >= 0.08).sort((a, b) => b.share - a.share)
 }
 
+function hexRgb(hex: string): [number, number, number] | null {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+/**
+ * Acabamento branco: a cor dominante é branca ou quase, e o resto da paleta é
+ * neutro claro (a sombra da foto da amostra, não outra cor). Nesse caso a
+ * trava de cor não pode listar os cinzas nem pedir "não clarear".
+ */
+export function isWhiteFinish(palette: PaletteColor[]): boolean {
+  if (!palette.length || !/white/.test(palette[0].name)) return false
+  return palette.every(c => {
+    const rgb = hexRgb(c.hex)
+    if (!rgb) return false
+    if (whiteName(...rgb)) return true
+    const { l, s } = hsl(...rgb)
+    return s < 0.12 && l >= 0.6
+  })
+}
+
 /** Frase da trava de cor de uma amostra (imagem N). */
 export function colourLock(imageIndex: number, surface: string, palette: PaletteColor[]): string {
+  if (isWhiteFinish(palette)) {
+    return `COLOUR LOCK for ${surface}: image ${imageIndex} is a WHITE finish; its darker pixels are the lighting of the photo, not its colour. ${surface} must read as clean white in the render, as white as the other white surfaces of the scene: not grey, not beige, not dimmed. Scene light may add soft shading and reflections, but the base colour stays white.`
+  }
   const cols = palette.map(c => `${c.name} ${c.hex} (~${Math.round(c.share * 100)}%)`).join(', ')
   const darkest = palette.some(c => /dark/.test(c.name))
   return `COLOUR LOCK for ${surface}: the base colours of image ${imageIndex} are ${cols}. Keep exactly these colours and their proportions on ${surface}. Do not lighten, bleach, desaturate or recolour them${darkest ? ', and do not turn the dark tones into white or light tones' : ''}; add no colour that is not in the sample. Scene light may add highlights, reflections and shadows on top, but the base colours stay these.`
@@ -157,10 +211,10 @@ export interface Render3PromptInput {
   variant: Render3Variant
   /** Amostras na ordem de image_urls (imagem 2, 3, …), já com a paleta medida. */
   samples: Array<MaterialSampleSpec & { palette: PaletteColor[] }>
-  /** "Acrescentar à cena" — texto livre opcional do usuário. */
+  /** "Informações do projeto" (era "Acrescentar à cena") — texto livre opcional do usuário. */
   sceneText?: string
   /** Perfil de prompt do motor (o mesmo do bench). Padrão: orion (MAI). */
-  profile?: 'orion' | 'quasar' | 'pulsar'
+  profile?: 'orion' | 'quasar' | 'pulsar' | 'vega'
 }
 
 export function buildRender3Prompt(p: Render3PromptInput): string {
@@ -184,8 +238,11 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
   if (!p.samples.length) return prompt
 
   const strong = materialSamplesStrong(p.samples)
+  const locked = p.samples.filter(s => s.palette.length > 0)
   const locks = p.samples.map((s, i) => colourLock(i + 2, s.surface, s.palette)).filter((_, i) => p.samples[i].palette.length > 0)
   const head = [strong.head, ...locks].join(' ')
-  const tail = `${strong.tail}${locks.length ? ' The sample colours are unchanged: not lighter, not whiter.' : ''}`
+  const anyWhite = locked.some(s => isWhiteFinish(s.palette))
+  const anyColour = locked.some(s => !isWhiteFinish(s.palette))
+  const tail = `${strong.tail}${anyColour ? ' The sample colours are unchanged: not lighter, not whiter.' : ''}${anyWhite ? ' The white samples read clean white, not grey.' : ''}`
   return `${head}\n\n${prompt}\n\n${tail}`
 }
