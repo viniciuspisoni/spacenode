@@ -18,6 +18,7 @@
 
 import { GoogleGenAI, Modality, createPartFromBase64, createPartFromText, type Part } from '@google/genai'
 import { MODEL_COST_USD } from '../pricing'
+import { finalImagePart } from '@/lib/ai/google/final-image'
 import {
   EditV2ProviderError,
   type EditModelIdV2,
@@ -103,7 +104,7 @@ export async function geminiImageEditV2(input: GeminiImageEditOpts): Promise<Pro
   ])
 
   const parts = response.candidates?.[0]?.content?.parts ?? []
-  const imagePart = parts.find(p => p.inlineData?.data)
+  const imagePart = finalImagePart(parts)
   const inline = imagePart?.inlineData
   if (!inline?.data) {
     throw new EditV2ProviderError('gemini-image', 'no_output', `${input.model} não devolveu imagem.`)

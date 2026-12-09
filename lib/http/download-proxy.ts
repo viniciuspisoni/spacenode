@@ -53,6 +53,27 @@ export function allowedDownloadUrl(
   return null
 }
 
+/**
+ * "bucket/caminho" do objeto do NOSSO Storage que a pessoa baixou; null para o
+ * CDN da FAL ou URL estranha. Vai no evento result_downloaded, para casar com
+ * renders.output_url (que termina nesse caminho) e medir quais tentativas a
+ * pessoa de fato baixa (docs/REVISAO-MOTORES-3.0-2026-12-09.md).
+ */
+export function downloadedStorageObject(
+  u: URL,
+  supabaseHost: string | null = supabaseHostFromEnv(),
+): string | null {
+  if (!supabaseHost || u.hostname.toLowerCase() !== supabaseHost) return null
+  if (!u.pathname.startsWith(SUPABASE_STORAGE_PREFIX)) return null
+  const rest = u.pathname.slice(SUPABASE_STORAGE_PREFIX.length).replace(/^(public|sign|authenticated)\//, '')
+  if (!rest) return null
+  try {
+    return decodeURIComponent(rest).slice(0, 300)
+  } catch {
+    return rest.slice(0, 300)
+  }
+}
+
 /** Content-Type seguro para devolver da nossa origem. */
 export function safeDownloadContentType(upstream: string | null): string {
   const type = (upstream ?? '').split(';')[0].trim().toLowerCase()

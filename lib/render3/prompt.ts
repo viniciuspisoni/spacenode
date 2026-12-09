@@ -59,10 +59,17 @@ export const PROMPT_V2_EXTERIOR = `RENDERING STYLE — NO LINE ART: the input is
 LIGHT: natural outdoor daylight consistent with the sky of the original. No dramatic sun beams, lens flares or light shafts. Artificial lights only where they exist in the original. Bright, true-to-colour exposure, nothing gloomy. This is an exterior view: keep the sky, the surroundings and the outside camera position.
 Do not add, remove or replace any building element, plant, vehicle or decoration.`
 
-/** Quando a luz pedida não é a original, a v2 não pode impor "luz do dia". */
-function v2For(light: Render3Light, projectType: Render3ProjectType): string {
+/**
+ * A linha LIGHT: da v2 sai quando a pessoa escolheu a luz:
+ *  • luz que não é a original nem dia: a v2 não pode impor "luz do dia";
+ *  • luminárias Acesas/Apagadas: "Artificial fixtures only where they exist"
+ *    e "Bright, airy exposure" brigavam com o pedido — em produção o Rigel
+ *    deixou de acender as luminárias em 2 de 6 pedidos de "Acesas" (09/12).
+ */
+function v2For(light: Render3Light, projectType: Render3ProjectType, fixtures: FixtureLights): string {
   const text = projectType === 'exterior' ? PROMPT_V2_EXTERIOR : PROMPT_V2
-  if (light === 'original' || light === 'dia') return text
+  const keepLightLine = (light === 'original' || light === 'dia') && fixtures !== 'on' && fixtures !== 'off'
+  if (keepLightLine) return text
   return text.split('\n').filter(l => !l.startsWith('LIGHT:')).join('\n')
 }
 
@@ -178,7 +185,7 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
     refinementText: p.sceneText?.trim() || undefined,
   }
   let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: p.profile ?? 'orion' })
-  if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType)}`
+  if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType, p.fixtures)}`
   const lights = fixtureLightsStrong(p.fixtures)
   if (lights) prompt = `${lights.head}\n\n${prompt}\n\n${lights.tail}`
   if (!p.samples.length) return prompt
