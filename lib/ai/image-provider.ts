@@ -154,6 +154,18 @@ class GcpAttemptStallError extends Error {
   }
 }
 
+/** A corrida GCP × FAL já foi decidida pela FAL: nenhuma tentativa NOVA no
+ *  Vertex. A que já está em voo segue até voltar — o Google cobra de qualquer
+ *  jeito, e assim o custo dela ainda é registrado. Medido em 09/12: a FAL
+ *  venceu aos 66 s e o stall da tentativa 1 (75 s) abria a tentativa 2, paga e
+ *  sem uso. */
+class GcpRaceDecidedError extends Error {
+  constructor() {
+    super('a FAL já entregou — sem nova tentativa no Vertex')
+    this.name = 'GcpRaceDecidedError'
+  }
+}
+
 // Piso de tempo do fallback FAL quando o GCP consumiu o orçamento (timeout do
 // primário). Medido em produção: a FAL leva de ~24s a ~68s no Nano Banana Pro
 // nesses casos. Com o piso antigo de 15s, dar mais orçamento ao GCP trocaria
@@ -561,6 +573,8 @@ async function generateViaGcp(
   args: GenerateImageArgs,
   mapping: GcpModelMapping,
   budgetMs: number,
+  /** Abortado quando a FAL vence a corrida: o retry não abre tentativa nova. */
+  raceDecided?: AbortSignal,
 ): Promise<CoreResult> {
   const parsed = parseFalInput(args.falInput)
   if (!parsed.prompt) throw new Error('falInput sem prompt — nada pra enviar ao Vertex')
@@ -628,6 +642,8 @@ async function generateViaGcp(
       }
 
       const requestOnce = async (reqContents: Part[], reqConfig: GenerateContentConfig) => {
+        // Vale para o retry de capacidade e para o retry compat.
+        if (raceDecided?.aborted) throw new GcpRaceDecidedError()
         // Teto por tentativa, limitado também pelo que resta do orçamento: uma
         // chamada travada é cortada cedo pra sobrar tempo de tentar de novo.
         const attemptCap = Math.max(15_000, Math.min(GCP_ATTEMPT_TIMEOUT_MS, deadline - Date.now()))
@@ -689,6 +705,7 @@ async function generateViaGcp(
             return await callOnce()
           } catch (err) {
             lastErr = err
+            if (raceDecided?.aborted) throw err
             const retryable = err instanceof GcpAttemptStallError || isTransientCapacityError(err)
             if (attempt === GCP_MAX_ATTEMPTS || !retryable) throw err
             // Depois de um stall o tempo já foi gasto esperando — não faz
@@ -1070,10 +1087,13 @@ export async function generateImage(args: GenerateImageArgs): Promise<GenerateIm
       let hasGcpError = false
       let hasFalError = false
       let timer: ReturnType<typeof setTimeout> | undefined
+      // FAL entregou → o retry do Vertex não abre tentativa nova (GcpRaceDecidedError).
+      const gcpRace = new AbortController()
       const done = (v: { core: CoreResult; winner: 'gcp' | 'fal' }) => {
         if (settled) return
         settled = true
         if (timer) clearTimeout(timer)
+        if (v.winner === 'fal') gcpRace.abort()
         resolve({ ...v, hedged, primaryError: hasGcpError ? truncate((gcpError as Error)?.message ?? String(gcpError)) : null })
       }
       // Os dois falharam: sobe o erro que a rota consegue TRADUZIR (o da FAL
@@ -1108,7 +1128,7 @@ export async function generateImage(args: GenerateImageArgs): Promise<GenerateIm
         )
       }
       if (hedgeMs > 0) timer = setTimeout(() => startFal('hedge'), hedgeMs)
-      generateViaGcp(args, mapping, gcpBudget).then(
+      generateViaGcp(args, mapping, gcpBudget, gcpRace.signal).then(
         core => {
           if (settled) console.log(`[image-provider] ${args.context} gcp terminou depois do hedge fal vencer (${Date.now() - startedAt}ms) — cobrado sem uso`)
           done({ core, winner: 'gcp' })
