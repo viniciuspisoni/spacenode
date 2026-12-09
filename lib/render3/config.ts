@@ -11,6 +11,12 @@
 //                   mas o dono preferiu a base 7×3; no 1º teste logado (03/12)
 //                   a v2 mudou enquadramento e objeto → base desde 03/12.
 //   • Sirius 3.0  = MAI-Image-2.7, 1 opção. Líder do bench (9/10).
+//   • Vega 3.0    = Nano Banana Pro, o MESMO gerador do Vega clássico, no
+//                   pipeline do 3.0 (leitura do print, prompt de fidelidade
+//                   máxima, amostra com trava de cor, luminárias e correção de
+//                   exposição). Pedido do dono em 09/12: a Muda segue no Vega
+//                   pela qualidade da imagem; o 3.0 traz a precisão. Prompt
+//                   base (sem a v2), como o Quasar 3.0, que é da mesma família.
 // Os motores antigos (Vega, Pulsar, Quasar, Orion) seguem no Renderizar
 // clássico (/app/generate), fora deste catálogo.
 //
@@ -21,10 +27,12 @@
 
 import type { Render3Variant } from './prompt'
 
-export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'sirius'
+// 'vega3' e não 'vega': o Nodi aceita os ids do clássico e do 3.0 na mesma
+// lista (lib/nodi/v2/tools/read-tools.ts) e 'vega' tem que seguir sendo o clássico.
+export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'sirius' | 'vega3'
 
 /** Perfil de prompt do buildFidelityPrompt (o mesmo que o bench usou). */
-export type Render3PromptProfile = 'orion' | 'quasar' | 'pulsar'
+export type Render3PromptProfile = 'orion' | 'quasar' | 'pulsar' | 'vega'
 
 export interface Render3EngineSpec {
   id: Render3EngineId
@@ -32,8 +40,8 @@ export interface Render3EngineSpec {
    *  direcionar a escolha do usuário. */
   name: string
   falEndpoint: string
-  /** Valor gravado em renders.engine (migrations 20261130120000 e 20261202120000). */
-  dbEngine: 'mai27flash' | 'mai27' | 'seedream55' | 'nb21'
+  /** Valor gravado em renders.engine (migrations 20261130120000, 20261202120000 e 20261209120000). */
+  dbEngine: 'mai27flash' | 'mai27' | 'seedream55' | 'nb21' | 'nbpro'
   promptProfile: Render3PromptProfile
   /** Uma opção por variante, na ordem; cada uma é uma chamada ao fal. */
   variants: readonly Render3Variant[]
@@ -42,6 +50,26 @@ export interface Render3EngineSpec {
   /** Custo estimado por opção em US$ (fal, 2K), para o registro. */
   estUsdPerOption: number
   params: Record<string, unknown>
+  /** Saída em 4K, quando o motor gera nativo nessa faixa. Ausente = só 2K. */
+  uhd?: Render3UhdSpec
+}
+
+/** Qualidade de saída do Renderizar 3.0. 2K é o padrão de todos os motores. */
+export type Render3Quality = '2k' | '4k'
+
+export interface Render3UhdSpec {
+  /** Nodes do clique em 4K. */
+  nodes: number
+  /** Custo estimado por opção em US$ (rota mais cara), para o preço e o registro. */
+  estUsdPerOption: number
+  /** Parâmetros do endpoint em 4K (os de 2K ficam em `params`). */
+  params: Record<string, unknown>
+  /**
+   * O endpoint não tem preset de 4K e pede largura × altura (Seedream 5.5 no
+   * fal: image_size só vai até auto_2K; o tamanho livre aceita até este total
+   * de pixels). A rota calcula o tamanho pela proporção do print.
+   */
+  maxPixels?: number
 }
 
 /** Receita por node no piso do Essence anual (US$). */
@@ -87,11 +115,24 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     dbEngine: 'seedream55',
     promptProfile: 'quasar',
     variants: ['base'],
-    // fal: US$ 0,0405 em 2K + US$ 0,012 por imagem de entrada ≈ US$ 0,0525
-    // (+ leitura) → 10,3 → 15 nodes. Com amostras o custo sobe US$ 0,012 cada.
+    // fal em 02/12: US$ 0,0405 em 2K + US$ 0,012 por imagem de entrada ≈
+    // US$ 0,0525 (+ leitura) → 10,3 → 15 nodes. Com amostras o custo sobe
+    // US$ 0,012 cada. A rota principal é a ModelArk, mais barata.
+    // ATENÇÃO (09/12): a página do fal agora diz US$ 0,0525 em 2K + 0,012 da
+    // entrada = US$ 0,0645 → 12,7 → ainda 15 nodes aqui. O número NÃO foi
+    // trocado porque a Planta 3.0 (lib/planta3/config) usa este estUsdPerOption
+    // no preço dela; mexer nele é decisão do dono.
     nodes: nodesFor(0.0525, 1),
     estUsdPerOption: 0.0525,
     params: { image_size: 'auto_2K', output_format: 'png', num_images: 1 },
+    // 4K: US$ 0,1185 + US$ 0,012 da entrada ≈ US$ 0,1305 (+ leitura) → 25,4 →
+    // 30 nodes. Até 8.294.400 px (3840 × 2160), pela proporção do print.
+    uhd: {
+      nodes: nodesFor(0.1305, 1),
+      estUsdPerOption: 0.1305,
+      params: { output_format: 'png', num_images: 1 },
+      maxPixels: 8_294_400,
+    },
   },
   // Chamado de Altair 3.0 até 03/12, quando o dono trocou para Quasar 3.0.
   // O id interno segue 'altair': está gravado em renders.config_snapshot.engine3.
@@ -106,6 +147,13 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     nodes: nodesFor(0.062, 1),
     estUsdPerOption: 0.062,
     params: { resolution: '2K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
+    // 4K (16 MP): fal US$ 0,138 por edição (página conferida em 09/12; no
+    // Google direto ~US$ 0,113) + leitura → 26,9 → 30 nodes.
+    uhd: {
+      nodes: nodesFor(0.138, 1),
+      estUsdPerOption: 0.138,
+      params: { resolution: '4K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
+    },
   },
   sirius: {
     id: 'sirius',
@@ -119,18 +167,86 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     estUsdPerOption: 0.15,
     params: MAI_PARAMS,
   },
+  vega3: {
+    id: 'vega3',
+    name: 'Vega 3.0',
+    // Vai direto no Google (Vertex, gemini-3-pro-image) com o fal de reserva,
+    // igual ao Vega clássico: quem decide é o image-provider pelo endpoint
+    // (IMAGE_PROVIDER_PRIMARY=gcp).
+    falEndpoint: 'fal-ai/nano-banana-pro/edit',
+    dbEngine: 'nbpro',
+    promptProfile: 'vega',
+    variants: ['base'],
+    // Preço pela rota mais cara (fal, US$ 0,15 em 2K; no Vertex ~US$ 0,134)
+    // + leitura ≈ US$ 0,151 → 29,2 → 30 nodes, o mesmo do Vega clássico 2K.
+    nodes: nodesFor(0.15, 1),
+    estUsdPerOption: 0.15,
+    params: { resolution: '2K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
+    // 4K: fal cobra o dobro (US$ 0,30; no Vertex US$ 0,24) + leitura → 58,2 →
+    // 60 nodes, o mesmo do Vega clássico 4K.
+    uhd: {
+      nodes: nodesFor(0.30, 1),
+      estUsdPerOption: 0.30,
+      params: { resolution: '4K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
+    },
+  },
 }
+// Rigel 3.0 e Sirius 3.0 (MAI-Image-2.7) não têm 4K: o fal só oferece 1K e 2K
+// e o tamanho livre vai até 2048 × 2048 (página conferida em 09/12). Para
+// passar de 2K nesses motores, o caminho é o Ampliar 3.0 depois do render.
 
-export const RENDER3_ENGINE_ORDER: readonly Render3EngineId[] = ['rigel', 'antares', 'altair', 'sirius']
+export const RENDER3_ENGINE_ORDER: readonly Render3EngineId[] = ['rigel', 'antares', 'altair', 'sirius', 'vega3']
 export const RENDER3_DEFAULT_ENGINE: Render3EngineId = 'rigel'
 
 export function isRender3EngineId(v: unknown): v is Render3EngineId {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(RENDER3_ENGINES, v)
 }
 
+export function isRender3Quality(v: unknown): v is Render3Quality {
+  return v === '2k' || v === '4k'
+}
+
+/** Qualidades que o motor oferece, na ordem da tela. */
+export function render3Qualities(e: Render3EngineId): Render3Quality[] {
+  return RENDER3_ENGINES[e].uhd ? ['2k', '4k'] : ['2k']
+}
+
+export function render3SupportsQuality(e: Render3EngineId, q: Render3Quality): boolean {
+  return render3Qualities(e).includes(q)
+}
+
 /** Nodes cobrados pelo clique inteiro. */
-export function render3Nodes(e: Render3EngineId): number {
-  return RENDER3_ENGINES[e].nodes
+export function render3Nodes(e: Render3EngineId, q: Render3Quality = '2k'): number {
+  const spec = RENDER3_ENGINES[e]
+  return q === '4k' && spec.uhd ? spec.uhd.nodes : spec.nodes
+}
+
+/** Custo estimado por opção em US$ na qualidade pedida. */
+export function render3EstUsd(e: Render3EngineId, q: Render3Quality = '2k'): number {
+  const spec = RENDER3_ENGINES[e]
+  return q === '4k' && spec.uhd ? spec.uhd.estUsdPerOption : spec.estUsdPerOption
+}
+
+/**
+ * Largura × altura para o endpoint que não tem preset de 4K: a proporção do
+ * print, o maior tamanho que cabe em `maxPixels`, múltiplos de 16.
+ */
+export function uhdSizeFor(width: number, height: number, maxPixels: number): { width: number; height: number } {
+  const ratio = width > 0 && height > 0 ? width / height : 16 / 9
+  const h = Math.sqrt(maxPixels / ratio)
+  const down16 = (v: number) => Math.max(16, Math.floor(v / 16) * 16)
+  return { width: down16(h * ratio), height: down16(h) }
+}
+
+/** Parâmetros do endpoint na qualidade pedida. `input` = tamanho do print. */
+export function render3Params(
+  e: Render3EngineId, q: Render3Quality, input?: { width: number; height: number },
+): Record<string, unknown> {
+  const spec = RENDER3_ENGINES[e]
+  if (q !== '4k' || !spec.uhd) return spec.params
+  if (!spec.uhd.maxPixels) return spec.uhd.params
+  const size = uhdSizeFor(input?.width ?? 0, input?.height ?? 0, spec.uhd.maxPixels)
+  return { ...spec.uhd.params, image_size: size }
 }
 
 /**
@@ -138,8 +254,9 @@ export function render3Nodes(e: Render3EngineId): number {
  * É o que vai em renders.nodes_charged de cada linha e o que se estorna
  * quando aquela opção falha.
  */
-export function render3Shares(e: Render3EngineId): number[] {
-  const { nodes, variants } = RENDER3_ENGINES[e]
+export function render3Shares(e: Render3EngineId, q: Render3Quality = '2k'): number[] {
+  const { variants } = RENDER3_ENGINES[e]
+  const nodes = render3Nodes(e, q)
   const options = variants.length
   const base = Math.floor(nodes / options)
   return Array.from({ length: options }, (_, i) => base + (i === 0 ? nodes - base * options : 0))

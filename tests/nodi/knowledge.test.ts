@@ -172,11 +172,27 @@ describe('Renderizar 3.0 como padrão (RENDER3_ENABLED=1)', () => {
     expect(text).not.toMatch(/na dúvida|melhor para|para entrega final|iterar rápido/i)
   })
 
-  it('resolução: 3.0 sai em 2K; mais que isso pelo Ampliar ou pelo clássico em 4K', () => {
+  it('resolução: 3.0 sai em 2K; 4K nos motores que geram nativo, pelo Ampliar ou pelo clássico', () => {
     const text = answer('resolucao-qual')
     expect(text).toContain('todos os motores entregam em 2K')
+    for (const id of RENDER3_ENGINE_ORDER) {
+      const e = RENDER3_ENGINES[id]
+      if (e.uhd) expect(text).toContain(`${e.name} (${e.uhd.nodes} nodes)`)
+      else expect(text).not.toContain(`${e.name} (`)
+    }
+    expect(text).toContain('Qualidade de saída')
     expect(text).toContain('Ampliar')
     expect(text).toContain('Vega e Pulsar')
+  })
+
+  it('custo: o preço em 4K aparece só nos motores que têm 4K', () => {
+    const text = answer('custo-renderizar')
+    for (const id of RENDER3_ENGINE_ORDER) {
+      const e = RENDER3_ENGINES[id]
+      const line = text.split('\n').find(l => l.startsWith(`• ${e.name}:`)) ?? ''
+      if (e.uhd) expect(line).toContain(`em 4K, ${e.uhd.nodes} nodes`)
+      else expect(line).not.toContain('4K')
+    }
   })
 
   it('como renderizar: a leitura do print, luz e amostras', () => {

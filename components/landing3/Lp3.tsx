@@ -7,6 +7,7 @@ import { BeforeAfter } from '@/components/landing/BeforeAfter'
 import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SELLABLE_PLANS, type BillingCycle } from '@/lib/plans'
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
+import { RENDER3_ENGINES } from '@/lib/render3/config'
 import { track } from '@/lib/analytics/client'
 import LpViewPing from '@/components/marketing/LpViewPing'
 import styles from './Lp3.module.css'
@@ -15,10 +16,9 @@ import { OFFICES, PAIRS, SHOTS, shotBase, shotSrc, shotSrcSet, type Office, type
 
 const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
 
-// Nodes de um render no Rigel 3.0, o motor padrão (1 imagem em 2K). Vem de
-// lib/render3/config.ts (PR #370), que ainda não está no main: quando entrar, importar
-// RENDER3_ENGINES.rigel.nodes daqui em vez de repetir o número.
-const RIGEL_NODES = 10
+// Nodes de um render no Rigel 3.0, o motor padrão (1 imagem em 2K), lidos do
+// catálogo (lib/render3/config.ts) para a LP nunca divergir da tela.
+const RIGEL_NODES = RENDER3_ENGINES.rigel.nodes
 const rendersFor = (nodes: number) => Math.floor(nodes / RIGEL_NODES).toLocaleString('pt-BR')
 
 // Só números que o 3.0 entrega (dono, 03/12/2026). Os motores do 3.0 saem em 2K e o tempo
@@ -32,9 +32,16 @@ const FACTS = [
   { value: String(FREE_SIGNUP_NODES), label: 'nodes grátis para testar, sem cartão' },
 ] as const
 
-// Nodes dos outros motores 3.0 (lib/render3/config.ts, RENDER3_ENGINES). Repetidos aqui pelo
-// mesmo motivo do RIGEL_NODES: importar de lá quando a #370 entrar.
-const ENGINE_NODES = { antares: 15, quasar: 15, sirius: 30 } as const
+// Nodes dos outros motores 3.0, do mesmo catálogo.
+const ENGINE_NODES = {
+  antares: RENDER3_ENGINES.antares.nodes, quasar: RENDER3_ENGINES.altair.nodes,
+  sirius: RENDER3_ENGINES.sirius.nodes, vega: RENDER3_ENGINES.vega3.nodes,
+} as const
+/** Saída em 4K (uhd): só nos motores que geram nativo. */
+const ENGINE_NODES_4K = {
+  antares: RENDER3_ENGINES.antares.uhd?.nodes, quasar: RENDER3_ENGINES.altair.uhd?.nodes,
+  vega: RENDER3_ENGINES.vega3.uhd?.nodes,
+} as const
 
 // Perguntas do lançamento (03/12/2026). O seletor de motores do app não tem descrição para
 // não direcionar a escolha (dono, 02/12): aqui também só nome e preço, sem "melhor para X".
@@ -45,7 +52,7 @@ const FAQS = [
   },
   {
     q: 'Qual motor escolher?',
-    a: `São quatro motores 3.0, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e Quasar 3.0 (${ENGINE_NODES.antares} nodes cada) e Sirius 3.0 (${ENGINE_NODES.sirius} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
+    a: `São cinco motores 3.0, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e Quasar 3.0 (${ENGINE_NODES.antares} nodes cada), Sirius 3.0 e Vega 3.0 (${ENGINE_NODES.sirius} nodes cada). Antares, Quasar e Vega 3.0 também geram direto em 4K (${ENGINE_NODES_4K.antares}, ${ENGINE_NODES_4K.quasar} e ${ENGINE_NODES_4K.vega} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
   },
   {
     q: 'Os motores anteriores continuam?',

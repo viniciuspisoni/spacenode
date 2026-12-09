@@ -153,7 +153,7 @@ export default function TeamStyles({ styles: list, isManager, engines, render3Hr
         </div>
       </div>
       <label className={styles.formRow}>
-        <span>Acrescentar à cena</span>
+        <span>Informações do projeto</span>
         <textarea className={styles.textarea} maxLength={TEAM_STYLE_SCENE_MAX}
           placeholder="O que o escritório sempre quer na imagem. Ex.: vegetação tropical na varanda, decoração minimalista em tons de areia."
           value={draft.sceneText} onChange={e => setDraft(d => ({ ...d, sceneText: e.target.value }))} />

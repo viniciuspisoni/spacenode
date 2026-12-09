@@ -102,6 +102,7 @@ const ENGINE_ID_LABELS: Record<string, string> = {
   seedream55: 'Antares 3.0',
   nb21:       'Quasar 3.0',
   mai27:      'Sirius 3.0',
+  nbpro:      'Vega 3.0',
 }
 
 export function engineDisplayLabel(raw: string | null | undefined): string | null {

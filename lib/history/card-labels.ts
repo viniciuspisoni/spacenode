@@ -16,7 +16,7 @@ import type { RenderItem } from './list-types'
 const ANIMAR3_MOTORS: ReadonlySet<string> = new Set(Object.values(ANIMAR3_ENGINE_NAMES))
 
 /** Valores de renders.engine do Renderizar 3.0 (lib/render3/config). */
-const RENDER3_ENGINE_IDS = new Set(['mai27flash', 'seedream55', 'nb21', 'mai27'])
+const RENDER3_ENGINE_IDS = new Set(['mai27flash', 'seedream55', 'nb21', 'mai27', 'nbpro'])
 
 /** A Planta clássica e a 3.0 gravam este ambient; a 3.0 usa os motores do 3.0. */
 const PLAN_AMBIENT = 'planta humanizada'

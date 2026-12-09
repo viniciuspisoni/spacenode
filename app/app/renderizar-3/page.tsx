@@ -43,7 +43,7 @@ export default async function Renderizar3Page({
   // Só o que a UI precisa — endpoint e custo em US$ ficam no servidor.
   const engines: Render3EngineView[] = RENDER3_ENGINE_ORDER.map(id => {
     const e = RENDER3_ENGINES[id]
-    return { id, name: e.name, nodes: e.nodes, options: e.variants.length }
+    return { id, name: e.name, nodes: e.nodes, options: e.variants.length, uhdNodes: e.uhd?.nodes ?? null }
   })
   const initialStyle = teamStyles.find(s => s.id === estilo) ?? teamStyles.find(s => s.isDefault) ?? null
 

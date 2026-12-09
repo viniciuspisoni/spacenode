@@ -78,15 +78,19 @@ const listPt = (items: string[]) =>
 const render3Engines = () => RENDER3_ENGINE_ORDER.map(id => ({
   name: RENDER3_ENGINES[id].name,
   nodes: RENDER3_ENGINES[id].nodes,
+  /** Nodes em 4K; nulo = o motor só gera em 2K. */
+  uhdNodes: RENDER3_ENGINES[id].uhd?.nodes ?? null,
   isDefault: id === RENDER3_DEFAULT_ENGINE,
 }))
+/** "Antares 3.0, Quasar 3.0 e Vega 3.0": os motores do 3.0 com saída em 4K. */
+const render3UhdNames = () => listPt(render3Engines().filter(e => e.uhdNodes).map(e => e.name))
 const classicCostRows = () => ENGINE_ORDER.map(id => {
   const e = ENGINES[id]
   const parts = e.resolutions.map(r => `${r.toUpperCase()} = ${e.nodes[r]} nodes`)
   return `${e.name} (${e.tagline.toLowerCase()}): ${parts.join(' · ')}`
 })
-/** "Vega, Pulsar e o Quasar clássico": o Quasar 3.0 tem o mesmo nome. */
-const classicNames = () => listPt(ENGINE_ORDER.map(id => (id === 'quasar' ? `o ${ENGINES[id].name} clássico` : ENGINES[id].name)))
+/** "o Vega clássico, Pulsar e o Quasar clássico": o Vega 3.0 e o Quasar 3.0 têm o mesmo nome. */
+const classicNames = () => listPt(ENGINE_ORDER.map(id => (id === 'quasar' || id === 'vega' ? `o ${ENGINES[id].name} clássico` : ENGINES[id].name)))
 
 // ── Visão geral do atelier ──────────────────────────────────────────────────
 // Sai dos módulos habilitados em lib/nav/modules-config (a mesma fonte da
@@ -189,8 +193,8 @@ export const KB_ENTRIES: KBEntry[] = [
       }
       return {
         text:
-          'No Renderizar 3.0, cada render sai em 2K e o custo depende só do motor:\n' +
-          render3Engines().map(e => `• ${e.name}: ${e.nodes} nodes${e.isDefault ? ' (o padrão da tela)' : ''}`).join('\n') +
+          'No Renderizar 3.0, cada render sai em 2K e o custo depende do motor (alguns também geram em 4K, por mais nodes):\n' +
+          render3Engines().map(e => `• ${e.name}: ${e.nodes} nodes${e.isDefault ? ' (o padrão da tela)' : ''}${e.uhdNodes ? ` · em 4K, ${e.uhdNodes} nodes` : ''}`).join('\n') +
           '\nLer o print não gasta nodes, e anexar amostras de material não muda o preço. ' +
           'O valor aparece no botão antes de confirmar; se a geração falhar, os nodes voltam.' +
           '\nNos motores clássicos (link "Motores clássicos" na mesma tela), o custo depende do motor e da resolução:\n' +
@@ -208,7 +212,7 @@ export const KB_ENTRIES: KBEntry[] = [
     suggest: true,
     build: () => render3FlagOn() ? {
       text:
-        `No Renderizar 3.0 são ${render3Engines().length} motores, todos em 2K: ` +
+        `No Renderizar 3.0 são ${render3Engines().length} motores, todos em 2K (${render3UhdNames()} também em 4K): ` +
         listPt(render3Engines().map(e => `${e.name} (${e.nodes} nodes${e.isDefault ? ', o padrão da tela' : ''})`)) + '. ' +
         'Cada um interpreta o projeto do seu jeito. Para escolher, renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação. ' +
         `Os motores clássicos (${classicNames()}) seguem a um clique, no link "Motores clássicos" da tela do Renderizar.`,
@@ -238,12 +242,18 @@ export const KB_ENTRIES: KBEntry[] = [
         }
       }
       const with4k = ENGINE_ORDER.filter(id => ENGINES[id].resolutions.includes('4k')).map(id => ENGINES[id].name)
+      const uhd = render3Engines().filter(e => e.uhdNodes)
+      const only2k = render3Engines().filter(e => !e.uhdNodes).map(e => e.name)
       return {
         text:
           'No Renderizar 3.0 todos os motores entregam em 2K, que resolve a maioria das apresentações. ' +
-          'Para entrega final ou impressão, amplie no Ampliar só a versão aprovada: você paga a resolução maior uma vez, na imagem escolhida. ' +
+          (uhd.length
+            ? `Para gerar direto em 4K, ${listPt(uhd.map(e => `${e.name} (${e.uhdNodes} nodes)`))} têm a opção em Motor → Qualidade de saída. ` +
+              (only2k.length ? `${listPt(only2k)} ficam em 2K. ` : '')
+            : '') +
+          'Outro caminho para entrega final ou impressão: amplie no Ampliar só a versão aprovada; você paga a resolução maior uma vez, na imagem escolhida. ' +
           (with4k.length
-            ? `Se precisar gerar direto em 4K, os motores clássicos ${listPt(with4k)} têm essa opção, por mais nodes (link "Motores clássicos" na tela do Renderizar).`
+            ? `Os motores clássicos ${listPt(with4k)} também têm 4K (link "Motores clássicos" na tela do Renderizar).`
             : ''),
       }
     },
