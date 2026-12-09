@@ -75,6 +75,14 @@ continuam chegando — os textos dizem isso.
 5. Publicar. A Política de Privacidade já descreve a escolha de e-mail, o link
    de saída e o Resend como operador.
 
+Aplicada ao banco de desenvolvimento (`spacenode-dev`) em 09/12/2026, como
+`email_marketing_consent`. Conferido ali, numa transação desfeita no fim (nada
+ficou gravado): repetir a mesma escolha não cria evento (2 eventos para
+sim → sim → não → não); a data de criação se mantém; origem desconhecida é
+recusada; a conta logada vê só a própria linha e o próprio histórico e não
+grava direto; `anon` não lê. O verificador de segurança do Supabase não
+apontou nada nas tabelas novas. Produção: pendente.
+
 ## Próximo passo: o envio
 
 Ainda não há envio de novidades. Quando houver, cada mensagem precisa:
