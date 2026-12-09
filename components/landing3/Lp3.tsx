@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import ForceDarkScope from '@/lib/theme/ForceDarkScope'
 import { Logo } from '@/components/brand'
 import { BeforeAfter } from '@/components/landing/BeforeAfter'
@@ -787,7 +788,7 @@ export function Lp3() {
       <ForceDarkScope />
       <LpViewPing slug={LP_SLUG} />
       <header className={styles.nav}>
-        <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={34} /></a>
+        <Link href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={34} /></Link>
         <nav className={styles.navLinks}>
           <a href="/login">Entrar</a>
           <a href={SIGNUP} className={styles.navCta}>Começar grátis</a>
