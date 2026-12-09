@@ -92,6 +92,24 @@ export function resolutionTag(d: Upscale3Dims): '8K' | '4K' | null {
   return null
 }
 
+export type Upscale3Target = '4K' | '8K'
+
+export const UPSCALE3_TARGETS: readonly Upscale3Target[] = ['4K', '8K']
+
+/**
+ * Escala que leva a imagem ao alvo: a MENOR cuja saída tem o rótulo pedido
+ * (resolutionTag). É o que o botão "Ampliar 4K / 8K" do Renderizar 3.0 manda.
+ *
+ *   • render 2K (lado maior 2048): 4K = 2× (4096 px), 8K = 4× (8192 px)
+ *   • render menor (retrato 1280×1600 do Rigel): 4K = 4× (6400 px); 8K não
+ *     chega (null) e o botão some, em vez de prometer o que não entrega
+ *   • imagem que já é 4K: 4K = null; 8K = 2×
+ */
+export function factorForTarget(d: Upscale3Dims, target: Upscale3Target): Upscale3Factor | null {
+  if (!fitsUpscale3(d)) return null
+  return UPSCALE3_FACTORS.find(f => resolutionTag(resultDims(d, f)) === target) ?? null
+}
+
 /**
  * Escala marcada ao abrir a imagem: 2×, que leva um render 2K a 4K com um
  * arquivo que ainda se manda por e-mail. O 4× (8K, prancha, impressão) é um
