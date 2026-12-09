@@ -11,6 +11,10 @@
 //   • Arrastar o print para a área da imagem, ou colar com Ctrl+V
 //   • Guia da primeira imagem (Render3Guide) para quem chega pelo "Como usar",
 //     por #guia ou na primeira visita sem render concluído
+//   • Render de motor só 2K (Rigel, Sirius): "Ampliar 4K" e "Ampliar 8K" no
+//     próprio resultado, pelo Ampliar 3.0 (/api/upscale3 com o id do render).
+//     O ampliado toma o lugar do render na tela e no "Baixar"; tocar de novo
+//     no tamanho pronto volta ao 2K
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -23,6 +27,9 @@ import {
 } from '@/lib/onboarding/render3-guide'
 import Render3Guide, { type Render3GuideNext, type Render3GuidePanel } from '@/components/app/Render3Guide'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
+import { errMsg, jsonOrNull } from '@/lib/http/fetch-json'
+import { urlToFile } from '@/lib/http/url-to-file'
+import { UPSCALE3_TARGETS, factorForTarget, resultDims, type Upscale3Dims, type Upscale3Target } from '@/lib/upscale3/scale'
 import { FIXTURE_LIGHT_LABELS, type FixtureLights } from '@/lib/ai/fixture-lights'
 import type { Render3Light } from '@/lib/render3/prompt'
 import type { Render3EngineId, Render3Quality } from '@/lib/render3/config'
@@ -64,17 +71,27 @@ const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp']
 
 interface Output { url: string; renderId: string | null; variant: 'base' | 'v2' }
 
-function downloadImage(url: string) {
-  const name = `spacenode-render.${(url.split('?')[0].match(/\.(png|jpe?g|webp)$/i)?.[1] ?? 'png').toLowerCase().replace('jpeg', 'jpg')}`
+/** Render ampliado pelo Ampliar 3.0, guardado por render (chave = URL do render). */
+interface Upscaled { url: string; width: number; height: number; bytes: number | null; format: 'png' | 'jpeg' }
+
+const px = (n: number) => n.toLocaleString('pt-BR')
+const fileSize = (bytes: number) => bytes < 1024 * 1024
+  ? `${px(Math.round(bytes / 1024))} KB`
+  : `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
+
+function downloadImage(url: string, label = 'render') {
+  const name = `spacenode-${label}.${(url.split('?')[0].match(/\.(png|jpe?g|webp)$/i)?.[1] ?? 'png').toLowerCase().replace('jpeg', 'jpg')}`
   const a = document.createElement('a')
   a.href = `/api/download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(name)}`
   a.download = name
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
 }
 
-export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null, guide = null }: {
+export default function Render3Client({ initialCredits, engines, defaultEngine, teamStyles = [], initialStyleId = null, guide = null, upscale = null }: {
   /** Guia da primeira imagem. Nulo = sem guia (ex.: testes de tela). */
   guide?: Render3GuideSetup | null
+  /** Ampliar 3.0 ligado (UPSCALE3_ENABLED): preço do clique. Nulo esconde os botões 4K / 8K. */
+  upscale?: { nodes: number } | null
   initialCredits: number
   engines: Render3EngineView[]
   defaultEngine: Render3EngineId
@@ -112,6 +129,31 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const [outputs, setOutputs] = useState<Output[]>([])
   const [selected, setSelected] = useState(0)
   const [showOriginal, setShowOriginal] = useState(false)
+  /** Motor que gerou os renders na tela (o seletor pode ter mudado depois). */
+  const [outputsEngine, setOutputsEngine] = useState<Render3EngineId | null>(null)
+
+  // ── Ampliar 4K / 8K (motores só 2K) ───────────────────────────────────────
+  /** Medidas reais de cada render, lidas da própria imagem. */
+  const [outDims, setOutDims] = useState<Record<string, Upscale3Dims>>({})
+  /** Versões ampliadas de cada render. */
+  const [upscaled, setUpscaled] = useState<Record<string, Partial<Record<Upscale3Target, Upscaled>>>>({})
+  /** Tamanho na tela para o render escolhido; nulo = o render como saiu (2K). */
+  const [view, setView] = useState<Upscale3Target | null>(null)
+  const [upscaling, setUpscaling] = useState<Upscale3Target | null>(null)
+  const [upElapsed, setUpElapsed] = useState(0)
+  const upTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  useEffect(() => () => { if (upTimer.current) clearInterval(upTimer.current) }, [])
+
+  const dimsAsked = useRef(new Set<string>())
+  useEffect(() => {
+    for (const o of outputs) {
+      if (dimsAsked.current.has(o.url)) continue
+      dimsAsked.current.add(o.url)
+      const img = new Image()
+      img.onload = () => setOutDims(prev => ({ ...prev, [o.url]: { width: img.naturalWidth, height: img.naturalHeight } }))
+      img.src = o.url
+    }
+  }, [outputs])
 
   // ── Guia da primeira imagem ───────────────────────────────────────────────
   // Vindo do "Como usar" o servidor já sabe que abre; #guia e a primeira
@@ -185,10 +227,10 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 
   // ── Print: upload direto → preparo + leitura no servidor (sem custo) ──────
   const handleFile = async (file: File, source: 'upload' | 'drop' | 'paste' = 'upload') => {
-    if (loading || preparing) return
+    if (loading || preparing || upscaling) return
     if (!IMAGE_MIME.includes(file.type)) { setError('Envie JPG, PNG ou WebP.'); return }
     track('render_reference_selected', { source, version: '3.0' })
-    setError(null); setOutputs([]); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
+    setError(null); setOutputs([]); setView(null); setSamples({}); setPickFor(null); setSurfaces([]); setInputUrl(null)
     setPreview(URL.createObjectURL(file)); setPreparing(true)
     try {
       const { key } = await uploadDirect(file, 'render-source', {}, { confirm: false })
@@ -214,7 +256,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   // dono, 09/12). Arrastar com render pronto troca o print, como "trocar imagem".
   const [dragOver, setDragOver] = useState(false)
   const dragDepth = useRef(0)
-  const busy = loading || preparing
+  const busy = loading || preparing || upscaling !== null
   const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
   const stageDrag = {
     onDragEnter: (e: React.DragEvent) => {
@@ -297,7 +339,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 
   // ── Geração ───────────────────────────────────────────────────────────────
   const handleGenerate = async () => {
-    if (!inputUrl || loading) return
+    if (!inputUrl || loading || upscaling) return
     if (credits < nodes) { setError('Nodes insuficientes.'); return }
     setError(null); setLoading(true); setSheet(null)
     try {
@@ -312,7 +354,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
       const data = await res.json().catch(() => null)
       if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
       if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos gerar agora.')
-      setOutputs(data.outputs); setSelected(0); setShowOriginal(false)
+      setOutputs(data.outputs); setSelected(0); setShowOriginal(false); setView(null); setOutputsEngine(engine)
       if (data.failed > 0) setError(`${data.failed === 1 ? 'Uma das opções falhou' : 'Algumas opções falharam'}; devolvemos ${data.refunded} nodes.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não conseguimos gerar agora.')
@@ -324,11 +366,75 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   // Novo render: limpa só o ciclo da imagem atual e mantém luz, motor,
   // estilo e cena — o mesmo comportamento do "Iniciar novo render" do 2.x.
   const handleNewRender = () => {
-    if (loading || preparing) return
+    if (busy) return
     track('cta_clicked', { cta: 'render_new', version: '3.0' })
     if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview)
-    setPreview(null); setInputUrl(null); setOutputs([]); setSelected(0); setShowOriginal(false)
+    setPreview(null); setInputUrl(null); setOutputs([]); setSelected(0); setShowOriginal(false); setView(null)
     setSurfaces([]); setSamples({}); setPickFor(null); setReadingOk(true); setError(null)
+  }
+
+  // ── Ampliar 4K / 8K ───────────────────────────────────────────────────────
+  // Só no render de motor sem 4K nativo (Rigel, Sirius): nos outros, o 4K sai
+  // do próprio motor (pedido do dono, 09/12). A escala vem das medidas reais
+  // do render: 4K = a menor que chega a 3840 px no lado maior, 8K = 7680 px
+  // (lib/upscale3/scale, factorForTarget). Um tamanho já ampliado não cobra de
+  // novo: o botão só troca o que está na tela.
+  const handleUpscale = async (target: Upscale3Target) => {
+    const out = outputs[selected]
+    if (!upscale || !out || busy) return
+    if (upscaled[out.url]?.[target]) {
+      setShowOriginal(false)
+      setView(v => (v === target ? null : target))
+      return
+    }
+    const d = outDims[out.url]
+    const factor = d ? factorForTarget(d, target) : null
+    if (!factor) return
+    if (credits < upscale.nodes) { setError('Nodes insuficientes.'); return }
+    track('cta_clicked', { cta: 'render_upscale', target, version: '3.0' })
+    setError(null); setShowOriginal(false); setUpscaling(target); setUpElapsed(0)
+    // O relógio começa no primeiro tique (Date.now fora do corpo do componente).
+    let started = 0
+    upTimer.current = setInterval(() => {
+      const now = Date.now()
+      if (!started) started = now - 250
+      setUpElapsed(now - started)
+    }, 250)
+    try {
+      // Com o id, o servidor lê o render no Storage. Sem ele (o Histórico
+      // recusou a linha), a imagem sobe como no Ampliar.
+      const source = out.renderId
+        ? { renderId: out.renderId }
+        : { sourceKey: (await uploadDirect(await urlToFile(out.url, 'render'), 'upscale-source', {}, { confirm: false })).key }
+      const res = await fetch('/api/upscale3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...source, factor }),
+      })
+      const data = await jsonOrNull(res)
+      if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
+      if (!res.ok || typeof data?.url !== 'string') { setError(errMsg(data, 'Não conseguimos ampliar agora. Tente de novo.')); return }
+      const up: Upscaled = {
+        url: data.url,
+        width: Number(data.width) || 0,
+        height: Number(data.height) || 0,
+        bytes: typeof data.bytes === 'number' ? data.bytes : null,
+        format: data.format === 'png' ? 'png' : 'jpeg',
+      }
+      if (typeof data.totalBalance !== 'number') setCredits(c => c - upscale.nodes)
+      // A imagem grande (8K ≈ 8 MB) carrega antes de trocar, com teto: depois
+      // disso troca mesmo assim e o navegador termina de carregar na tela.
+      const img = new Image()
+      img.src = up.url
+      await Promise.race([img.decode().catch(() => {}), new Promise(r => setTimeout(r, 20_000))])
+      setUpscaled(prev => ({ ...prev, [out.url]: { ...prev[out.url], [target]: up } }))
+      setView(target)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha de conexão. Tente de novo.')
+    } finally {
+      if (upTimer.current) clearInterval(upTimer.current)
+      setUpscaling(null)
+    }
   }
 
   const luzSummary = summarize([
@@ -340,7 +446,21 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
     : 'Como no projeto'
   const motorSummary = `${q.name} · ${QUALITY_LABELS[effQuality]} · ${nodes} nodes`
   const current = outputs[selected]
-  const stageImage = current && !showOriginal ? current.url : preview
+  const renderedWith = engines.find(x => x.id === outputsEngine) ?? null
+  const upscaleHere = !!upscale && !!current && !!renderedWith && renderedWith.uhdNodes === null
+  const curDims = current ? outDims[current.url] : undefined
+  const curUps = current ? upscaled[current.url] ?? {} : {}
+  const shown = current && view ? curUps[view] : undefined
+  // Antes de medir o render, os dois botões aparecem apagados (sem pulo de
+  // layout no caso comum, 2048 px). Medido, some o alvo que ele não alcança.
+  const upTargets = curDims ? UPSCALE3_TARGETS.filter(t => factorForTarget(curDims, t) !== null) : UPSCALE3_TARGETS
+  const downloadCurrent = () => {
+    if (!current) return
+    track('cta_clicked', { cta: 'render_download', version: '3.0', size: shown ? view : '2K' })
+    if (shown) downloadImage(shown.url, `render-${view!.toLowerCase()}`)
+    else downloadImage(current.url)
+  }
+  const stageImage = current && !showOriginal ? (shown?.url ?? current.url) : preview
   const editHref = current
     ? `/app/editar?source=${encodeURIComponent(current.url)}&source_type=render${current.renderId ? `&source_id=${current.renderId}` : ''}`
     : null
@@ -524,16 +644,35 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
             // Com o render pronto, o principal é baixar (feedback da Muda,
             // 07/12): gerar de novo e começar outro passam a ser secundários.
             <div style={S.resultDock}>
-              <button type="button" className="spn-cta"
-                onClick={() => { track('cta_clicked', { cta: 'render_download', version: '3.0' }); downloadImage(current.url) }}>
-                Baixar render ↓
+              <button type="button" className="spn-cta" onClick={downloadCurrent} disabled={upscaling !== null}>
+                {shown ? `Baixar ${view} ↓` : 'Baixar render ↓'}
               </button>
+              {upscaleHere && upscale && upTargets.length > 0 && (
+                <div style={{ ...S.resultRow, ...(upTargets.length === 1 ? S.oneCol : null) }} role="group" aria-label="Ampliar o render">
+                  {upTargets.map(t => {
+                    const done = curUps[t]
+                    const on = !!done && view === t
+                    const f = curDims ? factorForTarget(curDims, t) : null
+                    const size = done ?? (curDims && f ? resultDims(curDims, f) : null)
+                    return (
+                      <button key={t} type="button" className="spn-ghost"
+                        style={on ? S.upOn : undefined}
+                        aria-pressed={done ? on : undefined}
+                        disabled={busy || !curDims}
+                        title={on ? 'Voltar ao render 2K' : size ? `${px(size.width)} × ${px(size.height)} px` : undefined}
+                        onClick={() => handleUpscale(t)}>
+                        {upscaling === t ? `Ampliando ${t}…` : done ? (on ? `${t} ✓` : `Ver ${t}`) : `Ampliar ${t} · ${upscale.nodes} nodes`}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               <div style={S.resultRow}>
                 <button type="button" className="spn-ghost" onClick={handleGenerate}
-                  disabled={!inputUrl || uploadingSample !== null}>
+                  disabled={!inputUrl || uploadingSample !== null || upscaling !== null}>
                   Renderizar de novo · {nodes} nodes
                 </button>
-                <button type="button" className="spn-ghost" onClick={handleNewRender}>Novo render</button>
+                <button type="button" className="spn-ghost" onClick={handleNewRender} disabled={upscaling !== null}>Novo render</button>
               </div>
             </div>
           ) : (
@@ -586,13 +725,20 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
           )}
 
           <div style={S.topbar}>
-            <span style={S.pageTitle}>{current ? (showOriginal ? 'ORIGINAL' : outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER') : 'REFERÊNCIA'}</span>
+            <span style={S.pageTitle}>
+              {current
+                ? (showOriginal ? 'ORIGINAL' : `${outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER'}${shown ? ` · ${view}` : ''}`)
+                : 'REFERÊNCIA'}
+            </span>
             <span style={{ display: 'flex', gap: 14 }}>
               {guide && !guideOpen && (
                 <button type="button" style={S.linkBtn} onClick={() => { setGuideOpen(true); guideEvent('onboarding_guide_reopened') }}>guia</button>
               )}
-              {preview && !loading && (
+              {preview && !busy && (
                 <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>trocar imagem</button>
+              )}
+              {shown && !showOriginal && !busy && (
+                <button type="button" style={S.linkBtn} onClick={() => setView(null)}>ver 2K</button>
               )}
               {current && (
                 <button type="button" style={S.linkBtn} onClick={() => setShowOriginal(v => !v)}>
@@ -600,7 +746,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
                 </button>
               )}
               {current && (
-                <button type="button" style={S.linkBtn} onClick={() => downloadImage(current.url)}>baixar ↓</button>
+                <button type="button" style={S.linkBtn} onClick={downloadCurrent} disabled={upscaling !== null}>baixar ↓</button>
               )}
             </span>
           </div>
@@ -608,9 +754,17 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
           {stageImage ? (
             <div style={S.frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={stageImage} alt={current && !showOriginal ? (outputs.length > 1 ? `Render, opção ${selected + 1}` : 'Render') : 'Imagem de referência'} style={S.img} />
+              <img src={stageImage} alt={current && !showOriginal ? `${outputs.length > 1 ? `Render, opção ${selected + 1}` : 'Render'}${shown ? ` ampliado para ${view}` : ''}` : 'Imagem de referência'} style={S.img} />
               {(loading || preparing) && (
                 <div style={S.overlay} role="status">{loading ? (q.options > 1 ? `Gerando ${q.options} opções…` : 'Gerando a imagem…') : 'Lendo o projeto…'}</div>
+              )}
+              {upscaling && (
+                <div style={S.overlay} role="status">
+                  <span style={S.overlayStack}>
+                    <span>Ampliando para {upscaling}… {Math.floor(upElapsed / 1000)}s</span>
+                    <span style={{ fontSize: 11, opacity: 0.7 }}>costuma levar até 1 minuto</span>
+                  </span>
+                </div>
               )}
             </div>
           ) : (
@@ -620,12 +774,20 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
             </button>
           )}
 
+          {shown && !showOriginal && (
+            <span className="spn-hint" style={{ marginTop: 0 }}>
+              {px(shown.width)} × {px(shown.height)} px · {view} · {shown.format === 'jpeg' ? 'JPG' : 'PNG'}
+              {shown.bytes ? ` · ${fileSize(shown.bytes)}` : ''}
+            </span>
+          )}
+
           {outputs.length > 1 && (
             <div style={S.thumbs} role="radiogroup" aria-label="Opções geradas">
               {outputs.map((o, i) => (
                 <button key={o.url} type="button" role="radio" aria-checked={i === selected && !showOriginal}
                   style={{ ...S.optionBtn, ...(i === selected && !showOriginal ? S.optionOn : null) }}
-                  onClick={() => { setSelected(i); setShowOriginal(false) }}>
+                  disabled={upscaling !== null}
+                  onClick={() => { setSelected(i); setShowOriginal(false); setView(null) }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={o.url} alt={`Opção ${i + 1}`} style={S.optionImg} />
                   <span>Opção {i + 1}</span>
@@ -645,6 +807,9 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 const S: Record<string, React.CSSProperties> = {
   resultDock: { display: 'grid', gap: 8 },
   resultRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
+  oneCol: { gridTemplateColumns: '1fr' },
+  upOn: { borderColor: 'var(--color-text-primary)', color: 'var(--color-text-primary)' },
+  overlayStack: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontVariantNumeric: 'tabular-nums' },
   panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
   topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
   pageTitle: { fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },

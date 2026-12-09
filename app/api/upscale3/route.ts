@@ -3,6 +3,9 @@
 //
 // Corpo JSON: { sourceKey, factor: 2 | 4 }. A imagem sobe DIRETO pro Storage
 // (uploadDirect, área upscale-source); o binário não passa pela Vercel.
+// Ou { renderId, factor }: o botão "Ampliar 4K / 8K" do Renderizar 3.0 manda
+// o id de um render do próprio usuário e o servidor lê a saída no Storage
+// (lib/upscale3/render-source). Daí em diante o caminho é o mesmo.
 //
 // Fluxo, na ordem:
 //   1. portão (flag + usuário logado) e validação — tudo antes de cobrar
@@ -34,6 +37,7 @@ import type { SourceKind } from '@/lib/upscale/types'
 import { canUseUpscale3 } from '@/lib/upscale3/access'
 import { UPSCALE3_ENGINES, UPSCALE3_NODES, chooseUpscale3Engine, upscale3Format } from '@/lib/upscale3/config'
 import { runUpscale3, Upscale3Error, uploadToFal } from '@/lib/upscale3/engines'
+import { loadRenderSource } from '@/lib/upscale3/render-source'
 import {
   UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE, engineInput, fitsUpscale3, isUpscale3Factor,
   resultDims,
@@ -54,12 +58,16 @@ export async function POST(req: NextRequest) {
   // ── Validação (antes de qualquer débito) ──────────────────────────────────
   const body = await req.json().catch(() => null) as Record<string, unknown> | null
   const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey : ''
+  const renderId = typeof body?.renderId === 'string' ? body.renderId : ''
   const factor = body?.factor
-  if (!sourceKey) return NextResponse.json({ error: 'Envie a imagem.' }, { status: 400 })
+  if (!sourceKey && !renderId) return NextResponse.json({ error: 'Envie a imagem.' }, { status: 400 })
   if (!isUpscale3Factor(factor)) return NextResponse.json({ error: 'Escala inválida.' }, { status: 400 })
 
-  const src = await downloadDirectUpload(admin, DIRECT_UPLOAD_AREAS['upscale-source'], user.id, {}, sourceKey)
+  const src = renderId
+    ? await loadRenderSource(admin, user.id, renderId)
+    : await downloadDirectUpload(admin, DIRECT_UPLOAD_AREAS['upscale-source'], user.id, {}, sourceKey)
   if (!src.ok) return NextResponse.json({ error: src.message }, { status: src.status })
+  const sourceName = 'name' in src ? src.name : (sourceKey.split('/').pop() ?? 'origem.jpg')
 
   // Medidas do servidor, nunca as do cliente: o teto depende delas. A
   // orientação EXIF é aplicada aqui (a saída é PNG, sem tag de orientação).
@@ -139,8 +147,7 @@ export async function POST(req: NextRequest) {
 
   const started = Date.now()
   try {
-    const baseName = sourceKey.split('/').pop() ?? 'origem.jpg'
-    const fileName = mime === 'image/png' ? baseName.replace(/\.[^.]+$/, '') + '.png' : baseName
+    const fileName = mime === 'image/png' ? sourceName.replace(/\.[^.]+$/, '') + '.png' : sourceName
     const { url: inputUrl } = await uploadToFal(new File([new Uint8Array(buffer)], fileName, { type: mime }))
 
     const out = await runUpscale3({ imageUrl: inputUrl, input: work, factor, engine, format })
@@ -191,6 +198,8 @@ export async function POST(req: NextRequest) {
         source_normalized: normalized,
         source_kind: sourceKind,
         source_stats: sourceStats,
+        // Ampliado pelo botão do Renderizar 3.0: o render de origem.
+        source_render_id: renderId || null,
         fallback_used: out.engine !== engine,
         total_duration_ms: ms,
       },

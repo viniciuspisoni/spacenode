@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { canUseRender3 } from '@/lib/render3/access'
+import { canUseUpscale3 } from '@/lib/upscale3/access'
+import { UPSCALE3_NODES } from '@/lib/upscale3/config'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER } from '@/lib/render3/config'
 import { getTeamContext, listStyles } from '@/lib/equipe/server'
 import type { TeamStyle } from '@/lib/equipe/styles'
@@ -20,6 +22,9 @@ import Render3Client, { type Render3EngineView } from './Render3Client'
 // Guia da primeira imagem: ?onboarding=model|photo (caminhos do "Como usar")
 // abre o guia; sem o parâmetro, ele abre sozinho para a conta sem render
 // concluído (mesma contagem do Renderizar clássico).
+//
+// Resultado dos motores que só geram em 2K (Rigel e Sirius 3.0): botões
+// "Ampliar 4K" e "Ampliar 8K", pelo Ampliar 3.0, sem sair da tela.
 export default async function Renderizar3Page({
   searchParams,
 }: {
@@ -46,10 +51,14 @@ export default async function Renderizar3Page({
     return { id, name: e.name, nodes: e.nodes, options: e.variants.length, uhdNodes: e.uhd?.nodes ?? null }
   })
   const initialStyle = teamStyles.find(s => s.id === estilo) ?? teamStyles.find(s => s.isDefault) ?? null
+  // Ampliar 4K / 8K no resultado dos motores só 2K: pelo Ampliar 3.0, então
+  // segue a chave dele (UPSCALE3_ENABLED). Desligada, o botão não aparece.
+  const upscale = (await canUseUpscale3(admin, { id: user.id, email: user.email })) ? { nodes: UPSCALE3_NODES } : null
 
   return (
     <Render3Client
       initialCredits={balance.totalBalance}
+      upscale={upscale}
       engines={engines}
       defaultEngine={RENDER3_DEFAULT_ENGINE}
       teamStyles={teamStyles}
