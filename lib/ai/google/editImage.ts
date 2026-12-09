@@ -25,6 +25,7 @@ import {
   type Part,
 } from '@google/genai'
 import { fetchStorageBytes } from '@/lib/storage/fetch'
+import { finalImagePart } from './final-image'
 import {
   inputMediaResolutionDefault,
   isInvalidArgumentError,
@@ -202,7 +203,7 @@ export async function editImageWithGoogle(input: GoogleEditImageInput): Promise<
   ])
 
   const parts = response.candidates?.[0]?.content?.parts ?? []
-  const imagePart = parts.find(p => p.inlineData?.data)
+  const imagePart = finalImagePart(parts)
   const inline = imagePart?.inlineData
   if (!inline?.data) {
     throw new GoogleEditError('no_output', `${input.model} não devolveu imagem.`)

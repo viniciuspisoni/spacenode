@@ -97,8 +97,9 @@
 
 import { fal } from '@fal-ai/client'
 import { observeCall, type CostObserver } from '@/lib/costs/instrument'
-import { falGoogleImageUsd, googleImageUsageUsd } from '@/lib/costs/pricing'
+import { arkSeedream55Usd, falGoogleImageUsd, falImageEstimateUsd, googleImageUsageUsd } from '@/lib/costs/pricing'
 import { callCostUsd } from '@/lib/edit-v4/pricing'
+import { finalImagePart } from '@/lib/ai/google/final-image'
 import {
   GoogleGenAI,
   Modality,
@@ -641,7 +642,8 @@ async function generateViaGcp(
           ),
         ])
         const parts = response.candidates?.[0]?.content?.parts ?? []
-        const inline = parts.find(p => p.inlineData?.data)?.inlineData
+        // A final, não o rascunho do raciocínio (lib/ai/google/final-image).
+        const inline = finalImagePart(parts)?.inlineData
         if (!inline?.data) throw new ImageProviderNoOutputError('gcp', args.falEndpoint)
         const mime = inline.mimeType && inline.mimeType.startsWith('image/') ? inline.mimeType : 'image/png'
         return {
@@ -745,6 +747,7 @@ async function generateViaFal(args: GenerateImageArgs, budgetMs: number): Promis
           ? outputs.length > 0 && outputs.every(i => Number(i.width) > 0 && Number(i.height) > 0)
             ? outputs.reduce((sum, i) => sum + callCostUsd({ provider: 'fal', outputPixels: Number(i.width) * Number(i.height), inputImages: parseFalInput(args.falInput).imageUrls.length }), 0) : null
           : falGoogleImageUsd(args.falEndpoint, args.falInput, outputs.length)
+            ?? falImageEstimateUsd(args.falEndpoint, args.falInput, outputs)
         return { requestId: result.requestId, usd }
       }),
     new Promise<never>((_, reject) =>
@@ -873,7 +876,8 @@ async function generateViaArk(args: GenerateImageArgs, budgetMs: number): Promis
   if (!parsed.prompt) throw new Error('falInput sem prompt — nada pra enviar à ModelArk')
   const size = arkSizeFrom(args.falInput.image_size)
   const model = arkModelFor(args.falEndpoint) ?? arkModel()
-  // A tabela de custo da ark é a do 5.0 Pro; para o 5.5 o custo fica sem registro.
+  // A tabela de custo da ark é a do 5.0 Pro; o 5.5 usa o teto da tabela pública
+  // (lib/costs/pricing, arkSeedream55Usd).
   const isPro = args.falEndpoint === SEEDREAM_FAL_ENDPOINT
 
   const ctrl = new AbortController()
@@ -886,7 +890,10 @@ async function generateViaArk(args: GenerateImageArgs, budgetMs: number): Promis
         { provider: 'ark', endpoint: model, context: args.context },
         () => arkGenerateOnce(model, parsed.prompt, parsed.imageUrls, size, ctrl.signal), result => {
           const dims = imageDims(result.buffer)
-          return { requestId: result.requestId, usd: isPro && dims.width && dims.height ? callCostUsd({ provider: 'ark', outputPixels: dims.width * dims.height, inputImages: parsed.imageUrls.length }) : null }
+          const usd = isPro
+            ? (dims.width && dims.height ? callCostUsd({ provider: 'ark', outputPixels: dims.width * dims.height, inputImages: parsed.imageUrls.length }) : null)
+            : args.falEndpoint === SEEDREAM_55_FAL_ENDPOINT ? arkSeedream55Usd(parsed.imageUrls.length) : null
+          return { requestId: result.requestId, usd }
         }))),
       new Promise<never>((_, reject) =>
         setTimeout(() => reject(new ImageProviderTimeoutError('ark', args.falEndpoint, budgetMs)), budgetMs),

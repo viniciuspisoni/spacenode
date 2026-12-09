@@ -24,6 +24,8 @@ import { getPayerId } from '@/lib/workspaces/context'
 import { refundNodes } from '@/lib/billing/refund-nodes'
 import sharp from 'sharp'
 import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
+import { observeApiCall } from '@/lib/costs/observe'
+import { printHash } from '@/lib/render3/print-hash'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
 import { canUseRender3 } from '@/lib/render3/access'
@@ -172,6 +174,8 @@ export async function POST(req: NextRequest) {
 
   const samplesForPrompt = sampleSpecs.map((s, i) => ({ surface: s.surface, where: s.where || undefined, palette: palettes[i] }))
   const imageUrls = [inputUrl, ...sampleSpecs.map(s => s.url)]
+  // Mesmo print em envios diferentes = mesmo hash: mede tentativas por print.
+  const sourcePrintHash = await printHash(original)
 
   const runOption = async (variant: Render3Variant, share: number): Promise<OptionResult> => {
     const started = Date.now()
@@ -188,6 +192,7 @@ export async function POST(req: NextRequest) {
           timeoutMs,
           context: `render3/${engineId}/${quality}`,
           deliver: { kind: 'dataUrl' },
+          observe: observeApiCall,
         }),
         timeoutMs + 5_000,
       )
@@ -221,6 +226,7 @@ export async function POST(req: NextRequest) {
         config_snapshot: {
           render3: true, engine3: engineId, variant, quality, light, fixtures, projectType,
           sceneText: sceneText || null,
+          printHash: sourcePrintHash,
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
         },
         generation_log: {
