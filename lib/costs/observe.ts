@@ -6,10 +6,10 @@ import { normalizeProvider } from './catalog'
 import type { CostEvent } from './types'
 
 export function costModule(context: string) {
-  if (context.startsWith('generate')) return 'Renderizar'
+  if (context.startsWith('generate') || context.startsWith('render3')) return 'Renderizar'
   if (/upscale|ampliar/.test(context)) return 'Ampliar'
   if (/edit|retocar|finaliz/.test(context)) return 'Editar'
-  if (/apresentar|humanized|moodboard|board/.test(context)) return 'Apresentar'
+  if (/apresentar|humanized|moodboard|board|plan3/.test(context)) return 'Apresentar'
   if (/video|veo|animar/.test(context)) return 'Animar'
   if (/3d|meshy/.test(context)) return 'Blocos 3D'
   return 'Visão e briefing'

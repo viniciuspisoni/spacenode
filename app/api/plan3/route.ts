@@ -22,6 +22,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerId } from '@/lib/workspaces/context'
 import { refundNodes } from '@/lib/billing/refund-nodes'
 import { generateImage, uploadToStorage } from '@/lib/ai/image-provider'
+import { observeApiCall } from '@/lib/costs/observe'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { canUsePlan3 } from '@/lib/plan3/access'
 import { PLAN3_SOURCE_AREA, plan3Engine, plan3Nodes } from '@/lib/plan3/config'
@@ -107,6 +108,7 @@ export async function POST(req: NextRequest) {
         timeoutMs: GEN_TIMEOUT_MS,
         context: `plan3/${spec.id}`,
         deliver: { kind: 'dataUrl' },
+        observe: observeApiCall,
       }),
       GEN_TIMEOUT_MS + 5_000,
     )

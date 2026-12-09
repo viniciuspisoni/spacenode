@@ -1,9 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { getRequestUser } from '@/lib/auth/request-user'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { trackServerEvent } from '@/lib/analytics/server'
 import {
   DOWNLOAD_MAX_BYTES,
   DOWNLOAD_MAX_REDIRECTS,
   allowedDownloadUrl,
+  downloadedStorageObject,
   safeDownloadContentType,
   safeDownloadFilename,
 } from '@/lib/http/download-proxy'
@@ -67,6 +70,15 @@ export async function GET(req: NextRequest) {
     const encoding = (upstream.headers.get('content-encoding') ?? 'identity').toLowerCase()
     if (encoding === 'identity' && Number.isFinite(length) && length > 0) {
       headers.set('Content-Length', String(length))
+    }
+
+    // O que a pessoa baixa (só objetos do nosso Storage): casa com
+    // renders.output_url. Depois da resposta; medir nunca atrasa nem quebra o download.
+    const object = downloadedStorageObject(first)
+    if (object) {
+      try {
+        after(() => trackServerEvent(createAdminClient(), { event: 'result_downloaded', userId: user.id, req, props: { object } }))
+      } catch { /* fora do escopo de uma request (testes) */ }
     }
 
     return new NextResponse(upstream.body, { headers })

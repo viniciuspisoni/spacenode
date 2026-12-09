@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import {
   allowedDownloadUrl,
+  downloadedStorageObject,
   safeDownloadContentType,
   safeDownloadFilename,
 } from '@/lib/http/download-proxy'
@@ -41,6 +42,19 @@ describe('allowedDownloadUrl', () => {
   it('sem host Supabase configurado, só a FAL passa', () => {
     expect(allowedDownloadUrl(`https://${SB}/storage/v1/object/public/x.png`, null)).toBeNull()
     expect(allowedDownloadUrl('https://fal.media/x.png', null)).not.toBeNull()
+  })
+})
+
+describe('downloadedStorageObject', () => {
+  it('devolve bucket/caminho do nosso Storage, sem o prefixo nem a query', () => {
+    expect(downloadedStorageObject(new URL(`https://${SB}/storage/v1/object/public/space-mestres/u1/renders/1-a.png?x=1`), SB))
+      .toBe('space-mestres/u1/renders/1-a.png')
+    expect(downloadedStorageObject(new URL(`https://${SB}/storage/v1/object/sign/b/c%20d.png?token=t`), SB)).toBe('b/c d.png')
+  })
+  it('FAL, outro host ou sem host configurado → null', () => {
+    expect(downloadedStorageObject(new URL('https://fal.media/x.png'), SB)).toBeNull()
+    expect(downloadedStorageObject(new URL(`https://${SB}/storage/v1/object/public/x.png`), null)).toBeNull()
+    expect(downloadedStorageObject(new URL(`https://${SB}/rest/v1/renders`), SB)).toBeNull()
   })
 })
 
