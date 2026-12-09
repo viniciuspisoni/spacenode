@@ -1,41 +1,76 @@
+<!DOCTYPE html>
 <!--
-  Template Supabase Auth → "Reauthentication".
-  Cole em: Supabase Dashboard → Authentication → Email Templates → "Reauthentication".
-  Variável usada: {{ .Token }} (código de verificação, não é link).
+  GERADO por lib/email/auth-templates.ts — não edite à mão.
+  Regerar: npx vitest run tests/email-templates.test.ts -u
+
+  Supabase Dashboard → Authentication → Email Templates → "Reauthentication".
+  Assunto: Seu código de verificação da SpaceNode
+  Variáveis: .Token (código, não é link)
 -->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0;padding:0;background:#F7F7F5;">
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Seu código de verificação da SpaceNode</title>
+<style>
+@font-face { font-family: 'Geist'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('https://spacenode.app/fonts/geist-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+body { margin: 0; padding: 0; background: #000000; }
+@media (max-width: 600px) {
+  .sn-pad { padding-left: 24px !important; padding-right: 24px !important; }
+  .sn-title { font-size: 36px !important; }
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background:#000000;" bgcolor="#000000">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#000000;">Use o código para confirmar que é você.&#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; &#8199;&#65279;&#847; </div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#000000" style="background:#000000;">
   <tr>
-    <td align="center" style="padding:32px 16px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
-      <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;width:100%;background:#ffffff;border:1px solid #E8E9E7;border-radius:16px;overflow:hidden;">
+    <td align="center" style="padding:0 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+
         <tr>
-          <td style="background:#151618;padding:22px 28px;">
-            <img src="https://spacenode.app/brand/spacenode-logo-horizontal.png" width="176" height="32" alt="SpaceNode" style="display:block;width:176px;height:32px;border:0;">
+          <td class="sn-pad" style="padding:40px 32px 0;">
+            <a href="https://spacenode.app" style="text-decoration:none;"><img src="https://spacenode.app/brand/spacenode-logo-horizontal.png" width="132" height="24" alt="SpaceNode" style="display:block;width:132px;height:24px;border:0;color:#f5f5f3;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:18px;font-weight:600;"></a>
           </td>
         </tr>
+
         <tr>
-          <td style="padding:34px 28px 28px;">
-            <h1 style="margin:0 0 12px;font-size:21px;font-weight:500;color:#151618;letter-spacing:-0.02em;">Confirme que é você</h1>
-            <p style="margin:0 0 22px;font-size:14px;line-height:1.65;color:#60646B;">
-              Use o código abaixo para confirmar esta ação na sua conta SpaceNode.
-            </p>
-            <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+          <td class="sn-pad" style="padding:72px 32px 0;">
+            <p style="margin:0 0 20px;font-size:12px;line-height:1.4;font-weight:500;letter-spacing:0.18em;text-transform:uppercase;color:#7a7a76;">Segurança</p>
+            <h1 class="sn-title" style="margin:0;font-size:44px;line-height:1.02;font-weight:600;letter-spacing:-0.045em;color:#f5f5f3;">Confirme que é você.<br><span style="color:#7a7a76;">Use o código abaixo.</span></h1>
+            <p style="margin:28px 0 0;font-size:16px;line-height:1.55;color:#d4d4d0;">Digite este código na SpaceNode para confirmar a ação na sua conta.</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:36px 0 0;">
               <tr>
-                <td style="background:#F7F7F5;border:1px solid #E8E9E7;border-radius:10px;padding:14px 24px;">
-                  <span style="font-size:30px;font-weight:700;letter-spacing:7px;color:#151618;font-family:'Courier New',monospace;">{{ .Token }}</span>
+                <td style="padding:20px 23px 20px 28px;border:1px solid #333331;border-radius:16px;font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:40px;line-height:1;font-weight:600;letter-spacing:0.12em;color:#f5f5f3;">{{ .Token }}</td>
+              </tr>
+            </table><p style="margin:32px 0 0;font-size:13px;line-height:1.6;color:#7a7a76;">O código expira em alguns minutos. Se você não pediu isso, ignore este email.</p>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="sn-pad" style="padding:72px 32px 48px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td valign="top" style="padding-top:20px;border-top:1px solid #242424;font-size:12px;line-height:1.7;color:#7a7a76;">
+                  SpaceNode<br>
+                  <a href="mailto:contato@spacenode.app" style="color:#7a7a76;text-decoration:none;">contato@spacenode.app</a>
+                </td>
+                <td valign="top" align="right" style="padding-top:20px;border-top:1px solid #242424;font-size:12px;line-height:1.7;color:#7a7a76;">
+                  <a href="https://spacenode.app/termos" style="color:#7a7a76;text-decoration:none;">Termos</a> · <a href="https://spacenode.app/privacidade" style="color:#7a7a76;text-decoration:none;">Privacidade</a>
                 </td>
               </tr>
             </table>
-            <p style="margin:0;font-size:12px;line-height:1.65;color:#60646B;">
-              O código expira em alguns minutos. Se você não solicitou isso, é só ignorar este email.
-            </p>
           </td>
         </tr>
-        <tr>
-          <td style="padding:18px 28px;border-top:1px solid #E8E9E7;background:#F7F7F5;">
-            <span style="font-size:11px;color:#60646B;">SpaceNode · Visualize seus projetos.</span>
-          </td>
-        </tr>
+
       </table>
     </td>
   </tr>
 </table>
+</body>
+</html>
