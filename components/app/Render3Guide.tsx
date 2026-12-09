@@ -32,7 +32,7 @@ export default function Render3Guide({
   engineName: string
   /** A leitura achou superfícies: o atalho de Materiais tem o que mostrar. */
   hasMaterials: boolean
-  /** "ver original" ligado no palco. */
+  /** Comparação print × render (cortina) aberta no palco. */
   comparing: boolean
   editHref: string | null
   upscaleHref: string | null

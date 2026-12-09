@@ -1,14 +1,25 @@
 'use client'
 
-// Editar 3.0 · comparador em cortina entre duas versões da mesma imagem.
-// A esquerda do divisor mostra A, a direita mostra B. Arrasta com o mouse ou
-// o dedo; com o foco no divisor, as setas andam 2% (Shift: 10%).
+// Comparador em cortina entre duas imagens da mesma cena (Editar 3.0: duas
+// versões; Renderizar 3.0: o print e o render). A esquerda do divisor mostra
+// A, a direita mostra B. Arrasta com o mouse ou o dedo; com o foco no divisor,
+// as setas andam 2% (Shift: 10%). Nas pontas, uma das imagens fica inteira.
+//
+// O quadro tem a proporção `aspect` e as duas imagens entram inteiras nele
+// (contain): nunca esticar uma delas para esconder diferença de formato.
+//   • fit 'viewport' (padrão, Editar): até 62vh de altura, sem passar da largura
+//   • fit 'parent' (Renderizar): ocupa a área do pai, que precisa ter altura
 
 import { useRef, useState } from 'react'
 
 export interface CompareSide { url: string; label: string }
 
-export default function CompareSlider({ a, b, aspect }: { a: CompareSide; b: CompareSide; aspect: number }) {
+export default function CompareSlider({ a, b, aspect, fit = 'viewport' }: {
+  a: CompareSide
+  b: CompareSide
+  aspect: number
+  fit?: 'viewport' | 'parent'
+}) {
   const [pos, setPos] = useState(50)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef(false)
@@ -20,16 +31,20 @@ export default function CompareSlider({ a, b, aspect }: { a: CompareSide; b: Com
     setPos(Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100)))
   }
 
-  return (
+  const track = (
     <div
       ref={trackRef}
       onPointerDown={e => { dragRef.current = true; e.currentTarget.setPointerCapture(e.pointerId); move(e.clientX) }}
       onPointerMove={e => { if (dragRef.current) move(e.clientX) }}
       onPointerUp={() => { dragRef.current = false }}
+      onPointerCancel={() => { dragRef.current = false }}
       style={{
         position: 'relative',
-        // Mesmo teto de altura do palco (62vh), sem passar da largura.
-        width: `min(100%, calc(62vh * ${aspect}))`,
+        // 'parent': o maior quadro na proporção que cabe na área do pai
+        // (unidades de container, medidas no invólucro abaixo).
+        width: fit === 'parent'
+          ? `min(100cqw, calc(100cqh * ${aspect}))`
+          : `min(100%, calc(62vh * ${aspect}))`,
         aspectRatio: String(aspect),
         margin: '0 auto',
         borderRadius: 12,
@@ -66,6 +81,15 @@ export default function CompareSlider({ a, b, aspect }: { a: CompareSide; b: Com
       </div>
       <span style={corner('left')}>{a.label}</span>
       <span style={corner('right')}>{b.label}</span>
+    </div>
+  )
+
+  if (fit === 'viewport') return track
+  return (
+    // O invólucro estica na área do pai (alignSelf) e vira o container das
+    // medidas: a altura dele vem do pai, nunca das imagens.
+    <div style={{ flex: 1, alignSelf: 'stretch', minWidth: 0, minHeight: 280, containerType: 'size', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {track}
     </div>
   )
 }

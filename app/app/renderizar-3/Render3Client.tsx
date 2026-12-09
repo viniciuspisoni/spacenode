@@ -15,9 +15,13 @@
 //     próprio resultado, pelo Ampliar 3.0 (/api/upscale3 com o id do render).
 //     O ampliado toma o lugar do render na tela e no "Baixar"; tocar de novo
 //     no tamanho pronto volta ao 2K
+//   • "comparar" no palco: print × render em cortina (CompareSlider), no lugar
+//     do antigo "ver original" — arrastado até a ponta, mostra o print inteiro.
+//     Compara com o que está na tela (2K ou o ampliado)
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import CompareSlider from '@/components/app/CompareSlider'
 import { track } from '@/lib/analytics/client'
 import { openNodi } from '@/lib/nodi/events'
 import type { RenderOnboardingSource } from '@/lib/onboarding'
@@ -128,7 +132,16 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const [error, setError] = useState<string | null>(null)
   const [outputs, setOutputs] = useState<Output[]>([])
   const [selected, setSelected] = useState(0)
-  const [showOriginal, setShowOriginal] = useState(false)
+  /** Print × render em cortina no palco. */
+  const [comparing, setComparing] = useState(false)
+  /** Medidas do print na tela (a cortina tem a proporção dele, como no clássico). */
+  const [printDims, setPrintDims] = useState<{ url: string; width: number; height: number } | null>(null)
+  useEffect(() => {
+    if (!preview) return
+    const img = new Image()
+    img.onload = () => setPrintDims({ url: preview, width: img.naturalWidth, height: img.naturalHeight })
+    img.src = preview
+  }, [preview])
   /** Motor que gerou os renders na tela (o seletor pode ter mudado depois). */
   const [outputsEngine, setOutputsEngine] = useState<Render3EngineId | null>(null)
 
@@ -354,7 +367,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
       const data = await res.json().catch(() => null)
       if (typeof data?.totalBalance === 'number') setCredits(data.totalBalance)
       if (!res.ok || !Array.isArray(data?.outputs)) throw new Error(data?.error ?? 'Não conseguimos gerar agora.')
-      setOutputs(data.outputs); setSelected(0); setShowOriginal(false); setView(null); setOutputsEngine(engine)
+      setOutputs(data.outputs); setSelected(0); setComparing(false); setView(null); setOutputsEngine(engine)
       if (data.failed > 0) setError(`${data.failed === 1 ? 'Uma das opções falhou' : 'Algumas opções falharam'}; devolvemos ${data.refunded} nodes.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não conseguimos gerar agora.')
@@ -369,7 +382,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
     if (busy) return
     track('cta_clicked', { cta: 'render_new', version: '3.0' })
     if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview)
-    setPreview(null); setInputUrl(null); setOutputs([]); setSelected(0); setShowOriginal(false); setView(null)
+    setPreview(null); setInputUrl(null); setOutputs([]); setSelected(0); setComparing(false); setView(null)
     setSurfaces([]); setSamples({}); setPickFor(null); setReadingOk(true); setError(null)
   }
 
@@ -382,8 +395,8 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
   const handleUpscale = async (target: Upscale3Target) => {
     const out = outputs[selected]
     if (!upscale || !out || busy) return
+    // Com a cortina aberta, trocar o tamanho segue comparando (print × ampliado).
     if (upscaled[out.url]?.[target]) {
-      setShowOriginal(false)
       setView(v => (v === target ? null : target))
       return
     }
@@ -392,7 +405,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
     if (!factor) return
     if (credits < upscale.nodes) { setError('Nodes insuficientes.'); return }
     track('cta_clicked', { cta: 'render_upscale', target, version: '3.0' })
-    setError(null); setShowOriginal(false); setUpscaling(target); setUpElapsed(0)
+    setError(null); setUpscaling(target); setUpElapsed(0)
     // O relógio começa no primeiro tique (Date.now fora do corpo do componente).
     let started = 0
     upTimer.current = setInterval(() => {
@@ -460,7 +473,17 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
     if (shown) downloadImage(shown.url, `render-${view!.toLowerCase()}`)
     else downloadImage(current.url)
   }
-  const stageImage = current && !showOriginal ? (shown?.url ?? current.url) : preview
+  const stageImage = current ? (shown?.url ?? current.url) : preview
+  // Cortina print × o que está na tela. A proporção é a do print (como no
+  // Renderizar clássico); até medir, a do render.
+  const compareOn = comparing && !!current && !!preview
+  const compareAspect = printDims && printDims.url === preview
+    ? printDims.width / printDims.height
+    : curDims ? curDims.width / curDims.height : 16 / 9
+  const toggleCompare = () => {
+    track('cta_clicked', { cta: 'render_compare', version: '3.0', open: !comparing })
+    setComparing(v => !v)
+  }
   const editHref = current
     ? `/app/editar?source=${encodeURIComponent(current.url)}&source_type=render${current.renderId ? `&source_id=${current.renderId}` : ''}`
     : null
@@ -711,12 +734,12 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
                 nodes={nodes}
                 engineName={q.name}
                 hasMaterials={surfaces.length > 0}
-                comparing={showOriginal}
+                comparing={comparing}
                 editHref={editHref}
                 upscaleHref={upscaleHref}
                 onUpload={() => { fileRef.current?.click(); guideEvent('onboarding_upload_opened') }}
                 onOpenPanel={openPanelFromGuide}
-                onCompare={() => { setShowOriginal(v => !v); guideEvent('onboarding_compare_toggled', { original: !showOriginal }) }}
+                onCompare={() => { setComparing(v => !v); guideEvent('onboarding_compare_toggled', { original: !comparing }) }}
                 onNext={(action: Render3GuideNext) => guideEvent('render_next_action', { action })}
                 onDismiss={closeGuide}
                 onAskNodi={guide.nodi ? askNodiFromGuide : undefined}
@@ -727,7 +750,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
           <div style={S.topbar}>
             <span style={S.pageTitle}>
               {current
-                ? (showOriginal ? 'ORIGINAL' : `${outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER'}${shown ? ` · ${view}` : ''}`)
+                ? `${compareOn ? 'PRINT × ' : ''}${outputs.length > 1 ? `OPÇÃO ${selected + 1}` : 'RENDER'}${shown ? ` · ${view}` : ''}`
                 : 'REFERÊNCIA'}
             </span>
             <span style={{ display: 'flex', gap: 14 }}>
@@ -737,12 +760,12 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
               {preview && !busy && (
                 <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>trocar imagem</button>
               )}
-              {shown && !showOriginal && !busy && (
+              {shown && !busy && (
                 <button type="button" style={S.linkBtn} onClick={() => setView(null)}>ver 2K</button>
               )}
-              {current && (
-                <button type="button" style={S.linkBtn} onClick={() => setShowOriginal(v => !v)}>
-                  {showOriginal ? 'ver render' : 'ver original'}
+              {current && preview && (
+                <button type="button" style={S.linkBtn} aria-pressed={compareOn} onClick={toggleCompare}>
+                  {compareOn ? 'fechar comparação' : 'comparar'}
                 </button>
               )}
               {current && (
@@ -753,8 +776,14 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
 
           {stageImage ? (
             <div style={S.frame}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={stageImage} alt={current && !showOriginal ? `${outputs.length > 1 ? `Render, opção ${selected + 1}` : 'Render'}${shown ? ` ampliado para ${view}` : ''}` : 'Imagem de referência'} style={S.img} />
+              {compareOn && current && preview ? (
+                <CompareSlider fit="parent" aspect={compareAspect}
+                  a={{ url: preview, label: 'Print' }}
+                  b={{ url: shown?.url ?? current.url, label: shown ? `Render ${view}` : 'Render' }} />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={stageImage} alt={current ? `${outputs.length > 1 ? `Render, opção ${selected + 1}` : 'Render'}${shown ? ` ampliado para ${view}` : ''}` : 'Imagem de referência'} style={S.img} />
+              )}
               {(loading || preparing) && (
                 <div style={S.overlay} role="status">{loading ? (q.options > 1 ? `Gerando ${q.options} opções…` : 'Gerando a imagem…') : 'Lendo o projeto…'}</div>
               )}
@@ -774,7 +803,7 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
             </button>
           )}
 
-          {shown && !showOriginal && (
+          {shown && (
             <span className="spn-hint" style={{ marginTop: 0 }}>
               {px(shown.width)} × {px(shown.height)} px · {view} · {shown.format === 'jpeg' ? 'JPG' : 'PNG'}
               {shown.bytes ? ` · ${fileSize(shown.bytes)}` : ''}
@@ -784,10 +813,10 @@ export default function Render3Client({ initialCredits, engines, defaultEngine, 
           {outputs.length > 1 && (
             <div style={S.thumbs} role="radiogroup" aria-label="Opções geradas">
               {outputs.map((o, i) => (
-                <button key={o.url} type="button" role="radio" aria-checked={i === selected && !showOriginal}
-                  style={{ ...S.optionBtn, ...(i === selected && !showOriginal ? S.optionOn : null) }}
+                <button key={o.url} type="button" role="radio" aria-checked={i === selected}
+                  style={{ ...S.optionBtn, ...(i === selected ? S.optionOn : null) }}
                   disabled={upscaling !== null}
-                  onClick={() => { setSelected(i); setShowOriginal(false); setView(null) }}>
+                  onClick={() => { setSelected(i); setView(null) }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={o.url} alt={`Opção ${i + 1}`} style={S.optionImg} />
                   <span>Opção {i + 1}</span>
