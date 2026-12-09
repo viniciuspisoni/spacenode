@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { uploadDirect } from '@/lib/storage/direct-upload-client'
-import CompareSlider from './CompareSlider'
+import CompareSlider from '@/components/app/CompareSlider'
 import { shrinkImageFile } from '@/lib/browser/shrink-image'
 
 const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp']
