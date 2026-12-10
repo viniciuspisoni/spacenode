@@ -23,6 +23,7 @@ export const MONTHLY_FREE_FIX_LIMIT: Record<string, number> = {
   essence: 10,   // spec: 'start'
   pro:     25,
   studio:  60,
+  motion:  60,   // spec: 'studio' — Motion é tudo do Studio + vídeo
   office:  80,
   beta:    20,
 }
@@ -39,6 +40,7 @@ export function specUserPlanFromPlanId(plan: string): UserPlan {
     case 'essence': return 'start'
     case 'pro':     return 'pro'
     case 'studio':  return 'studio'
+    case 'motion':  return 'studio'
     case 'office':  return 'beta'   // placeholder temporário — ver nota no topo
     default:        return FALLBACK_PLAN
   }

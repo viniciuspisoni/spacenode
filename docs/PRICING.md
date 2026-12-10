@@ -11,6 +11,25 @@ Estado: tabela e cobrança anual antecipada aprovadas por Vinícius. A configura
 
 O desconto é de 25% sobre doze mensalidades. Não arredondar o equivalente mensal nem usar a mensagem antiga de dois meses grátis. O total anual é cobrado antecipadamente e renova a cada 12 meses; não se trata de 12 parcelas. O anual inicial usa cartão. Pix Automático continua restrito ao mensal já validado.
 
+## Motion (aprovado em 09/12/2026)
+
+| Plano | Mensal | Total anual | Equivalente mensal no anual | Nodes/mês |
+|---|---:|---:|---:|---:|
+| Motion | R$999,00 | R$8.991,00 | R$749,25 | 8.000 |
+
+Quarto plano da vitrine, para produção audiovisual. Cumulativo: tudo do Studio (5 assentos, cota por membro, link do cliente com senha, white-label). Prêmio de indicação: 1.600 nodes (20% dos nodes, a razão do Studio).
+
+**Régua do preço:** margem bruta de pelo menos 70% também no anual, no pior caso (todos os nodes gastos em vídeo ao teto de custo do 3.0, US$ 0,005176 por node a R$ 5,40). Com o desconto de 25%, isso exige pelo menos R$ 0,0932 por node no anual. O Studio já está nesse ponto (R$ 0,0936, 70%), então o Motion tem o mesmo preço por node do Studio, sem desconto por volume. Margem no pior caso: 78% no mensal, 70% no anual.
+
+**Lançamento (nesta ordem):**
+
+1. Aplicar `supabase/migrations/20261209120000_plano_motion.sql` em produção (aceita `motion` em `profiles.plan`, o pacote de 1.600 e o prêmio na `grant_referral_nodes`).
+2. Rodar `node scripts/stripe-add-motion-price.mjs` com a chave de teste, depois com a de live, e configurar `STRIPE_PRICE_ID_MOTION_MONTHLY_V202610` e `STRIPE_PRICE_ID_MOTION_ANNUAL_V202610` no Vercel. O Asaas lê o valor do catálogo e não precisa de preço cadastrado.
+3. Ligar `NEXT_PUBLIC_MOTION_PLAN_ENABLED=1` no Vercel e reconstruir (a flag é avaliada no build). Sem ela o Motion não aparece em vitrine, Nodi nem Termos, e o checkout recusa o plano.
+4. Atualizar a data dos Termos no mesmo deploy: a flag acrescenta o prêmio do Motion ao texto de indicações.
+
+Desligar a flag depois não tira nada de quem já assina: renovação no Stripe, confirmação do Asaas e os recursos do plano leem o catálogo, não a flag.
+
 ## Assinaturas existentes
 
 Manter o Price ID e o valor contratados enquanto a assinatura permanecer ativa. Não executar migração de assinaturas ou atualização em lote de subscription items. Uma nova contratação após encerramento usa a tabela vigente. Starter e Office continuam legados e fora de venda.

@@ -13,6 +13,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalShell, LegalSection, P, UL, LI, Callout, Strong } from '@/components/legal/LegalShell'
 import { LEGAL_CNPJ, LEGAL_NAME, SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_WHATSAPP_URL } from '@/lib/support'
+import { MOTION_PLAN_ENABLED } from '@/lib/plans'
 import {
   EXTRA_NODES_VALIDITY_MONTHS,
   EXTRA_NODES_VALIDITY_MONTHS_WRITTEN,
@@ -145,8 +146,11 @@ export default function TermosPage() {
           </LI>
           <LI>
             No programa de indicações, quem compartilha seu link recebe <Strong>200 nodes</Strong> quando
-            um indicado no Essence paga, <Strong>400 nodes</Strong> no Pro ou <Strong>800 nodes</Strong> no
-            Studio. O mesmo prêmio é concedido a cada renovação efetivamente paga pelo indicado, uma vez
+            um indicado no Essence paga, <Strong>400 nodes</Strong> no Pro
+            {MOTION_PLAN_ENABLED
+              ? <>, <Strong>800 nodes</Strong> no Studio ou <Strong>1.600 nodes</Strong> no Motion.</>
+              : <> ou <Strong>800 nodes</Strong> no Studio.</>}{' '}
+            O mesmo prêmio é concedido a cada renovação efetivamente paga pelo indicado, uma vez
             por ciclo. Cadastro sem pagamento, parcelas não pagas, trocas de plano proporcionais e ciclos
             posteriores ao encerramento da assinatura não geram prêmio. Nodes de indicação são para uso
             na Plataforma e não podem ser convertidos em dinheiro.

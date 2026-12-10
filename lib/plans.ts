@@ -6,11 +6,12 @@
 // NEXT_PUBLIC_). getStripePriceId() resolve o ID dinamicamente em
 // rotas de servidor.
 
-export type PlanId       = 'free' | 'starter' | 'essence' | 'pro' | 'studio' | 'office'
+export type PlanId       = 'free' | 'starter' | 'essence' | 'pro' | 'studio' | 'motion' | 'office'
 export type PaidPlanId   = Exclude<PlanId, 'free'>
 /**
  * Planos que aceitam NOVAS assinaturas — 'office' virou legado em 2026-08-31,
  * 'starter' virou legado em 2026-09-12 (substituído por 'essence' na vitrine).
+ * 'motion' só entra na vitrine com MOTION_PLAN_ENABLED.
  */
 export type SellablePlanId = Exclude<PaidPlanId, 'office' | 'starter'>
 export type BillingCycle = 'monthly' | 'annual'
@@ -19,6 +20,14 @@ export type BillingCycle = 'monthly' | 'annual'
 export const ANNUAL_BILLING_ENABLED = process.env.NEXT_PUBLIC_ANNUAL_BILLING_ENABLED === '1'
 export const ANNUAL_DISCOUNT_PERCENT = 25
 export const PRICING_VERSION = '202610'
+
+/**
+ * Plano Motion, para produção audiovisual (dono, 09/12/2026). Fica fora da
+ * vitrine e do checkout até ligar esta flag, o que pede os preços no Stripe
+ * e a migration do plano aplicada. Desligar depois NÃO tira nada de quem já
+ * assina: renovação, gates e webhook leem o catálogo, não a flag.
+ */
+export const MOTION_PLAN_ENABLED = process.env.NEXT_PUBLIC_MOTION_PLAN_ENABLED === '1'
 
 /**
  * Nodes grátis do cadastro. Quem concede de fato é o DEFAULT de
@@ -103,6 +112,23 @@ export const PLANS: Plan[] = [
     seats:              5,
   },
   {
+    // Produção audiovisual (dono, 09/12/2026). Mesmo preço por node do Studio
+    // de propósito: a régua do dono é margem bruta ≥ 70% também no anual, no
+    // pior caso (todos os nodes em vídeo ao teto de custo do 3.0), e com 25%
+    // de desconto isso pede R$ 0,0932/node no anual — onde o Studio já está.
+    // Cumulativo: tudo do Studio. Na vitrine só com MOTION_PLAN_ENABLED.
+    id:                 'motion',
+    name:               'Motion',
+    monthlyPrice:       999,
+    annualMonthlyPrice: 749.25,
+    annualTotal:        8991,
+    nodes:              8000,
+    description:        'Produção audiovisual com volume e equipe',
+    recommended:        false,
+    cta:                'Começar com Motion',
+    seats:              5,
+  },
+  {
     id:                 'office',
     name:               'Office',
     monthlyPrice:       699,
@@ -118,9 +144,9 @@ export const PLANS: Plan[] = [
 
 /** Vitrine: só planos que aceitam novas assinaturas (landing e /app/billing).
  *  O predicate estreita o id — invariante: todo plano legado tem `legacy: true`
- *  (Office e, desde 2026-09-12, Starter). */
+ *  (Office e, desde 2026-09-12, Starter). O Motion só com a flag ligada. */
 export const SELLABLE_PLANS = PLANS.filter(
-  (p): p is Plan & { id: SellablePlanId } => !p.legacy
+  (p): p is Plan & { id: SellablePlanId } => !p.legacy && (p.id !== 'motion' || MOTION_PLAN_ENABLED)
 )
 
 export function getPlanById(id: PlanId): Plan | undefined {
@@ -130,23 +156,33 @@ export function getPlanById(id: PlanId): Plan | undefined {
 export function isPaidPlanId(value: unknown): value is PaidPlanId {
   return (
     value === 'starter' || value === 'essence' || value === 'pro' ||
-    value === 'studio'  || value === 'office'
+    value === 'studio'  || value === 'motion'  || value === 'office'
   )
+}
+
+/**
+ * Plano não legado do catálogo, com ou sem a flag do Motion. Para o que já foi
+ * vendido: confirmar o pagamento de um checkout aberto e achar o Price ID das
+ * renovações. Um Pix pago nunca pode ficar sem nodes porque a flag mudou.
+ */
+export function isCatalogSellablePlanId(value: unknown): value is SellablePlanId {
+  return value === 'essence' || value === 'pro' || value === 'studio' || value === 'motion'
 }
 
 /**
  * Aceita novas assinaturas? ('office' e 'starter' são pagos mas legados —
  * só renovam/trocam, não vendem. Quem sai de um plano legado não pode
- * recontratá-lo: ele nunca mais aparece como opção de compra.)
+ * recontratá-lo: ele nunca mais aparece como opção de compra.) O Motion só
+ * vende com MOTION_PLAN_ENABLED.
  */
 export function isSellablePlanId(value: unknown): value is SellablePlanId {
-  return value === 'essence' || value === 'pro' || value === 'studio'
+  return isCatalogSellablePlanId(value) && (value !== 'motion' || MOTION_PLAN_ENABLED)
 }
 
 /**
  * Sugere o menor plano VENDÁVEL cujo limite de nodes cobre a necessidade.
- * Nunca sugere legado (Office): acima do Studio a resposta é Studio +
- * Nodes extras, ou conversa com o suporte.
+ * Nunca sugere legado (Office): acima do maior plano da vitrine a resposta é
+ * ele + Nodes extras, ou conversa com o suporte.
  */
 export function recommendPlan(nodesNeeded: number): Plan {
   return SELLABLE_PLANS.find(p => p.nodes >= nodesNeeded) ?? SELLABLE_PLANS[SELLABLE_PLANS.length - 1]
@@ -175,7 +211,7 @@ export function hasTeamModule(planId: string | null | undefined): boolean {
  * ser acima do Pro.
  */
 export function hasClientLinkControls(planId: string | null | undefined): boolean {
-  return planId === 'pro' || planId === 'studio' || planId === 'office'
+  return planId === 'pro' || planId === 'studio' || planId === 'motion' || planId === 'office'
 }
 
 /**
@@ -184,12 +220,12 @@ export function hasClientLinkControls(planId: string | null | undefined): boolea
  * público — quem desce de plano volta a mostrar a atribuição.
  */
 export function hasWhiteLabel(planId: string | null | undefined): boolean {
-  return planId === 'pro' || planId === 'studio' || planId === 'office'
+  return planId === 'pro' || planId === 'studio' || planId === 'motion' || planId === 'office'
 }
 
-/** Cota mensal de nodes por membro da Equipe (Studio; Office legado mantém). */
+/** Cota mensal de nodes por membro da Equipe (Studio e Motion; Office legado mantém). */
 export function hasMemberQuotas(planId: string | null | undefined): boolean {
-  return planId === 'studio' || planId === 'office'
+  return planId === 'studio' || planId === 'motion' || planId === 'office'
 }
 
 /**
@@ -200,7 +236,9 @@ export function getStripePriceId(planId: PaidPlanId, billing: BillingCycle): str
   const key = `STRIPE_PRICE_ID_${planId.toUpperCase()}_${billing.toUpperCase()}`
   // IDs versionados são exclusivos de novas compras. Nunca substituir os IDs
   // originais: eles continuam resolvendo as renovações dos clientes atuais.
-  return process.env[isSellablePlanId(planId) ? `${key}_V${PRICING_VERSION}` : key]
+  // Catálogo, não a flag: as renovações do Motion seguem achando o preço
+  // versionado mesmo se a vitrine dele for desligada.
+  return process.env[isCatalogSellablePlanId(planId) ? `${key}_V${PRICING_VERSION}` : key]
 }
 
 /**
