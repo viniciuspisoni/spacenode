@@ -12,7 +12,7 @@
 
 import { timingSafeEqual } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getPlanById, isSellablePlanId } from '@/lib/plans'
+import { getPlanById, isCatalogSellablePlanId } from '@/lib/plans'
 import {
   extraNodesExpiry,
   graceDeadline,
@@ -182,7 +182,9 @@ async function handlePaid(deps: ProcessDeps, payment: AsaasPayment): Promise<Pro
   }
 
   // ── Plano anual ────────────────────────────────────────────────────────
-  if (!isSellablePlanId(row.plan_id)) {
+  // Catálogo, não a vitrine: o checkout já foi aberto e pago; a flag do Motion
+  // mudar no meio não pode deixar o Pix sem nodes.
+  if (!isCatalogSellablePlanId(row.plan_id)) {
     console.error(`[asaas webhook] checkout ${row.id} com plano inválido: ${row.plan_id}`)
     return ok('plano inválido')
   }

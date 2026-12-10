@@ -8,6 +8,7 @@ import { ANNUAL_BILLING_ENABLED, ANNUAL_DISCOUNT_PERCENT, FREE_SIGNUP_NODES, SEL
 import { planSignupPath } from '@/lib/analytics/attribution'
 import { NODES_ROLLOVER_COPY_LANDING } from '@/lib/billing/nodes'
 import { RENDER3_ENGINES } from '@/lib/render3/config'
+import { animar3Nodes } from '@/lib/animar3/engines'
 import { track } from '@/lib/analytics/client'
 import LpViewPing from '@/components/marketing/LpViewPing'
 import styles from './Lp3.module.css'
@@ -20,6 +21,12 @@ const SIGNUP = '/login?mode=signup&next=%2Fapp%2Fgenerate'
 // catálogo (lib/render3/config.ts) para a LP nunca divergir da tela.
 const RIGEL_NODES = RENDER3_ENGINES.rigel.nodes
 const rendersFor = (nodes: number) => Math.floor(nodes / RIGEL_NODES).toLocaleString('pt-BR')
+
+// O Motion é o plano de vídeo: a estimativa dele é em vídeos de 5 s no
+// Polaris 3.0 (o motor padrão do Animar 3.0), também lida do catálogo.
+const POLARIS_5S_NODES = animar3Nodes('polaris', '5')
+const videosFor = (nodes: number) => Math.floor(nodes / POLARIS_5S_NODES).toLocaleString('pt-BR')
+const HAS_MOTION = SELLABLE_PLANS.some(p => p.id === 'motion')
 
 // Só números que o 3.0 entrega (dono, 03/12/2026). Os motores do 3.0 saem em 2K e o tempo
 // deles ainda não foi medido em produção: o "~30 s" e o "4K" eram dos motores clássicos.
@@ -644,7 +651,9 @@ function Plans() {
             </div>
             <div className={styles.planNodes}>
               {plan.nodes.toLocaleString('pt-BR')} <small>nodes/mês</small>
-              <span>≈ {rendersFor(plan.nodes)} renders no Rigel 3.0</span>
+              {plan.id === 'motion'
+                ? <span>≈ {videosFor(plan.nodes)} vídeos no Polaris 3.0</span>
+                : <span>≈ {rendersFor(plan.nodes)} renders no Rigel 3.0</span>}
             </div>
             <div className={styles.planPrice}>
               {annual && <s>{brl(plan.monthlyPrice)}</s>}
@@ -656,7 +665,7 @@ function Plans() {
         ))}
       </ul>
       <p className={styles.fineprint}>
-        Estimativa com o Rigel 3.0: {RIGEL_NODES} nodes por render em 2K. Outros motores e recursos (editar, ampliar, animar) consomem quantidades diferentes. Os {FREE_SIGNUP_NODES} nodes grátis dão ≈ {rendersFor(FREE_SIGNUP_NODES)} renders.
+        Estimativa com o Rigel 3.0: {RIGEL_NODES} nodes por render em 2K.{HAS_MOTION && <> No Motion, em vídeos de 5 s no Polaris 3.0: {POLARIS_5S_NODES} nodes cada.</>} Outros motores e recursos (editar, ampliar, animar) consomem quantidades diferentes. Os {FREE_SIGNUP_NODES} nodes grátis dão ≈ {rendersFor(FREE_SIGNUP_NODES)} renders.
       </p>
       <p className={styles.fineprint}>{NODES_ROLLOVER_COPY_LANDING}</p>
     </section>

@@ -30,8 +30,9 @@ const PLANS = {
   essence: { name: 'Essence', annualTotal: 1341 },
   pro:     { name: 'Pro',     annualTotal: 2691 },
   studio:  { name: 'Studio',  annualTotal: 4491 },
+  motion:  { name: 'Motion',  annualTotal: 8991 },
 }
-const MONTHLY = { essence: 149, pro: 299, studio: 499 }
+const MONTHLY = { essence: 149, pro: 299, studio: 499, motion: 999 }
 
 // Cartão fictício de aprovação usado nos exemplos do Asaas; o sandbox aceita
 // qualquer número válido com validade futura.
@@ -108,7 +109,7 @@ function args() {
 function plan(flags) {
   const id = String(flags.plan ?? 'pro')
   const p = PLANS[id]
-  if (!p) { console.error(`Plano desconhecido: ${id} (essence, pro, studio)`); process.exit(1) }
+  if (!p) { console.error(`Plano desconhecido: ${id} (essence, pro, studio, motion)`); process.exit(1) }
   return { id, ...p }
 }
 
