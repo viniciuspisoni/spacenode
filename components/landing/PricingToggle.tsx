@@ -91,6 +91,17 @@ const PLAN_DISPLAY: Record<SellablePlanId, PlanDisplay> = {
       { label: 'Suporte prioritário', gain: true },
     ],
   },
+  // Componente da landing antiga, sem uso desde a LP 3.0; a entrada existe
+  // porque o Record exige todo plano vendável. Sem promessa que ainda não
+  // está no ar (a vinheta com a marca vem depois).
+  motion: {
+    rendersHD: 533, renders2K: 400, renders4K: 200,
+    meterPct: 100, featured: false, badge: '',
+    features: [
+      { label: 'Tudo do Studio' },
+      { label: 'Volume para produção de vídeo', gain: true },
+    ],
+  },
 }
 
 // Check neutro, não verde: o item da lista é FATO ("Tecnologias de IA

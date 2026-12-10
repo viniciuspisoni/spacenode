@@ -8,8 +8,10 @@ export function referralId(value: string | null | undefined): string | null {
   return value && UUID.test(value) ? value.toLowerCase() : null
 }
 
+/** Espelho de grant_referral_nodes (SQL). Motion: 20% dos nodes, a mesma
+ *  razão do Studio (migration 20261209120000_plano_motion). */
 export function referralReward(plan: string): number {
-  return { essence: 200, pro: 400, studio: 800 }[plan as 'essence' | 'pro' | 'studio'] ?? 0
+  return { essence: 200, pro: 400, studio: 800, motion: 1600 }[plan as 'essence' | 'pro' | 'studio' | 'motion'] ?? 0
 }
 
 /** Google cria a conta durante o login, sem metadata de signup. Só associa
