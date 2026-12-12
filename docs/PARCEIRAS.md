@@ -21,6 +21,12 @@ nodes extras comprados (proposta da regra de dezembro/2026, à espera do OK do
 dono — `referralNodesExpiry` em `lib/billing/nodes.ts`); os de antes seguem
 sem prazo de validade.
 
+Indicações anteriores à criação do link podem ser vinculadas manualmente.
+Quando houver um acordo de prêmio para um plano legado, o valor fica em
+`referrals.reward_override_nodes` apenas naquele vínculo. A mesma rotina do
+webhook concede o prêmio uma vez por fatura de assinatura efetivamente paga.
+O ID da fatura também serve para creditar retroativamente sem duplicar Nodes.
+
 ## Implementação
 
 - `referrals` guarda um único indicador por conta indicada. O trigger captura
