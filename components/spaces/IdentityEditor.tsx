@@ -1,37 +1,36 @@
 'use client'
 
-// Identidade do escritório — layout SpaceNode 3.0 (dez/2026).
+// Identidade do escritório — SpaceNode 3.0 (dez/2026).
 //
-// No molde do Renderizar/Ampliar 3.0: painel de vidro à esquerda com os
-// campos e o dock do "Salvar" colado embaixo; palco à direita com a prévia do
-// link do cliente, que é onde a identidade aparece por inteiro.
+// Na identidade do 3.0, como o Blocos 3D 3.0 e a Equipe 3.0
+// (IdentityEditor.module.css): preto/off-white, Geist 600, eyebrow, hairline,
+// pílula. Sem vidro. Título grande que acompanha o preenchimento; palco à
+// esquerda com a prévia do link do cliente (computador/celular) e "Onde
+// aparece"; painel numerado à direita: 01 Logo, 02 O escritório, 03 Contato,
+// 04 Cor de acento, 05 Rodapé, e o salvar.
 //
-// O que mudou para quem usa (ver docs/SPACENODE-3.0-IDENTIDADE.md):
-//   • a prévia mostra o link inteiro — cabeçalho, título com a cor de acento
-//     e rodapé com site/Instagram, mensagem e atribuição — não só o cabeçalho
+// Para o usuário (ver docs/SPACENODE-3.0-IDENTIDADE.md):
+//   • prévia do link inteiro — cabeçalho, título com a cor, rodapé com
+//     site/Instagram, mensagem e atribuição
 //   • cor própria do escritório (seletor + #hex), além das sugestões
 //   • logo por clique ou arrastando o arquivo
-//   • erro aparece no campo, com as mesmas regras do servidor
+//   • erro no próprio campo, com as mesmas regras do servidor
 //     (lib/spaces/identity-form)
-//   • "Salvar" só acende com alteração; aviso ao sair com algo não salvo;
-//     "Desfazer" volta ao que está salvo
-//   • "Onde aparece": link do cliente/Pack por inteiro, Prancha e Moodboard
-//     com o nome do escritório
+//   • "Salvar" só acende com alteração; desfazer; aviso ao sair sem salvar
 //
-// A prévia continua CLARA de propósito: simula um artefato que o cliente vê,
-// e que não segue o tema da interface.
+// O papel da prévia continua CLARO nos dois temas: simula o que o cliente vê.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { ArchitectIdentity, AccentColorMode } from '@/lib/spaces/types'
 import type { PlanId } from '@/lib/plans'
-import { Segmented } from '@/components/app/glass'
 import { DEFAULT_ACCENT } from '@/lib/spaces/identity'
 import { LOGO_FORMATS_LABEL, LOGO_MAX_BYTES, LOGO_MIME_TYPES } from '@/lib/spaces/logo-upload'
 import {
   IDENTITY_LIMITS, normalizeHex, normalizeIdentityText, parseSocialLink,
   type IdentityField,
 } from '@/lib/spaces/identity-form'
+import st from './IdentityEditor.module.css'
 
 const ACCENT_PRESETS = ['#bdc2c8', '#2a4877', '#a33d3d', '#ba7517', '#5b5b5b', '#c2865b', '#1d9e75']
 
@@ -81,6 +80,7 @@ export function IdentityEditor({ initialIdentity, planName, whiteLabelAllowed }:
   const [logoBlob, setLogoBlob]   = useState<string | null>(null)
   const [logoRemoved, setLogoRemoved] = useState(false)
   const [dragging, setDragging]   = useState(false)
+  const [device, setDevice]       = useState<'desk' | 'phone'>('desk')
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   const [hexInput, setHexInput] = useState(draft.accentFixed)
@@ -214,250 +214,304 @@ export function IdentityEditor({ initialIdentity, planName, whiteLabelAllowed }:
   const accent = draft.accentMode === 'fixed' ? draft.accentFixed : DEFAULT_ACCENT
   const showAttribution = !(draft.whiteLabel && whiteLabelAllowed)
   const emailOk = !!draft.email.trim() && !check.errors.email
+  const officeName = draft.name.trim()
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+
+  // Título grande que acompanha o preenchimento (como o Blocos 3D).
+  const titleMain = officeName ? `${officeName}.` : 'Sua marca nas apresentações.'
+  const titleSub = doneCount === steps.length
+    ? 'Identidade completa.'
+    : doneCount === 0 ? 'Comece pelo logo e pelo nome.' : `${doneCount} de ${steps.length} preenchidos.`
+
+  const sectionDone = {
+    logo:    !!logoPreview,
+    office:  !!officeName,
+    contact: emailOk || !!social,
+  }
+
+  const dropHandlers = {
+    onDragOver:  (e: React.DragEvent) => { e.preventDefault(); setDragging(true) },
+    onDragLeave: () => setDragging(false),
+    onDrop:      (e: React.DragEvent) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files?.[0]) },
+  }
+
+  const touch = (f: IdentityField) => () => setTouched(t => ({ ...t, [f]: true }))
 
   return (
-    <div className="spn-tool spn-render-workspace spn-identity">
-      {/* ── Painel ─────────────────────────────────────────────── */}
-      <div className="spn-tool-panel spn-glass">
-        <div className="spn-render-controls">
-          <div className="spn-tool-panel-body" style={S.panelBody}>
-            <div style={S.topbar}>
-              <h1 style={S.pageTitle}>Identidade</h1>
-              <span style={S.progress} title={missing.length ? `Falta: ${missing.join(', ')}` : 'Identidade completa'}>
-                {doneCount} de {steps.length}
-              </span>
+    <div className={st.page}>
+      <div className={st.wrap}>
+        <header className={`${st.section} ${st.hero}`}>
+          <div className={st.heroTop}>
+            <p className={st.eyebrow}>Identidade</p>
+            <div className={st.heroLinks}>
+              <Link href="/app/spaces" className={st.linkCta}>Meus Spaces</Link>
+              <Link href="/app/billing" className={st.badge}>
+                <span className={st.dot} aria-hidden="true" />
+                Plano <b>{planName}</b>
+              </Link>
             </div>
-            <p className="spn-hint" style={{ marginTop: -6 }}>
-              Sua marca nas apresentações: link do cliente, Pack, Prancha e Moodboard.
-            </p>
+          </div>
+          <h1 className={st.title}>
+            {titleMain}
+            <span>{titleSub}</span>
+          </h1>
+        </header>
 
-            {/* Logo */}
-            <div className="spn-field" style={S.field}>
-              <span className="spn-field-label">Logo</span>
-              <input ref={fileRef} type="file" accept={LOGO_MIME_TYPES.join(',')} style={{ display: 'none' }}
+        <section className={`${st.section} ${st.work}`} aria-label="Identidade do escritório">
+          {/* ── Palco: prévia do link do cliente ── */}
+          <div className={st.stage}>
+            <div className={st.stageBar}>
+              <p className={st.eyebrow}>Prévia · link do cliente</p>
+              <div className={st.tabs} role="group" aria-label="Tela da prévia">
+                <button type="button" className={st.tab} aria-pressed={device === 'desk'} onClick={() => setDevice('desk')}>
+                  Computador
+                </button>
+                <button type="button" className={st.tab} aria-pressed={device === 'phone'} onClick={() => setDevice('phone')}>
+                  Celular
+                </button>
+              </div>
+            </div>
+
+            <div className={st.stageBox}>
+              <article className={`${st.paper} ${device === 'desk' ? st.paperDesk : st.paperPhone}`}
+                aria-label="Prévia do link do cliente">
+                <header className={st.pHeader} style={{ borderBottomColor: accent }}>
+                  <div className={st.pBrand}>
+                    {logoPreview
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={logoPreview} alt="" className={st.pLogo} />
+                      : <span className={st.pMark} style={{ background: accent }} />}
+                    <div style={{ minWidth: 0 }}>
+                      <div className={`${st.pName} ${officeName ? '' : st.pPlaceholder}`}>
+                        {officeName || 'Nome do escritório'}
+                      </div>
+                      {draft.subtitle.trim() && <div className={st.pMuted}>{draft.subtitle.trim()}</div>}
+                    </div>
+                  </div>
+                  {emailOk && <span className={st.pEmail}>{draft.email.trim().toLowerCase()}</span>}
+                </header>
+
+                <div className={st.pKicker}>Apresentação para cliente</div>
+                <div className={st.pTitle}>Residência Jardins</div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/demo-render.jpg" alt="" className={st.pHero} />
+                <div className={st.pSection}>
+                  <span className={st.pBar} style={{ background: accent }} />
+                  Iluminação
+                </div>
+                <div className={st.pGrid}>
+                  {[0, 1, 2].map(i => <span key={i} className={st.pThumb} />)}
+                </div>
+
+                <footer className={st.pFooter}>
+                  <div style={{ minWidth: 0 }}>
+                    <span className={officeName ? '' : st.pPlaceholder}>{officeName || 'Nome do escritório'}</span>
+                    {social && <><span className={st.pSep} aria-hidden="true">·</span>{social.label}</>}
+                    {draft.footer.trim() && <div className={st.pMuted}>{draft.footer.trim()}</div>}
+                  </div>
+                  {showAttribution && <span className={st.pAttr}>criado com spacenode</span>}
+                </footer>
+              </article>
+            </div>
+
+          </div>
+
+          {/* ── Painel ── */}
+          <aside className={st.panel}>
+            <div className={st.block}>
+              <div className={st.blockHead}>
+                <span className={`${st.blockN} ${sectionDone.logo ? st.blockDone : ''}`}>{pad2(1)}</span>
+                <h2 className={st.h2}>Logo</h2>
+              </div>
+              <input ref={fileRef} type="file" accept={LOGO_MIME_TYPES.join(',')} hidden
                 onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
-              <div
-                className="spn-glass spn-glass--raised"
-                style={{ ...S.logoBox, ...(dragging ? S.logoBoxOn : null) }}
-                onDragOver={e => { e.preventDefault(); setDragging(true) }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={e => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files?.[0]) }}
-              >
-                <button type="button" style={S.logoThumb} onClick={() => fileRef.current?.click()}
+              <div className={st.logoRow} {...dropHandlers}>
+                <button type="button"
+                  className={`${st.logoBtn} ${logoPreview ? st.logoFull : ''} ${dragging ? st.logoOn : ''}`}
+                  onClick={() => fileRef.current?.click()}
                   aria-label={logoPreview ? 'Trocar logo' : 'Enviar logo'}>
                   {logoPreview
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={logoPreview} alt="" style={S.logoImg} />
-                    : <span style={{ fontSize: 22, color: '#86868b', lineHeight: 1 }} aria-hidden>+</span>}
+                    ? <img src={logoPreview} alt="" />
+                    : <span aria-hidden="true">+</span>}
                 </button>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                    {logoPreview ? (logoFile ? logoFile.name : 'Logo do escritório') : 'Arraste o arquivo ou clique'}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 2 }}>
-                    {LOGO_FORMATS_LABEL} até 2 MB · fundo transparente fica melhor
-                  </div>
-                  <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                    <button type="button" style={S.linkBtn} onClick={() => fileRef.current?.click()}>
-                      {logoPreview ? 'trocar' : 'escolher arquivo'}
-                    </button>
-                    {logoPreview && (
-                      <button type="button" style={{ ...S.linkBtn, color: 'var(--color-error)' }} onClick={removeLogo}>
-                        remover
-                      </button>
-                    )}
-                  </div>
+                <div className={st.logoText}>
+                  <b>{logoPreview ? (logoFile ? logoFile.name : 'Logo do escritório') : 'Arraste aqui ou clique.'}</b>
+                  <span>{LOGO_FORMATS_LABEL} até 2 MB. Fundo transparente fica melhor.</span>
+                  {logoPreview && (
+                    <div className={st.logoActions}>
+                      <button type="button" className={st.linkCta} onClick={() => fileRef.current?.click()}>Trocar</button>
+                      <button type="button" className={`${st.linkCta} ${st.linkDanger}`} onClick={removeLogo}>Remover</button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            <TextField id="idn-name" label="Nome do escritório" required value={draft.name}
-              max={IDENTITY_LIMITS.name} error={fieldError('name')}
-              onChange={v => set('name', v)} onBlur={() => setTouched(t => ({ ...t, name: true }))}
-              placeholder="Ex.: Studio Pisoni Arquitetura" />
+            <div className={st.block}>
+              <div className={st.blockHead}>
+                <span className={`${st.blockN} ${sectionDone.office ? st.blockDone : ''}`}>{pad2(2)}</span>
+                <h2 className={st.h2}>O escritório</h2>
+              </div>
+              <TextField id="idn-name" label="Nome" required value={draft.name}
+                max={IDENTITY_LIMITS.name} error={fieldError('name')}
+                onChange={v => set('name', v)} onBlur={touch('name')}
+                placeholder="Ex.: Studio Pisoni Arquitetura" />
+              <TextField id="idn-sub" label="Subtítulo" value={draft.subtitle}
+                max={IDENTITY_LIMITS.subtitle} error={fieldError('subtitle')}
+                onChange={v => set('subtitle', v)} onBlur={touch('subtitle')}
+                placeholder="Ex.: arquitetura · interiores · paisagem" />
+            </div>
 
-            <TextField id="idn-sub" label="Subtítulo" value={draft.subtitle}
-              max={IDENTITY_LIMITS.subtitle} error={fieldError('subtitle')}
-              onChange={v => set('subtitle', v)} onBlur={() => setTouched(t => ({ ...t, subtitle: true }))}
-              placeholder="Ex.: arquitetura · interiores · paisagem" />
+            <div className={st.block}>
+              <div className={st.blockHead}>
+                <span className={`${st.blockN} ${sectionDone.contact ? st.blockDone : ''}`}>{pad2(3)}</span>
+                <h2 className={st.h2}>Contato</h2>
+              </div>
+              <TextField id="idn-email" label="E-mail" type="email" value={draft.email}
+                max={IDENTITY_LIMITS.email} error={fieldError('email')}
+                onChange={v => set('email', v)} onBlur={touch('email')}
+                placeholder="contato@escritorio.com"
+                hint="O cliente clica e já abre um e-mail para você." />
+              <TextField id="idn-social" label="Site ou Instagram" value={draft.social}
+                max={IDENTITY_LIMITS.social} error={fieldError('social')}
+                onChange={v => set('social', v)} onBlur={touch('social')}
+                placeholder="@perfil ou escritorio.com.br"
+                hint={social ? `No link aparece como ${social.label}.` : 'Aparece no rodapé do link do cliente.'} />
+            </div>
 
-            <TextField id="idn-email" label="E-mail de contato" type="email" value={draft.email}
-              max={IDENTITY_LIMITS.email} error={fieldError('email')}
-              onChange={v => set('email', v)} onBlur={() => setTouched(t => ({ ...t, email: true }))}
-              placeholder="contato@escritorio.com"
-              hint="O cliente clica e já abre um e-mail para você." />
-
-            <TextField id="idn-social" label="Site ou Instagram" value={draft.social}
-              max={IDENTITY_LIMITS.social} error={fieldError('social')}
-              onChange={v => set('social', v)} onBlur={() => setTouched(t => ({ ...t, social: true }))}
-              placeholder="@perfil ou escritorio.com.br"
-              hint={social ? `No link aparece como ${social.label}.` : 'Aparece no rodapé do link do cliente.'} />
-
-            {/* Cor de acento */}
-            <div className="spn-field" style={S.field}>
-              <span className="spn-field-label">Cor de acento</span>
-              <Segmented
-                label="Cor de acento"
-                value={draft.accentMode}
-                onChange={v => set('accentMode', v)}
-                items={[
-                  { value: 'derived_from_dna', label: 'Do projeto' },
-                  { value: 'fixed', label: 'Do escritório' },
-                ]}
-              />
+            <div className={st.block}>
+              <div className={st.blockHead}>
+                <span className={st.blockN}>{pad2(4)}</span>
+                <h2 className={st.h2}>Cor de acento</h2>
+              </div>
+              <div className={st.tabs} role="group" aria-label="Cor de acento">
+                <button type="button" className={st.tab} aria-pressed={draft.accentMode === 'derived_from_dna'}
+                  onClick={() => set('accentMode', 'derived_from_dna')}>
+                  Do projeto
+                </button>
+                <button type="button" className={st.tab} aria-pressed={draft.accentMode === 'fixed'}
+                  onClick={() => set('accentMode', 'fixed')}>
+                  Do escritório
+                </button>
+              </div>
               {draft.accentMode === 'derived_from_dna' ? (
-                <p className="spn-hint">
+                <p className={st.hint}>
                   Cada projeto ganha a cor que mais se destaca na própria paleta. A prévia usa um cinza neutro.
                 </p>
               ) : (
-                <div style={{ marginTop: 10 }}>
-                  <div style={S.swatches} role="radiogroup" aria-label="Sugestões de cor">
+                <>
+                  <div className={st.swatches} role="radiogroup" aria-label="Sugestões de cor">
                     {ACCENT_PRESETS.map(c => (
                       <button key={c} type="button" role="radio" aria-checked={draft.accentFixed === c}
                         title={c} aria-label={c} onClick={() => pickAccent(c)}
-                        style={{ ...S.swatch, background: c, ...(draft.accentFixed === c ? S.swatchOn : null) }} />
+                        className={`${st.swatch} ${draft.accentFixed === c ? st.swatchOn : ''}`}
+                        style={{ background: c }} />
                     ))}
-                    <label title="Escolher outra cor" style={{ ...S.swatch, ...S.swatchCustom,
-                      ...(ACCENT_PRESETS.includes(draft.accentFixed) ? null : { ...S.swatchOn, background: draft.accentFixed }) }}>
+                    <label title="Escolher outra cor"
+                      className={`${st.swatch} ${st.swatchCustom} ${ACCENT_PRESETS.includes(draft.accentFixed) ? '' : st.swatchOn}`}>
                       <input type="color" value={draft.accentFixed} aria-label="Escolher outra cor"
-                        onChange={e => pickAccent(e.target.value.toLowerCase())} style={S.colorInput} />
-                      {ACCENT_PRESETS.includes(draft.accentFixed) && <span aria-hidden>+</span>}
+                        onChange={e => pickAccent(e.target.value.toLowerCase())} className={st.colorInput} />
+                      <span aria-hidden="true">+</span>
                     </label>
                   </div>
-                  <input
-                    className="spn-input"
-                    style={{ marginTop: 10, fontVariantNumeric: 'tabular-nums', textTransform: 'uppercase' }}
-                    value={hexInput}
-                    maxLength={7}
-                    aria-label="Código da cor"
-                    onChange={e => {
-                      setHexInput(e.target.value)
-                      const hex = normalizeHex(e.target.value)
-                      if (hex && e.target.value.replace('#', '').length === 6) set('accentFixed', hex)
-                    }}
-                    onBlur={() => {
-                      const hex = normalizeHex(hexInput)
-                      if (hex) pickAccent(hex); else setHexInput(draft.accentFixed)
-                    }}
-                  />
-                  <p className="spn-hint">Use a cor da sua marca: cole o código (ex.: #2A4877).</p>
-                </div>
-              )}
-            </div>
-
-            <TextField id="idn-footer" label="Mensagem de rodapé" value={draft.footer}
-              max={IDENTITY_LIMITS.footer} error={fieldError('footer')}
-              onChange={v => set('footer', v)} onBlur={() => setTouched(t => ({ ...t, footer: true }))}
-              placeholder="Ex.: Apresentação confidencial · uso exclusivo do cliente" />
-
-            {/* White-label */}
-            <div className="spn-field" style={S.field}>
-              <span className="spn-field-label">Atribuição SpaceNode</span>
-              <Segmented
-                label="Atribuição SpaceNode"
-                value={draft.whiteLabel && whiteLabelAllowed ? 'off' : 'on'}
-                onChange={v => set('whiteLabel', v === 'off')}
-                items={[
-                  { value: 'on', label: 'Mostrar' },
-                  {
-                    value: 'off', label: 'Remover',
-                    disabled: !whiteLabelAllowed,
-                    title: whiteLabelAllowed ? undefined : 'Disponível a partir do plano Pro',
-                  },
-                ]}
-              />
-              {whiteLabelAllowed ? (
-                <p className="spn-hint">“criado com spacenode” no rodapé do link do cliente.</p>
-              ) : (
-                <p className="spn-hint">
-                  Remover é do plano Pro em diante. Você está no {planName}.{' '}
-                  <Link href="/app/billing" style={{ color: 'var(--color-text-secondary)' }}>Ver planos</Link>
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="spn-dock spn-glass spn-glass--chrome">
-          {error && <div className="spn-error" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
-          <div className="spn-cost">
-            <div className="spn-cost-figures">
-              <div className="spn-cost-main" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
-                {dirty ? 'Não salvo' : savedNote ?? (initialIdentity || savedLogo ? 'Tudo salvo' : 'Não configurada')}
-              </div>
-              <div className="spn-cost-sub">
-                {dirty
-                  ? <button type="button" style={S.linkBtn} onClick={undo} disabled={saving}>desfazer</button>
-                  : missing.length ? `Falta: ${missing.join(', ')}` : 'Identidade completa'}
-              </div>
-            </div>
-            <button type="button" className="spn-cta" onClick={handleSave} disabled={!dirty || saving}>
-              {saving ? 'Salvando…' : 'Salvar identidade'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Palco: prévia do link do cliente ──────────────────── */}
-      <div className="spn-glass spn-render-stage" style={S.stage}>
-        <div style={S.stageBody}>
-          <div style={S.topbar}>
-            <span style={S.pageTitle}>Prévia · link do cliente</span>
-            <Link href="/app/spaces" style={S.linkBtn}>abrir meus Spaces →</Link>
-          </div>
-
-          <div style={S.paperWrap}>
-            <article style={S.paper} aria-label="Prévia do link do cliente">
-              <header style={{ ...S.pHeader, borderBottom: `2px solid ${accent}` }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                  {logoPreview
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={logoPreview} alt="" style={{ height: 36, width: 'auto', maxWidth: 140, objectFit: 'contain' }} />
-                    : <span style={{ width: 36, height: 36, borderRadius: 999, background: accent, flexShrink: 0 }} />}
-                  <div style={{ minWidth: 0 }}>
-                    <div style={S.pName}>{draft.name.trim() || 'Nome do escritório'}</div>
-                    {draft.subtitle.trim() && <div style={S.pMuted}>{draft.subtitle.trim()}</div>}
+                  <div className={st.hexRow}>
+                    <span className={st.hexChip} style={{ background: draft.accentFixed }} aria-hidden="true" />
+                    <input
+                      className={`${st.input} ${st.hex}`}
+                      value={hexInput}
+                      maxLength={7}
+                      aria-label="Código da cor"
+                      onChange={e => {
+                        setHexInput(e.target.value)
+                        const hex = normalizeHex(e.target.value)
+                        if (hex && e.target.value.replace('#', '').length === 6) set('accentFixed', hex)
+                      }}
+                      onBlur={() => {
+                        const hex = normalizeHex(hexInput)
+                        if (hex) pickAccent(hex); else setHexInput(draft.accentFixed)
+                      }}
+                    />
                   </div>
+                  <p className={st.hint}>A cor da sua marca: cole o código, ex. #2A4877.</p>
+                </>
+              )}
+            </div>
+
+            <div className={st.block}>
+              <div className={st.blockHead}>
+                <span className={st.blockN}>{pad2(5)}</span>
+                <h2 className={st.h2}>Rodapé</h2>
+              </div>
+              <TextField id="idn-footer" label="Mensagem" value={draft.footer}
+                max={IDENTITY_LIMITS.footer} error={fieldError('footer')}
+                onChange={v => set('footer', v)} onBlur={touch('footer')}
+                placeholder="Ex.: Apresentação confidencial" />
+              <div className={st.field}>
+                <span className={st.label}>Atribuição SpaceNode</span>
+                <div className={st.tabs} role="group" aria-label="Atribuição SpaceNode">
+                  <button type="button" className={st.tab} aria-pressed={!(draft.whiteLabel && whiteLabelAllowed)}
+                    onClick={() => set('whiteLabel', false)}>
+                    Mostrar
+                  </button>
+                  <button type="button" className={st.tab} aria-pressed={draft.whiteLabel && whiteLabelAllowed}
+                    disabled={!whiteLabelAllowed}
+                    title={whiteLabelAllowed ? undefined : 'Disponível a partir do plano Pro'}
+                    onClick={() => set('whiteLabel', true)}>
+                    Remover
+                  </button>
                 </div>
-                {emailOk && <span style={{ fontSize: 12, color: '#424245' }}>{draft.email.trim().toLowerCase()}</span>}
-              </header>
-
-              <div style={{ fontSize: 10.5, color: '#86868b', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-                Apresentação para Cliente
-              </div>
-              <div style={S.pTitle}>Residência Jardins</div>
-
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/demo-render.jpg" alt="" style={S.pHero} />
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 18 }}>
-                <span style={{ width: 3, height: 14, borderRadius: 2, background: accent }} />
-                <span style={{ fontSize: 13, fontWeight: 500 }}>Iluminação</span>
-              </div>
-              <div style={S.pGrid}>
-                {[0, 1, 2].map(i => <span key={i} style={{ ...S.pThumb, opacity: 1 - i * 0.18 }} />)}
-              </div>
-
-              <footer style={S.pFooter}>
-                <div style={{ fontSize: 12, color: '#424245', minWidth: 0 }}>
-                  {draft.name.trim() || 'Nome do escritório'}
-                  {social && <><span style={{ color: '#c7c7cc', margin: '0 6px' }}>·</span>{social.label}</>}
-                  {draft.footer.trim() && <div style={S.pMuted}>{draft.footer.trim()}</div>}
-                </div>
-                {showAttribution && (
-                  <span style={{ fontSize: 10, color: '#86868b', letterSpacing: '0.04em' }}>criado com spacenode</span>
+                {whiteLabelAllowed ? (
+                  <p className={st.hint} style={{ marginTop: 0 }}>“criado com spacenode” no rodapé do link do cliente.</p>
+                ) : (
+                  <p className={st.hint} style={{ marginTop: 0 }}>
+                    Remover é do plano Pro em diante.{' '}
+                    <Link href="/app/billing" className={st.linkCta}>Ver planos</Link>
+                  </p>
                 )}
-              </footer>
-            </article>
-          </div>
+              </div>
+            </div>
 
-          <div style={S.where}>
-            <span className="spn-field-label" style={{ marginBottom: 2 }}>Onde aparece</span>
-            <WhereRow title="Link do cliente e Pack" detail="logo, nome, contato, cor e rodapé" href="/app/spaces" />
-            <WhereRow title="Prancha" detail="nome do escritório" href="/app/apresentar/prancha" />
-            <WhereRow title="Moodboard" detail="nome do escritório" href="/app/apresentar/moodboard" />
+            <div className={st.save}>
+              {error && <p className={st.error} role="alert">{error}</p>}
+              <div className={st.saveRow}>
+                <div className={`${st.status} ${dirty ? st.statusDirty : ''}`}>
+                  <strong>
+                    {dirty ? 'Alterações não salvas' : savedNote ?? (initialIdentity || savedLogo ? 'Tudo salvo' : 'Ainda não configurada')}
+                  </strong>
+                  {dirty ? (
+                    <small>
+                      <button type="button" className={st.linkCta} onClick={undo} disabled={saving}>Desfazer</button>
+                    </small>
+                  ) : (
+                    <small>{missing.length ? `Falta: ${missing.join(', ')}.` : 'Pronta para os clientes.'}</small>
+                  )}
+                </div>
+                <button type="button" className={st.cta} onClick={handleSave} disabled={!dirty || saving}>
+                  {saving ? 'Salvando…' : 'Salvar'}
+                </button>
+              </div>
+            </div>
+          </aside>
+        </section>
+
+        <section className={`${st.section} ${st.more}`} aria-labelledby="idn-onde">
+          <p className={st.eyebrow} id="idn-onde">Onde aparece</p>
+          <div className={st.facts}>
+            <Link href="/app/spaces" className={st.fact}>
+              <strong>Link do cliente e Pack</strong>
+              <span>Logo, nome, contato, cor e rodapé.</span>
+            </Link>
+            <Link href="/app/apresentar/prancha" className={st.fact}>
+              <strong>Prancha</strong>
+              <span>Nome do escritório.</span>
+            </Link>
+            <Link href="/app/apresentar/moodboard" className={st.fact}>
+              <strong>Moodboard</strong>
+              <span>Nome do escritório.</span>
+            </Link>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   )
@@ -471,14 +525,14 @@ function TextField({ id, label, value, onChange, onBlur, placeholder, type = 'te
 }) {
   const near = value.length > max * 0.8
   return (
-    <div className="spn-field" style={S.field}>
-      <label htmlFor={id} className="spn-field-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
+    <div className={st.field}>
+      <label htmlFor={id} className={st.label}>
         <span>{label}{required ? '' : ' · opcional'}</span>
-        {near && <span style={{ letterSpacing: 0, fontVariantNumeric: 'tabular-nums' }}>{value.length}/{max}</span>}
+        {near && <em>{value.length}/{max}</em>}
       </label>
       <input
         id={id}
-        className="spn-input"
+        className={`${st.input} ${error ? st.inputError : ''}`}
         type={type}
         value={value}
         maxLength={max + 20}
@@ -487,60 +541,12 @@ function TextField({ id, label, value, onChange, onBlur, placeholder, type = 'te
         aria-describedby={error || hint ? `${id}-msg` : undefined}
         onChange={e => onChange(e.target.value)}
         onBlur={onBlur}
-        style={error ? { borderColor: 'var(--color-error)' } : undefined}
       />
       {(error || hint) && (
-        <p id={`${id}-msg`} className="spn-hint" style={error ? { color: 'var(--color-error)' } : undefined}>
+        <p id={`${id}-msg`} className={`${st.hint} ${error ? st.hintError : ''}`} style={{ marginTop: 0 }}>
           {error ?? hint}
         </p>
       )}
     </div>
   )
-}
-
-function WhereRow({ title, detail, href }: { title: string; detail: string; href: string }) {
-  return (
-    <Link href={href} className="spn-glass spn-glass--raised" style={S.whereRow}>
-      <span style={{ fontSize: 12.5, color: 'var(--color-text-primary)', fontWeight: 500 }}>{title}</span>
-      <span style={{ fontSize: 11.5, color: 'var(--color-text-tertiary)', flex: 1 }}>{detail}</span>
-      <span aria-hidden style={{ color: 'var(--color-text-tertiary)' }}>→</span>
-    </Link>
-  )
-}
-
-const S: Record<string, React.CSSProperties> = {
-  panelBody: { display: 'flex', flexDirection: 'column', gap: 16 },
-  field: { marginBottom: 0 },
-  topbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexShrink: 0 },
-  pageTitle: { margin: 0, fontSize: 10, letterSpacing: '0.24em', textTransform: 'uppercase', color: 'var(--color-text-tertiary)', fontWeight: 600 },
-  progress: { fontSize: 11, color: 'var(--color-text-tertiary)', fontVariantNumeric: 'tabular-nums' },
-  linkBtn: { fontSize: 11, color: 'var(--color-text-tertiary)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none' },
-
-  logoBox: { display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderRadius: 'var(--r-inner)', border: '0.5px dashed var(--glass-line-strong)' },
-  logoBoxOn: { borderColor: 'var(--color-border-focus)', background: 'var(--color-chip-hover)' },
-  logoThumb: { width: 60, height: 60, flexShrink: 0, borderRadius: 10, background: '#fafafa', border: '0.5px solid rgba(0,0,0,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', cursor: 'pointer', padding: 6 },
-  logoImg: { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' },
-
-  swatches: { display: 'flex', gap: 8, flexWrap: 'wrap' },
-  swatch: { width: 26, height: 26, borderRadius: 999, padding: 0, cursor: 'pointer', border: '0.5px solid var(--glass-line-strong)', position: 'relative' },
-  swatchOn: { boxShadow: '0 0 0 2px var(--color-bg-elevated), 0 0 0 3.5px var(--color-text-primary)' },
-  swatchCustom: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: 'var(--color-text-secondary)', overflow: 'hidden', background: 'conic-gradient(#e86a5c, #e8c25c, #7bc47f, #5ca8e8, #a77be8, #e86a5c)' },
-  colorInput: { position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' },
-
-  // min-height fica no CSS (.spn-identity): no celular ela vira max-content.
-  stage: { borderRadius: 'var(--r-card)', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
-  stageBody: { flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 },
-  paperWrap: { display: 'flex', justifyContent: 'center' },
-  paper: { width: '100%', maxWidth: 720, background: '#fafafa', color: '#1a1a1a', borderRadius: 12, padding: '20px 22px 18px', boxShadow: '0 12px 40px rgba(0,0,0,0.18)' },
-  pHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingBottom: 14, marginBottom: 14, flexWrap: 'wrap' },
-  pName: { fontSize: 14, fontWeight: 500, letterSpacing: '-0.01em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  pMuted: { fontSize: 11, color: '#86868b', marginTop: 2 },
-  pTitle: { fontSize: 22, fontWeight: 500, letterSpacing: '-0.03em', marginTop: 4, marginBottom: 12 },
-  pHero: { display: 'block', width: '100%', aspectRatio: '16 / 8', objectFit: 'cover', borderRadius: 8 },
-  pGrid: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 10 },
-  pThumb: { aspectRatio: '4 / 3', borderRadius: 6, background: 'linear-gradient(135deg, #e5e5ea, #d1d1d6)' },
-  pFooter: { marginTop: 24, paddingTop: 14, borderTop: '1px solid #e5e5ea', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-
-  where: { display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 720, width: '100%', margin: '0 auto' },
-  whereRow: { display: 'flex', alignItems: 'baseline', gap: 10, padding: '10px 12px', borderRadius: 'var(--r-inner)', textDecoration: 'none' },
 }

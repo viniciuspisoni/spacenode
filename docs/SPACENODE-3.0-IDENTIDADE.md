@@ -7,16 +7,21 @@ Dez/2026. Tela `/app/settings/identity`, editor em
 
 ## Layout
 
-No molde do Renderizar/Ampliar 3.0 (`spn-tool spn-render-workspace`):
+Na identidade do 3.0, como o Blocos 3D 3.0 e a Equipe 3.0
+(`components/spaces/IdentityEditor.module.css`): preto da LP no escuro,
+off-white `#f7f7f5` com pílula preta no claro, Geist 600, eyebrow, hairline.
+**Sem vidro** — a 1ª versão (07/12 manhã) usou `spn-tool`/`Segmented` e foi
+refeita na tarde do mesmo dia.
 
-- **Painel de vidro** à esquerda com os campos, e o dock com "Salvar" embaixo.
-- **Palco** à direita com a prévia do **link do cliente inteiro**: cabeçalho,
-  título com a cor de acento, seção de exemplo e rodapé (site/Instagram,
-  mensagem, atribuição). Antes a prévia era só o cabeçalho.
-- **Onde aparece**: link do cliente e Pack (tudo); Prancha e Moodboard (só o
-  nome do escritório, hoje).
-- No celular (`.spn-identity`, abaixo de 900 px) a tela inteira rola:
-  formulário e prévia em sequência, sem scroll aninhado.
+- **Título grande** que acompanha o preenchimento: o nome do escritório e
+  "3 de 5 preenchidos." / "Identidade completa.".
+- **Palco** à esquerda (fixo ao rolar): prévia do link do cliente inteiro, com
+  abas Computador / Celular. O papel é claro nos dois temas.
+- **Painel numerado** à direita: 01 Logo, 02 O escritório, 03 Contato,
+  04 Cor de acento, 05 Rodapé; o número fica verde quando a seção tem o
+  essencial. Salvar em pílula no fim.
+- **Onde aparece** em seção própria embaixo (como "Seus blocos").
+- Abaixo de 880 px (container query): painel primeiro, prévia depois.
 
 ## O que mudou para o usuário
 
