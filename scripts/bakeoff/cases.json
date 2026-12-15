@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "spec": "claude/SpaceNode_Motores_3.5_BakeOff_Spec_Dez2026.md §3",
+  "blocks": {
+    "A": "Calibração da métrica",
+    "B": "Deriva de material",
+    "C": "Feedback negativo do usuário",
+    "D": "Aberturas e câmera",
+    "E": "Controle — Vega acerta",
+    "F": "Spaces — eixo Ângulo com alerta de preservação",
+    "G": "Planta Humanizada"
+  },
+  "smoke": {
+    "cases": [
+      "a92762d1-2223-439b-8481-80d57c584add",
+      "b88a73c0-8cd2-4975-85d1-6a8c527f6012"
+    ],
+    "engines": [
+      "vega",
+      "quasar"
+    ],
+    "seeds": 1
+  },
+  "cases": [
+    {
+      "id": "a92762d1-2223-439b-8481-80d57c584add",
+      "table": "renders",
+      "block": "A",
+      "kind": "render",
+      "label": "exterior"
+    },
+    {
+      "id": "f5ee8dd1-ae37-488b-a3f7-9cb2a55066a5",
+      "table": "renders",
+      "block": "A",
+      "kind": "render",
+      "label": "exterior"
+    },
+    {
+      "id": "afa9406d-0d5a-4075-87c7-2eedd0738527",
+      "table": "renders",
+      "block": "B",
+      "kind": "render",
+      "label": "interior, mat 0,1, 2 refs"
+    },
+    {
+      "id": "6b19e4c1-9106-414c-95bd-22a6454f6a4c",
+      "table": "renders",
+      "block": "B",
+      "kind": "render",
+      "label": "sala de estar, mat 0,2, câmera 0,3"
+    },
+    {
+      "id": "92c1003e-7bee-4441-841b-3db9be34fc70",
+      "table": "renders",
+      "block": "B",
+      "kind": "render",
+      "label": "interior, mat 0,2, 2 refs"
+    },
+    {
+      "id": "b88a73c0-8cd2-4975-85d1-6a8c527f6012",
+      "table": "renders",
+      "block": "B",
+      "kind": "render",
+      "label": "cozinha, mat 0,1, 4 refs"
+    },
+    {
+      "id": "dc224496-5f3e-451b-b4b1-a37eab7c8e38",
+      "table": "renders",
+      "block": "B",
+      "kind": "render",
+      "label": "sala de estar, mat 0,2"
+    },
+    {
+      "id": "62512501-2dc4-4c60-a907-f426b1d405f7",
+      "table": "renders",
+      "block": "B",
+      "kind": "render",
+      "label": "escritório corporativo, mat 0,2, 4 refs"
+    },
+    {
+      "id": "b06b3581-d771-4198-b8e3-3638f9e20c40",
+      "table": "renders",
+      "block": "C",
+      "kind": "render",
+      "label": "exterior, motivo geometria"
+    },
+    {
+      "id": "813fc48b-daf0-4223-8e9a-2a82e4f2c705",
+      "table": "renders",
+      "block": "C",
+      "kind": "render",
+      "label": "interior, motivo geometria (métricas dizem ok)"
+    },
+    {
+      "id": "3caaf868-4433-4c8e-be49-d498d3d7b55f",
+      "table": "renders",
+      "block": "C",
+      "kind": "render",
+      "label": "interior, motivo materiais"
+    },
+    {
+      "id": "99101310-2df8-49e8-bf2c-f00308bcb4c6",
+      "table": "renders",
+      "block": "C",
+      "kind": "render",
+      "label": "cozinha gourmet, motivo materiais"
+    },
+    {
+      "id": "d1099f13-3d7d-40ec-b2a8-af2c0f29f180",
+      "table": "renders",
+      "block": "C",
+      "kind": "render",
+      "label": "lavabo, motivo iluminação"
+    },
+    {
+      "id": "c6d67fed-e394-442d-a08c-a925850da87d",
+      "table": "renders",
+      "block": "C",
+      "kind": "render",
+      "label": "banheiro, motivo outro"
+    },
+    {
+      "id": "5cc216c7-fdd1-4b5a-89ea-aba531bb4044",
+      "table": "renders",
+      "block": "D",
+      "kind": "render",
+      "label": "interior, geo 0,06"
+    },
+    {
+      "id": "af0301af-47e2-491a-ae3b-8e6dda031a4d",
+      "table": "renders",
+      "block": "D",
+      "kind": "render",
+      "label": "cozinha gourmet, geo 0,08"
+    },
+    {
+      "id": "60edb0c2-1b5d-42df-9b34-db43443a9982",
+      "table": "renders",
+      "block": "D",
+      "kind": "render",
+      "label": "fachada de loja, câmera 0,5"
+    },
+    {
+      "id": "260c602c-9c82-4e93-a2a0-4eddc358a474",
+      "table": "renders",
+      "block": "D",
+      "kind": "render",
+      "label": "cozinha, aberturas 0,68"
+    },
+    {
+      "id": "91d04f42-61f6-49ca-93fb-ba1f04f17801",
+      "table": "renders",
+      "block": "E",
+      "kind": "render",
+      "label": "interior"
+    },
+    {
+      "id": "0d5cc124-d89e-40a2-9c78-63ad9754edb0",
+      "table": "renders",
+      "block": "E",
+      "kind": "render",
+      "label": "interior"
+    },
+    {
+      "id": "14e9906c-ff45-43a5-b2f1-04dc477196bb",
+      "table": "renders",
+      "block": "E",
+      "kind": "render",
+      "label": "exterior"
+    },
+    {
+      "id": "6fc715c9-7d7e-457d-b063-1f8495be5171",
+      "table": "renders",
+      "block": "E",
+      "kind": "render",
+      "label": "exterior"
+    },
+    {
+      "id": "08b1dea4-9961-4530-ba75-79e5705d5e08",
+      "table": "vistas",
+      "block": "F",
+      "kind": "vista",
+      "label": "nova vista"
+    },
+    {
+      "id": "b9c586bf-d891-4f1b-9032-72dbf6d79fd3",
+      "table": "vistas",
+      "block": "F",
+      "kind": "vista",
+      "label": "nova vista"
+    },
+    {
+      "id": "72ff57c5-c51b-42cd-bc1b-bf0866211ab3",
+      "table": "vistas",
+      "block": "F",
+      "kind": "vista",
+      "label": "nova vista"
+    },
+    {
+      "id": "f40077fb-e53a-4aa5-95c3-7a12225bbd7d",
+      "table": "vistas",
+      "block": "F",
+      "kind": "vista",
+      "label": "nova vista"
+    },
+    {
+      "id": "ca458744-f05d-49a0-ac7c-07d5292a4377",
+      "table": "renders",
+      "block": "G",
+      "kind": "planta",
+      "label": "planta da Muda (04/08) — PROVISÓRIO: confirmar se é a da \"leitura incorreta\""
+    },
+    {
+      "id": "4516a1f5-896a-4d36-8250-99ba48a40291",
+      "table": "renders",
+      "block": "G",
+      "kind": "planta",
+      "label": "planta mais recente (28/10), menor ink score do período (0,49)"
+    }
+  ]
+}

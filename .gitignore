@@ -63,3 +63,7 @@ tests/bench3/data/
 # Teste cego da Planta 3.0: plantas de cliente e saídas não sobem para o git.
 tests/planta3/bench/data/
 tests/bench-plan3/data/
+
+# Bake-off de motores (scripts/bakeoff): prints e renders de cliente, prompts,
+# custos e votos. Nada disso sobe para o git.
+/bakeoff-output/
