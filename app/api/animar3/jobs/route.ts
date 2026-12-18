@@ -8,9 +8,9 @@ import { isDurationId, isFormatId } from '@/lib/video/direction/engines'
 import { prepareFirstFrame } from '@/lib/video/direction/prepareImage'
 import { submitVideoTask, uploadToProvider } from '@/lib/video/jobs/provider'
 import { readVideoJob, videoJobView } from '@/lib/video/jobs/service'
-import { canUseAnimar3 } from '@/lib/animar3/access'
+import { animar35FlagOn, canUseAnimar3 } from '@/lib/animar3/access'
 import {
-  ANIMAR3_ENGINES, animar3Nodes, animar3Unsupported, isAnimar3EngineId,
+  ANIMAR3_ENGINES, animar3Nodes, animar3Unsupported, isAnimar35Engine, isAnimar3EngineId,
 } from '@/lib/animar3/engines'
 import { animar3ProductId } from '@/lib/animar3/names'
 import { buildTransitionDirection, TRANSITION_MOTION_ID } from '@/lib/animar3/brief'
@@ -51,6 +51,10 @@ export async function POST(req: NextRequest) {
     !UUID_RE.test(requestId) || !sourceKey || !isAnimar3EngineId(engine) || !isTakeId(take) ||
     !isFormatId(format) || !isDurationId(duration) || note.length > NOTE_MAX
   ) {
+    return NextResponse.json({ error: 'Parâmetros de vídeo inválidos' }, { status: 400 })
+  }
+  // Motor do 3.5 com a chave desligada: como se não existisse.
+  if (isAnimar35Engine(engine) && !animar35FlagOn()) {
     return NextResponse.json({ error: 'Parâmetros de vídeo inválidos' }, { status: 400 })
   }
   if (!process.env.FAL_KEY) return NextResponse.json({ error: 'Geração indisponível' }, { status: 503 })

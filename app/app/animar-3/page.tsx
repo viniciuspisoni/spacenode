@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { assertSafeImageUrl } from '@/lib/edit-v3/ssrf'
-import { canUseAnimar3 } from '@/lib/animar3/access'
+import { animar35FlagOn, canUseAnimar3 } from '@/lib/animar3/access'
 import { ANIMAR3_DEFAULT_ENGINE, animar3EngineViews } from '@/lib/animar3/engines'
 import Animar3Client from './Animar3Client'
 
@@ -34,7 +34,7 @@ export default async function Animar3Page({
   return (
     <Animar3Client
       initialCredits={balance.totalBalance}
-      engines={animar3EngineViews()}
+      engines={animar3EngineViews(animar35FlagOn())}
       defaultEngine={ANIMAR3_DEFAULT_ENGINE}
       sourceUrl={source}
     />

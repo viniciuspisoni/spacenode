@@ -101,9 +101,70 @@ export const ANIMAR3_ENGINES: Record<Animar3EngineId, Animar3EngineSpec> = {
       ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
     }),
   },
+  // ── Animar 3.5 (bench de 17/12/2026, 6 casos + 2 transições, 5 s a 1080p).
+  // Só entram na tela e na rota com ANIMAR35_ENABLED=1 (lib/animar3/access).
+  deneb35: {
+    id: 'deneb35',
+    name: ANIMAR3_ENGINE_NAMES.deneb35,
+    endpoint: 'pixverse/v7/image-to-video',
+    resolution: '1080p',
+    // fal: US$ 0,14208/s a 1080p (16/12/2026). O formato segue a imagem.
+    usdPerSecond: 0.14208,
+    // Sem quadro final. No bench foi o mais fiel (nenhuma invenção nos 6
+    // casos), com movimento pequeno. Câmera fixa não foi testada.
+    supportsEnd: false,
+    takes: H3_TAKES,
+    // Bench: 87–119 s por vídeo de 5 s. 10 s é estimativa (não rodado).
+    wait: { '5': '~2 min', '10': '~3 min' },
+    expectedSeconds: { '5': 105, '10': 180 },
+    buildInput: ({ imageUrl, prompt, duration }) => ({
+      image_url: imageUrl,
+      prompt,
+      duration: Number(duration),
+      resolution: '1080p',
+      generate_audio_switch: false,
+    }),
+  },
+  capella35: {
+    id: 'capella35',
+    name: ANIMAR3_ENGINE_NAMES.capella35,
+    // PREVIEW na fal: o nome do endpoint e os parâmetros ainda podem mudar.
+    // Só 480p (rascunho) e 1080p; sem quadros do meio, 4K ou HDR.
+    endpoint: 'kling/v4.5-preview/image-to-video',
+    resolution: '1080p',
+    // fal: US$ 0,197/s a 1080p (16/12/2026).
+    usdPerSecond: 0.197,
+    supportsEnd: true,
+    // No bench mexeu bem mais que o Kling 4.0, com a geometria íntegra, e fez
+    // o dia → noite com a câmera parada. Câmera fixa sem quadro final não foi
+    // testada.
+    takes: ['aproximar', 'afastar', 'deslizar', 'revelar', 'detalhe', 'fixa'],
+    // Bench: 230–279 s por vídeo de 5 s. 10 s é estimativa (não rodado).
+    wait: { '5': '4–5 min', '10': '6–10 min' },
+    expectedSeconds: { '5': 260, '10': 480 },
+    // Sempre traz trilha de áudio: a entrega tira (lib/video/delivery).
+    buildInput: ({ imageUrl, endImageUrl, prompt, duration }) => ({
+      start_image_url: imageUrl,
+      prompt,
+      duration: Number(duration),
+      resolution: '1080p',
+      ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
+    }),
+  },
 }
 
 export const ANIMAR3_ENGINE_ORDER: readonly Animar3EngineId[] = ['polaris', 'capella']
+/** Motores do 3.5, mostrados depois dos do 3.0 quando a chave está ligada. */
+export const ANIMAR35_ENGINE_ORDER: readonly Animar3EngineId[] = ['deneb35', 'capella35']
+
+export function isAnimar35Engine(id: Animar3EngineId): boolean {
+  return ANIMAR35_ENGINE_ORDER.includes(id)
+}
+
+/** Motores oferecidos: os do 3.0 e, com a chave do 3.5, os dois novos. */
+export function animar3EngineOrder(with35: boolean): readonly Animar3EngineId[] {
+  return with35 ? [...ANIMAR3_ENGINE_ORDER, ...ANIMAR35_ENGINE_ORDER] : ANIMAR3_ENGINE_ORDER
+}
 export const ANIMAR3_DEFAULT_ENGINE: Animar3EngineId = 'polaris'
 
 export function isAnimar3EngineId(v: unknown): v is Animar3EngineId {
@@ -149,8 +210,8 @@ export interface Animar3EngineView {
   nodes: Record<DurationId, number>
 }
 
-export function animar3EngineViews(): Animar3EngineView[] {
-  return ANIMAR3_ENGINE_ORDER.map(id => {
+export function animar3EngineViews(with35 = false): Animar3EngineView[] {
+  return animar3EngineOrder(with35).map(id => {
     const e = ANIMAR3_ENGINES[id]
     return {
       id, name: e.name, resolution: e.resolution, supportsEnd: e.supportsEnd,

@@ -16,6 +16,15 @@ export function animar3FlagOn(): boolean {
   return process.env.ANIMAR3_ENABLED === '1'
 }
 
+/**
+ * Animar 3.5: Deneb 3.5 e Capella 3.5 (lib/animar3/engines) aparecem na tela e
+ * passam na rota só com ANIMAR35_ENABLED=1, além da chave do 3.0. Desligada
+ * por padrão; desligar tira os dois motores sem deploy.
+ */
+export function animar35FlagOn(): boolean {
+  return animar3FlagOn() && process.env.ANIMAR35_ENABLED === '1'
+}
+
 export async function canUseAnimar3(
   _admin: SupabaseClient,
   user: { id: string; email?: string | null } | null | undefined,

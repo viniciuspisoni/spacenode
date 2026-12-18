@@ -18,6 +18,7 @@ import type { ImageReading } from '@/lib/video/direction/reading'
 import { isTakeId, takesFor, type TakeId } from '@/lib/video/direction/takes'
 import { isDurationId, isFormatId, type DurationId, type FormatId } from '@/lib/video/direction/engines'
 import type { Animar3EngineId, Animar3EngineView } from '@/lib/animar3/engines'
+import { animar3EngineOfProduct } from '@/lib/animar3/names'
 
 export type EndMode = 'same' | 'other'
 
@@ -179,9 +180,7 @@ function toResult(job: JobView): Animar3Result {
 }
 
 function engineOfJob(job: JobView): Animar3EngineId | null {
-  if (job.videoType === 'animar3-polaris') return 'polaris'
-  if (job.videoType === 'animar3-capella') return 'capella'
-  return null
+  return animar3EngineOfProduct(job.videoType)
 }
 
 // Último job que esta aba disparou: quem fecha a aba e volta encontra o vídeo
