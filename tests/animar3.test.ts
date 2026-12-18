@@ -4,15 +4,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import sharp from 'sharp'
 import { RENDER3_USD_PER_NODE_CAP, RENDER3_USD_REVENUE_PER_NODE } from '@/lib/render3/config'
 import {
-  ANIMAR3_ENGINES, animar3EngineViews, animar3Nodes, animar3Unsupported, animar3Usd, isAnimar3EngineId,
+  ANIMAR3_ENGINES, animar3EngineViews, animar3Nodes, animar3Unsupported, animar3Usd, isAnimar35Engine, isAnimar3EngineId,
 } from '@/lib/animar3/engines'
 import { H3_SHORT, H3_TAKES, h3ShortPoses } from '@/lib/animar3/camera'
-import { animar3FlagOn, canUseAnimar3 } from '@/lib/animar3/access'
+import { animar35FlagOn, animar3FlagOn, canUseAnimar3 } from '@/lib/animar3/access'
 import { buildTransitionDirection } from '@/lib/animar3/brief'
 import { frameSize, prepareEndFrame } from '@/lib/animar3/frames'
 import { effectiveEngine } from '@/app/app/animar-3/useAnimar3'
 import { cameraMotionDisplayLabel, videoTypeDisplayLabel } from '@/lib/history/generation-detail'
-import { ANIMAR3_ENGINE_NAMES, ANIMAR3_TYPE_LABELS, animar3ProductId } from '@/lib/animar3/names'
+import { ANIMAR3_ENGINE_NAMES, ANIMAR3_TYPE_LABELS, animar3EngineOfProduct, animar3ProductId } from '@/lib/animar3/names'
 import { sanitizeRenderListRow } from '@/lib/history/redact'
 import { renderCardLabels } from '@/lib/history/card-labels'
 import { KB_ENTRIES } from '@/lib/nodi/knowledge/entries'
@@ -193,9 +193,88 @@ describe('Histórico', () => {
   })
 })
 
+describe('Animar 3.5', () => {
+  const NEW = ['deneb35', 'capella35'] as const
+
+  it('tabela de nodes pela régua de 80%, fechando a margem', () => {
+    expect(animar3Nodes('deneb35', '5')).toBe(145)
+    expect(animar3Nodes('deneb35', '10')).toBe(280)
+    expect(animar3Nodes('capella35', '5')).toBe(195)
+    expect(animar3Nodes('capella35', '10')).toBe(385)
+    for (const engine of NEW) {
+      for (const duration of ['5', '10'] as const) {
+        const nodes = animar3Nodes(engine, duration)
+        expect(margin(animar3Usd(engine, duration), nodes)).toBeGreaterThanOrEqual(0.8)
+      }
+    }
+  })
+
+  it('só aparece na tela com a chave do 3.5, depois dos motores do 3.0', () => {
+    expect(animar3EngineViews().map(v => v.id)).toEqual(['polaris', 'capella'])
+    expect(animar3EngineViews(false).map(v => v.id)).toEqual(['polaris', 'capella'])
+    const views = animar3EngineViews(true)
+    expect(views.map(v => v.id)).toEqual(['polaris', 'capella', 'deneb35', 'capella35'])
+    for (const v of views) expect(JSON.stringify(v)).not.toMatch(/pixverse|kling|minimax|preview/i)
+    expect(isAnimar35Engine('capella35')).toBe(true)
+    expect(isAnimar35Engine('capella')).toBe(false)
+  })
+
+  it('a chave do 3.5 exige a do 3.0', () => {
+    const before = { a: process.env.ANIMAR3_ENABLED, b: process.env.ANIMAR35_ENABLED }
+    try {
+      process.env.ANIMAR35_ENABLED = '1'
+      delete process.env.ANIMAR3_ENABLED
+      expect(animar35FlagOn()).toBe(false)
+      process.env.ANIMAR3_ENABLED = '1'
+      expect(animar35FlagOn()).toBe(true)
+      delete process.env.ANIMAR35_ENABLED
+      expect(animar35FlagOn()).toBe(false)
+    } finally {
+      for (const [k, v] of [['ANIMAR3_ENABLED', before.a], ['ANIMAR35_ENABLED', before.b]] as const) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v
+      }
+    }
+  })
+
+  it('Deneb não termina em outra imagem nem faz câmera fixa; Capella 3.5 faz tudo', () => {
+    expect(animar3Unsupported('deneb35', { take: 'aproximar', withEnd: true })).toMatch(/outra imagem/)
+    expect(animar3Unsupported('deneb35', { take: 'fixa', withEnd: false })).not.toBeNull()
+    expect(animar3Unsupported('deneb35', { take: 'deslizar', withEnd: false })).toBeNull()
+    expect(animar3Unsupported('capella35', { take: 'fixa', withEnd: false })).toBeNull()
+    expect(animar3Unsupported('capella35', { take: 'aproximar', withEnd: true })).toBeNull()
+  })
+
+  it('pedidos: 1080p, sem áudio no Deneb, quadro final só na Capella 3.5', () => {
+    const deneb = ANIMAR3_ENGINES.deneb35.buildInput({ imageUrl: 'u', endImageUrl: 'f', prompt: 'p', duration: '10', take: 'deslizar' })
+    expect(deneb).toEqual({ image_url: 'u', prompt: 'p', duration: 10, resolution: '1080p', generate_audio_switch: false })
+    const plain = ANIMAR3_ENGINES.capella35.buildInput({ imageUrl: 'u', prompt: 'p', duration: '5', take: 'aproximar' })
+    expect(plain).toEqual({ start_image_url: 'u', prompt: 'p', duration: 5, resolution: '1080p' })
+    const withEnd = ANIMAR3_ENGINES.capella35.buildInput({ imageUrl: 'u', endImageUrl: 'f', prompt: 'p', duration: '5', take: 'transicao' })
+    expect(withEnd.end_image_url).toBe('f')
+  })
+
+  it('o vídeo volta ao motor certo e o cartão diz "Animar 3.5"', () => {
+    for (const id of NEW) {
+      expect(animar3EngineOfProduct(animar3ProductId(id))).toBe(id)
+      expect(videoTypeDisplayLabel(animar3ProductId(id))).toBe(ANIMAR3_ENGINE_NAMES[id])
+      const row = sanitizeRenderListRow({
+        id: 'r1', input_url: 'i', output_url: 'o', ambient: 'video', style: animar3ProductId(id), lighting: '5s',
+        status: 'completed', cost_credits: 145, nodes_charged: 145, created_at: '2026-12-18T00:00:00Z',
+      } as RenderItem & Record<string, unknown>)
+      expect(row.style).toBe(ANIMAR3_ENGINE_NAMES[id])
+      expect(renderCardLabels(row).engine).toBe('Animar 3.5')
+    }
+    expect(animar3EngineOfProduct('animar3-polaris')).toBe('polaris')
+    expect(animar3EngineOfProduct('animar3-toString')).toBeNull()
+    expect(animar3EngineOfProduct('kling/v4/image-to-video')).toBeNull()
+  })
+})
+
 describe('nomes', () => {
   it('os motores usam os nomes batizados, e o id de produto é animar3-<motor>', () => {
-    expect(ANIMAR3_ENGINE_NAMES).toEqual({ polaris: 'Polaris 3.0', capella: 'Capella 3.0' })
+    expect(ANIMAR3_ENGINE_NAMES).toEqual({
+      polaris: 'Polaris 3.0', capella: 'Capella 3.0', deneb35: 'Deneb 3.5', capella35: 'Capella 3.5',
+    })
     for (const id of ['polaris', 'capella'] as const) {
       expect(ANIMAR3_ENGINES[id].name).toBe(ANIMAR3_ENGINE_NAMES[id])
       expect(ANIMAR3_TYPE_LABELS[animar3ProductId(id)]).toBe(ANIMAR3_ENGINE_NAMES[id])

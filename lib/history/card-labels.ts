@@ -80,7 +80,8 @@ export function renderCardLabels(r: RenderItem): RenderCardLabels {
       module: mod,
       title: 'Animação',
       sub: [r.lighting ? `Vídeo ${r.lighting}` : 'Vídeo', motor].filter(Boolean).join(' · '),
-      engine: motor && (motor.startsWith('Animar 3.0') || ANIMAR3_MOTORS.has(motor)) ? 'Animar 3.0' : null,
+      engine: motor && (motor.startsWith('Animar 3.0') || ANIMAR3_MOTORS.has(motor))
+        ? (motor.endsWith(' 3.5') ? 'Animar 3.5' : 'Animar 3.0') : null,
       quality: null,
       nodes,
     }
