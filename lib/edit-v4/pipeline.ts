@@ -50,6 +50,11 @@ import { withMinimumContext } from './crop-context'
 import { drawSelectionOutline, outlineLeakRatio } from './outline'
 import { outputSizeForCrop, runSeedreamEdit } from './engine'
 import { buildEditV4Prompt } from './prompt'
+// Teto de cobertura da seleção. Acima dele não é "editar a área marcada": é
+// refazer a imagem, e o gate de drift (que mede fora da máscara) não teria o
+// que medir. Mora em mask-limits.ts porque o editor confere o mesmo número
+// antes de enviar.
+import { MAX_MASK_COVERAGE } from './mask-limits'
 import { DILATES_MASK, type EditV4Action, type EditV4Provider, type EditV4Request } from './types'
 
 /** Erro de entrada do usuário (400). Reusa a classe do V3 para que a rota trate
@@ -60,10 +65,6 @@ export { EditV3InputError as EditV4InputError, assertSafeImageUrl }
 // significativa. Acima disso o "crop" seria o frame inteiro com custo extra.
 const CROP_MAX_AREA_RATIO = 0.8
 
-/** Teto de cobertura da seleção. Acima disto não é "editar a área marcada": é
- *  refazer a imagem, e o gate de drift (que mede fora da máscara) não teria o
- *  que medir. */
-const MAX_MASK_COVERAGE = 0.985
 
 /** Limite do bucket de resultado (~15 MB); alvo conservador. */
 const STORAGE_MAX_BYTES = 14 * 1024 * 1024
