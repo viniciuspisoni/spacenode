@@ -41,6 +41,7 @@ import {
   type PaletteColor, type Render3Variant,
 } from '@/lib/render3/prompt'
 import { matchExposure } from '@/lib/render3/exposure'
+import { flatFinishes } from '@/lib/render3/finishes'
 import { fitForStorage } from '@/lib/storage/fit-for-storage'
 
 export const maxDuration = 300
@@ -179,10 +180,17 @@ export async function POST(req: NextRequest) {
   const imageUrls = [inputUrl, ...sampleSpecs.map(s => s.url)]
   // Mesmo print em envios diferentes = mesmo hash: mede tentativas por print.
   const sourcePrintHash = await printHash(original)
+  // Falha aqui não derruba a geração: o prompt segue sem a trava.
+  const finishes = spec.locksDarkFinishes
+    ? await flatFinishes(original).catch(err => {
+        console.warn('[render3] cores do print ilegíveis:', String((err as Error)?.message ?? err).slice(0, 200))
+        return []
+      })
+    : []
 
   const runOption = async (variant: Render3Variant, share: number): Promise<OptionResult> => {
     const started = Date.now()
-    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
+    const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, finishes, profile: spec.promptProfile })
     try {
       // Antares vai direto na ModelArk; Altair, Quasar 3.5 e Vega 3.0, direto no Google (Vertex),
       // com o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
@@ -230,6 +238,7 @@ export async function POST(req: NextRequest) {
           render3: true, engine3: engineId, variant, quality, light, fixtures, projectType,
           sceneText: sceneText || null,
           printHash: sourcePrintHash,
+          ...(finishes.length ? { darkFinishes: finishes.map(f => f.hex) } : {}),
           samples: sampleSpecs.map((s, i) => ({ surface: s.surface, url: s.url, palette: palettes[i].map(c => c.hex) })),
         },
         generation_log: {
