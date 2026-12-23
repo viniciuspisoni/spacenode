@@ -2,6 +2,7 @@
 // muda; ligada, ele ocupa o lugar do Quasar 3.0 no seletor, pelo mesmo preço.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import sharp from 'sharp'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const m = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const m = vi.hoisted(() => ({
     images: [{ url: 'https://fal.example/out.png' }], requestId: 'req', provider: 'gcp', providerModel: 'x', fallbackUsed: false,
   })),
   inserted: [] as Array<Record<string, unknown>>,
+  print: Buffer.from('img'),
 }))
 
 vi.mock('next/server', async (original) => ({
@@ -18,7 +20,7 @@ vi.mock('next/server', async (original) => ({
 }))
 vi.mock('@/lib/analytics/server', () => ({ trackServerEvent: async () => {} }))
 vi.mock('@/lib/auth/request-user', () => ({ getRequestUser: async () => ({ user: { id: 'u1', email: 'a@b.c' } }) }))
-vi.mock('@/lib/storage/fetch', () => ({ assertSafeFetchUrl: () => {}, fetchStorageBuffer: async () => Buffer.from('img') }))
+vi.mock('@/lib/storage/fetch', () => ({ assertSafeFetchUrl: () => {}, fetchStorageBuffer: async () => m.print }))
 vi.mock('@/lib/render3/exposure', () => ({ matchExposure: async () => ({ png: Buffer.from('png'), gamma: 1, before: 0.4, after: 0.4 }) }))
 vi.mock('@/lib/billing/refund-nodes', () => ({ refundNodes: async () => {} }))
 vi.mock('@/lib/workspaces/context', () => ({ getPayerId: async () => 'u1' }))
@@ -62,7 +64,7 @@ const post = (engine: string, quality = '2k') => POST(new NextRequest('https://s
 }))
 
 beforeEach(() => {
-  m.rpc.mockClear(); m.generate.mockClear(); m.inserted.length = 0
+  m.rpc.mockClear(); m.generate.mockClear(); m.inserted.length = 0; m.print = Buffer.from('img')
   vi.stubEnv('FAL_KEY', 'test')
   vi.stubGlobal('fetch', vi.fn(async () => new Response(Buffer.from('png'))))
 })
@@ -119,6 +121,29 @@ describe('rota /api/render3', () => {
     expect((await post('quasar35', '4k')).status).toBe(200)
     expect(m.rpc).toHaveBeenCalledWith('consume_workspace_nodes', { user_id_input: 'u1', amount: 30 })
     expect(m.generate.mock.calls[0][0]).toMatchObject({ falInput: { resolution: '4K' } })
+  })
+
+  it('mede a parede escura do print e a trava no prompt, só neste motor', async () => {
+    flags('1', '1')
+    // Forro e parede esquerda da mesma tinta; o resto do quadro é branco.
+    const wall = (width: number, height: number) => ({ input: { create: { width, height, channels: 3 as const, background: '#5f5d59' } }, left: 0, top: 0 })
+    m.print = await sharp({ create: { width: 600, height: 600, channels: 3, background: '#ffffff' } })
+      .composite([wall(600, 120), wall(140, 420)]).png().toBuffer()
+    const promptOf = async (engine: string) => {
+      m.generate.mockClear()
+      expect((await post(engine)).status).toBe(200)
+      return (m.generate.mock.calls[0][0] as { falInput: { prompt: string } }).falInput.prompt
+    }
+    expect(await promptOf('quasar35')).toContain('dark grey #5f5d59')
+    expect(m.inserted[0]).toMatchObject({ config_snapshot: { darkFinishes: ['#5f5d59'] } })
+    expect(await promptOf('altair')).not.toContain('SOURCE FINISHES')
+    expect(m.inserted[1].config_snapshot).not.toHaveProperty('darkFinishes')
+  })
+
+  it('print ilegível para a medição não derruba a geração', async () => {
+    flags('1', '1')
+    expect((await post('quasar35')).status).toBe(200)
+    expect(m.inserted[0].config_snapshot).not.toHaveProperty('darkFinishes')
   })
 
   it('o Quasar 3.0 segue aceito com a chave ligada (tela já aberta)', async () => {

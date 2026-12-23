@@ -206,6 +206,40 @@ export function colourLock(imageIndex: number, surface: string, palette: Palette
   return `COLOUR LOCK for ${surface}: the base colours of image ${imageIndex} are ${cols}. Keep exactly these colours and their proportions on ${surface}. Do not lighten, bleach, desaturate or recolour them${darkest ? ', and do not turn the dark tones into white or light tones' : ''}; add no colour that is not in the sample. Scene light may add highlights, reflections and shadows on top, but the base colours stay these.`
 }
 
+// ── Cores chapadas do print ─────────────────────────────────────────────────
+
+/** Uma tinta do print, medida em ./finishes. */
+export interface FlatFinish {
+  hex: string
+  name: string
+  /** Fração da imagem coberta (0–1). */
+  share: number
+  /** Regiões da grade 3 × 3 onde a cor aparece, em inglês. */
+  where: string[]
+}
+
+/**
+ * Diz ao motor QUAL cor cada área chapada tem e ONDE ela está. O pedido
+ * genérico ("mantenha as cores") foi testado em 23/12/2026 e não segurou a
+ * parede cinza-escura que encosta num forro da mesma cor. Na primeira versão
+ * deste texto a luminária apagada acendia (3 de 3): daí a frase das luminárias,
+ * que sai quando a pessoa pede "Acesas".
+ */
+export function finishLock(finishes: FlatFinish[], fixturesOn = false): { head: string; tail: string } | null {
+  if (!finishes.length) return null
+  const list = finishes.map(f => `${f.name} ${f.hex}, about ${Math.round(f.share * 100)}% of the frame (${f.where.join(', ')})`).join('; ')
+  const check = finishes.map(f => `${f.name} at the ${f.where.join(', ')}`).join('; ')
+  const keepOff = fixturesOn ? '' : ' Dark finishes do not call for extra light: a light fixture that is off in image #1 stays off, with no glow.'
+  return {
+    head: `SOURCE FINISHES — image #1 is an unlit viewport export: its flat colours are the specified paints and finishes, not shadows and not missing light. Colours measured in image #1: ${list}. Every wall, ceiling, panel and floor area that has one of these colours in image #1 keeps that colour over its whole area. Where a wall and the ceiling share the same colour with no line between them, that wall is painted in that colour too: it is not a white wall in the shade of the ceiling. Scene light may add gradients, highlights and soft shadows on top, but the finish never becomes white, beige or a lighter paint. Areas that are white in image #1 stay white.${keepOff} Only an explicit user direction below that names a surface may change its colour.`,
+    tail: `FINAL CHECK before you output: the measured finishes are still there on walls as well as on ceilings and floors (${check}); no wall was repainted white${fixturesOn ? '' : ' and no fixture that is off in image #1 was switched on'}.`,
+  }
+}
+
+/** Frase do prompt base que mandava ler área chapada como sombra. */
+const SCHEMATIC_SHADING = 'Translate schematic shading into photographic light where needed'
+const FLAT_COLOURS = 'Light the flat viewport colours photographically without changing them'
+
 // ── Luminárias ──────────────────────────────────────────────────────────────
 //
 // O buildFidelityPrompt resume "acesas" em 4 palavras logo depois de "keep the
@@ -237,6 +271,8 @@ export interface Render3PromptInput {
   samples: Array<MaterialSampleSpec & { palette: PaletteColor[] }>
   /** "Informações do projeto" (era "Acrescentar à cena") — texto livre opcional do usuário. */
   sceneText?: string
+  /** Cores escuras chapadas do print. Só entram no que foi medido: interior, luz do original e sem amostra. */
+  finishes?: FlatFinish[]
   /** Perfil de prompt do motor (o mesmo do bench). Padrão: orion (MAI). */
   profile?: 'orion' | 'quasar' | 'pulsar' | 'vega'
 }
@@ -257,6 +293,8 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
   }
   let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: p.profile ?? 'orion' })
   if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType, p.fixtures, p.samples.length > 0)}`
+  const finishes = p.projectType === 'interior' && p.light === 'original' && !p.samples.length ? finishLock(p.finishes ?? [], p.fixtures === 'on') : null
+  if (finishes) prompt = `${finishes.head}\n\n${prompt.replace(SCHEMATIC_SHADING, FLAT_COLOURS)}\n\n${finishes.tail}`
   const lights = fixtureLightsStrong(p.fixtures)
   if (lights) prompt = `${lights.head}\n\n${prompt}\n\n${lights.tail}`
   if (!p.samples.length) return prompt

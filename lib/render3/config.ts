@@ -54,6 +54,8 @@ export interface Render3EngineSpec {
   /** Custo estimado por opção em US$ (fal, 2K), para o registro. */
   estUsdPerOption: number
   params: Record<string, unknown>
+  /** Mede as cores escuras chapadas do print e as trava no prompt (./finishes). */
+  locksDarkFinishes?: boolean
   /** Saída em 4K, quando o motor gera nativo nessa faixa. Ausente = só 2K. */
   uhd?: Render3UhdSpec
 }
@@ -159,8 +161,8 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
       params: { resolution: '4K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
     },
   },
-  // Avaliado às cegas em 23/12/2026. Exterior teve só 2 prints: conferir no
-  // smoke pago antes de ligar a chave.
+  // Avaliado às cegas em 23/12/2026, com smoke pago de 5 renders no mesmo dia.
+  // Só ele leva a trava de cor escura: é o motor em que o problema foi medido.
   quasar35: {
     id: 'quasar35',
     name: 'Quasar 3.5',
@@ -179,6 +181,7 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
     // 'medium' é o nível em que o motor foi avaliado (o padrão do modelo);
     // 'minimal' custa ~US$ 0,006 a menos, mas só foi visto em 3 prints.
     params: { resolution: '2K', aspect_ratio: 'auto', thinking_level: 'medium', output_format: 'png', num_images: 1 },
+    locksDarkFinishes: true,
     // 4K (16,5 MP): fal US$ 0,133 + raciocínio e entrada US$ 0,016 ≈ US$ 0,15
     // (+ leitura) → 29,2 → 30 nodes. No Vertex, US$ 0,127 medidos.
     uhd: {
