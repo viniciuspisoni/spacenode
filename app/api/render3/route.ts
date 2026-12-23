@@ -28,7 +28,7 @@ import { observeApiCall } from '@/lib/costs/observe'
 import { printHash } from '@/lib/render3/print-hash'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
-import { canUseRender3 } from '@/lib/render3/access'
+import { regulusFlagOn, canUseRender3 } from '@/lib/render3/access'
 import { teamMaterialUrls } from '@/lib/equipe/server'
 import { isMaterialUrl } from '@/lib/equipe/styles'
 import {
@@ -97,7 +97,10 @@ export async function POST(req: NextRequest) {
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Corpo inválido' }, { status: 400 }) }
 
   const engineId = body.engine
-  if (!isRender3EngineId(engineId)) return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
+  // O Quasar 3.0 segue aceito com a chave ligada (tela já aberta, Nodi).
+  if (!isRender3EngineId(engineId) || (engineId === 'regulus' && !regulusFlagOn())) {
+    return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
+  }
   const quality = body.quality ?? '2k'
   if (!isRender3Quality(quality) || !render3SupportsQuality(engineId, quality)) {
     return NextResponse.json({ error: 'Esta qualidade não está disponível neste motor.' }, { status: 400 })
@@ -181,8 +184,8 @@ export async function POST(req: NextRequest) {
     const started = Date.now()
     const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
     try {
-      // Antares vai direto na ModelArk e Altair e Vega 3.0 direto no Google (Vertex), com
-      // o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
+      // Antares vai direto na ModelArk; Altair, Regulus e Vega 3.0, direto no Google (Vertex),
+      // com o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
       // o image-provider pelo endpoint, com as mesmas envs dos clássicos
       // (SEEDREAM_ROUTE=ark, IMAGE_PROVIDER_PRIMARY=gcp).
       const result = await withTimeout(

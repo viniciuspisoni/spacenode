@@ -17,6 +17,9 @@
 //                   exposição). Pedido do dono em 09/12: a Muda segue no Vega
 //                   pela qualidade da imagem; o 3.0 traz a precisão. Prompt
 //                   base (sem a v2), como o Quasar 3.0, que é da mesma família.
+//   • Regulus 3.0 = Nano Banana 3, 1 opção (base). Atrás de uma chave
+//                   (regulusFlagOn, em ./access): ligada, ele entra no lugar do
+//                   Quasar 3.0 no seletor, pelo mesmo preço.
 // Os motores antigos (Vega, Pulsar, Quasar, Orion) seguem no Renderizar
 // clássico (/app/generate), fora deste catálogo.
 //
@@ -29,7 +32,7 @@ import type { Render3Variant } from './prompt'
 
 // 'vega3' e não 'vega': o Nodi aceita os ids do clássico e do 3.0 na mesma
 // lista (lib/nodi/v2/tools/read-tools.ts) e 'vega' tem que seguir sendo o clássico.
-export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'sirius' | 'vega3'
+export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'regulus' | 'sirius' | 'vega3'
 
 /** Perfil de prompt do buildFidelityPrompt (o mesmo que o bench usou). */
 export type Render3PromptProfile = 'orion' | 'quasar' | 'pulsar' | 'vega'
@@ -40,8 +43,9 @@ export interface Render3EngineSpec {
    *  direcionar a escolha do usuário. */
   name: string
   falEndpoint: string
-  /** Valor gravado em renders.engine (migrations 20261130120000, 20261202120000 e 20261209120000). */
-  dbEngine: 'mai27flash' | 'mai27' | 'seedream55' | 'nb21' | 'nbpro'
+  /** Valor gravado em renders.engine (migrations 20261130120000, 20261202120000,
+   *  20261209120000 e 20261223120000). */
+  dbEngine: 'mai27flash' | 'mai27' | 'seedream55' | 'nb21' | 'nb3' | 'nbpro'
   promptProfile: Render3PromptProfile
   /** Uma opção por variante, na ordem; cada uma é uma chamada ao fal. */
   variants: readonly Render3Variant[]
@@ -155,6 +159,34 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
       params: { resolution: '4K', aspect_ratio: 'auto', output_format: 'png', num_images: 1 },
     },
   },
+  // Avaliado às cegas em 23/12/2026. Exterior teve só 2 prints: conferir no
+  // smoke pago antes de ligar a chave.
+  regulus: {
+    id: 'regulus',
+    name: 'Regulus 3.0',
+    // Google direto (Vertex) com o fal de reserva, como o Quasar 3.0. No Vertex
+    // o modelo recusa seed e temperature: o image-provider não manda.
+    falEndpoint: 'google/nano-banana-3/edit',
+    dbEngine: 'nb3',
+    promptProfile: 'pulsar',
+    variants: ['base'],
+    // fal (rota mais cara), por token: imagem 2K US$ 0,059 + raciocínio
+    // mediano (~1.300 tokens) US$ 0,012 + entrada US$ 0,003 ≈ US$ 0,074
+    // (+ leitura) → 14,5 → 15 nodes. No Vertex, US$ 0,063 medidos. Com três
+    // amostras o raciocínio sobe: US$ 0,070 a 0,079 medidos no Vertex.
+    nodes: nodesFor(0.074, 1),
+    estUsdPerOption: 0.074,
+    // 'medium' é o nível em que o motor foi avaliado (o padrão do modelo);
+    // 'minimal' custa ~US$ 0,006 a menos, mas só foi visto em 3 prints.
+    params: { resolution: '2K', aspect_ratio: 'auto', thinking_level: 'medium', output_format: 'png', num_images: 1 },
+    // 4K (16,5 MP): fal US$ 0,133 + raciocínio e entrada US$ 0,016 ≈ US$ 0,15
+    // (+ leitura) → 29,2 → 30 nodes. No Vertex, US$ 0,127 medidos.
+    uhd: {
+      nodes: nodesFor(0.15, 1),
+      estUsdPerOption: 0.15,
+      params: { resolution: '4K', aspect_ratio: 'auto', thinking_level: 'medium', output_format: 'png', num_images: 1 },
+    },
+  },
   sirius: {
     id: 'sirius',
     name: 'Sirius 3.0',
@@ -197,6 +229,21 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
 
 export const RENDER3_ENGINE_ORDER: readonly Render3EngineId[] = ['rigel', 'antares', 'altair', 'sirius', 'vega3']
 export const RENDER3_DEFAULT_ENGINE: Render3EngineId = 'rigel'
+
+/**
+ * Quasar 3.0 e Regulus 3.0 dividem o mesmo lugar no seletor: só um aparece.
+ * Troca um pelo outro conforme a chave, para um estilo da equipe salvo com o
+ * que saiu não cair no motor padrão. Os dois têm o mesmo preço.
+ */
+export function render3ShownEngine(id: Render3EngineId, regulusOn: boolean): Render3EngineId {
+  if (regulusOn) return id === 'altair' ? 'regulus' : id
+  return id === 'regulus' ? 'altair' : id
+}
+
+/** Motores do seletor, na ordem da tela. A chave é lida no servidor (./access). */
+export function render3EngineOrder(regulusOn: boolean): readonly Render3EngineId[] {
+  return RENDER3_ENGINE_ORDER.map(id => render3ShownEngine(id, regulusOn))
+}
 
 export function isRender3EngineId(v: unknown): v is Render3EngineId {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(RENDER3_ENGINES, v)
