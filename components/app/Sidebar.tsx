@@ -238,8 +238,9 @@ export default function Sidebar({
           />
           <form action="/auth/signout" method="POST" className={`${styles.signout} ${styles.reveal}`}>
             <button type="submit" title="Sair" aria-label="Sair" className={styles.roundBtn}>
+              {/* 14 × 14 com as retas em .5: um pixel inteiro por traço em tela 1× */}
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path d="M5 2H2.5A1.5 1.5 0 0 0 1 3.5v7A1.5 1.5 0 0 0 2.5 12H5M9 10l3-3-3-3M12 7H5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M5.5 2.5h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h3M9.5 4.5l3 3-3 3M12.5 7.5h-7" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
             </button>
           </form>
