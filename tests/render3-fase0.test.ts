@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
-import { buildRender3Prompt, PROMPT_V2, PROMPT_V2_EXTERIOR } from '@/lib/render3/prompt'
+import { buildRender3Prompt, PROMPT_V2, PROMPT_V2_EXTERIOR, PROMPT_V2_TRUE_COLOUR } from '@/lib/render3/prompt'
 import { printHash, printHashDistance } from '@/lib/render3/print-hash'
 import { costModule } from '@/lib/costs/observe'
 import { arkSeedream55Usd, falImageEstimateUsd, googleImageUsageUsd } from '@/lib/costs/pricing'
@@ -16,20 +16,46 @@ describe('v2 do Rigel com luminárias escolhidas', () => {
 
   it('Acesas tira a linha LIGHT (que mandava manter só as luminárias "do original" e expor claro)', () => {
     const p = buildRender3Prompt({ ...base, fixtures: 'on' })
-    expect(p).not.toContain(lightLine(PROMPT_V2))
+    expect(p).not.toContain('LIGHT: soft, balanced daylight')
     expect(p.startsWith('PRIORITY — ARTIFICIAL LIGHTS ON')).toBe(true)
     expect(p).toContain('NO LINE ART')
   })
 
   it('Apagadas também tira; de dia e em fachada também', () => {
-    expect(buildRender3Prompt({ ...base, fixtures: 'off' })).not.toContain(lightLine(PROMPT_V2))
+    expect(buildRender3Prompt({ ...base, fixtures: 'off' })).not.toContain('LIGHT: soft, balanced daylight')
     expect(buildRender3Prompt({ ...base, light: 'dia', fixtures: 'on' })).not.toContain(lightLine(PROMPT_V2))
     expect(buildRender3Prompt({ ...base, projectType: 'exterior', fixtures: 'on' })).not.toContain(lightLine(PROMPT_V2_EXTERIOR))
   })
 
   it('manter como no original segue com a linha LIGHT', () => {
-    expect(buildRender3Prompt({ ...base, fixtures: 'preserve' })).toContain(lightLine(PROMPT_V2))
+    expect(buildRender3Prompt({ ...base, fixtures: 'preserve' })).toContain(lightLine(PROMPT_V2_TRUE_COLOUR))
     expect(buildRender3Prompt({ ...base, light: 'dia', fixtures: 'preserve' })).toContain(lightLine(PROMPT_V2))
+  })
+})
+
+describe('v2 do Rigel sem embranquecer o forro', () => {
+  const base = { projectType: 'interior' as const, light: 'original' as const, fixtures: 'preserve' as const, samples: [], variant: 'v2' as const }
+  const sample = { surface: 'the floor', palette: [{ hex: '#224433', name: 'dark green', share: 1 }] }
+
+  it('troca só a frase de exposição', () => {
+    expect(PROMPT_V2).toContain('Bright, airy exposure')
+    expect(PROMPT_V2_TRUE_COLOUR).not.toContain('airy')
+    expect(PROMPT_V2_TRUE_COLOUR).toContain('dark or coloured ceilings and walls stay dark or coloured')
+    const rest = (t: string) => t.split('\n').map(l => l.replace(/(Bright, airy|Natural, true-to-colour) exposure:.*$/, ''))
+    expect(rest(PROMPT_V2_TRUE_COLOUR)).toEqual(rest(PROMPT_V2))
+  })
+
+  it('luz do original e sem amostra: exposição fiel à cor', () => {
+    const p = buildRender3Prompt(base)
+    expect(p).toContain(PROMPT_V2_TRUE_COLOUR)
+    expect(p).not.toContain('airy')
+  })
+
+  it('o que não foi testado fica como estava: amostra, luz de dia, fachada e a variante base', () => {
+    expect(buildRender3Prompt({ ...base, samples: [sample] })).toContain(PROMPT_V2)
+    expect(buildRender3Prompt({ ...base, light: 'dia' })).toContain(PROMPT_V2)
+    expect(buildRender3Prompt({ ...base, projectType: 'exterior' })).toContain(PROMPT_V2_EXTERIOR)
+    expect(buildRender3Prompt({ ...base, variant: 'base' })).not.toContain('true-to-colour exposure: every surface')
   })
 })
 
