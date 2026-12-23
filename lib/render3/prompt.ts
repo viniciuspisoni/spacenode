@@ -51,6 +51,19 @@ export const PROMPT_V2 = `RENDERING STYLE — NO LINE ART: the input is a Sketch
 LIGHT: soft, balanced daylight coming only from the windows that exist in the original. No sun beams, light shafts or strong sunlight patches. Artificial fixtures only where they exist in the original, never light inside appliances or objects. Bright, airy exposure: white surfaces read white, nothing gloomy.
 Do not add, remove or replace any object, plant or decoration.`
 
+const AIRY_EXPOSURE = 'Bright, airy exposure: white surfaces read white, nothing gloomy.'
+const TRUE_TO_COLOUR_EXPOSURE = 'Natural, true-to-colour exposure: every surface keeps the colour and value it has in image 1 (dark or coloured ceilings and walls stay dark or coloured, white surfaces stay white), nothing gloomy.'
+
+/**
+ * A v2 de interior sem o "Bright, airy": aquela frase puxava a cena inteira
+ * para o claro e embranquecia forro escuro ou colorido. Em 16 prints de
+ * interior avaliados às cegas (23/12/2026), o forro mudou de cor em 12 de 14
+ * com a frase e em 7 de 14 sem ela; no lado a lado, 8 melhores, 6 iguais e 2
+ * piores. Só vale para o que foi medido: luz do original, luminárias como no
+ * print e sem amostra (ver v2For).
+ */
+export const PROMPT_V2_TRUE_COLOUR = PROMPT_V2.replace(AIRY_EXPOSURE, TRUE_TO_COLOUR_EXPOSURE)
+
 // A v2 acima foi escrita (e testada no bench) para interiores: luz "das
 // janelas", cortinas, marcenaria. Num exterior ela puxava o render para cara
 // de ambiente interno (1º teste logado, 30/11). Para exterior, mesmo combate
@@ -65,9 +78,13 @@ Do not add, remove or replace any building element, plant, vehicle or decoration
  *  • luminárias Acesas/Apagadas: "Artificial fixtures only where they exist"
  *    e "Bright, airy exposure" brigavam com o pedido — em produção o Rigel
  *    deixou de acender as luminárias em 2 de 6 pedidos de "Acesas" (09/12).
+ * Com a luz do original e sem amostra, o interior usa PROMPT_V2_TRUE_COLOUR.
+ * Com amostra fica a v2 de sempre: "every surface keeps the colour" pode
+ * brigar com a troca de material, e isso ainda não foi testado.
  */
-function v2For(light: Render3Light, projectType: Render3ProjectType, fixtures: FixtureLights): string {
-  const text = projectType === 'exterior' ? PROMPT_V2_EXTERIOR : PROMPT_V2
+function v2For(light: Render3Light, projectType: Render3ProjectType, fixtures: FixtureLights, hasSamples: boolean): string {
+  const interior = light === 'original' && !hasSamples ? PROMPT_V2_TRUE_COLOUR : PROMPT_V2
+  const text = projectType === 'exterior' ? PROMPT_V2_EXTERIOR : interior
   const keepLightLine = (light === 'original' || light === 'dia') && fixtures !== 'on' && fixtures !== 'off'
   if (keepLightLine) return text
   return text.split('\n').filter(l => !l.startsWith('LIGHT:')).join('\n')
@@ -239,7 +256,7 @@ export function buildRender3Prompt(p: Render3PromptInput): string {
     refinementText: p.sceneText?.trim() || undefined,
   }
   let prompt = buildFidelityPrompt(options, 'maximum', undefined, { engine: p.profile ?? 'orion' })
-  if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType, p.fixtures)}`
+  if (p.variant === 'v2') prompt = `${prompt}\n\n${v2For(p.light, p.projectType, p.fixtures, p.samples.length > 0)}`
   const lights = fixtureLightsStrong(p.fixtures)
   if (lights) prompt = `${lights.head}\n\n${prompt}\n\n${lights.tail}`
   if (!p.samples.length) return prompt
