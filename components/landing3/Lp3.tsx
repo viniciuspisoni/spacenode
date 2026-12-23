@@ -188,7 +188,7 @@ function Hero() {
       <div className={styles.heroShade} />
       <div className={styles.heroTitle}>
         <p className={styles.heroBrand}>
-          <Logo symbolSize={44} />
+          <Logo symbolSize={44} snap />
           <span className={styles.heroVersion}>3.0</span>
         </p>
         <h1>Do SketchUp<br />ao real.</h1>
@@ -810,7 +810,7 @@ export function Lp3({ quasar35 = false }: { quasar35?: boolean }) {
       <ForceDarkScope />
       <LpViewPing slug={LP_SLUG} />
       <header className={styles.nav}>
-        <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={34} /></a>
+        <a href="/" aria-label="SpaceNode, página inicial" className={styles.navLogo}><Logo symbolSize={34} snap /></a>
         <nav className={styles.navLinks}>
           <a href="/login">Entrar</a>
           <a href={SIGNUP} className={styles.navCta}>Começar grátis</a>

@@ -354,7 +354,7 @@ function LoginForm() {
 
         {/* Brand lockup */}
         <div style={{ marginBottom: 44, color: 'var(--color-text-primary)' }}>
-          <Brandmark size={28} />
+          <Brandmark size={28} snap />
         </div>
 
         {/* Mode toggle */}
