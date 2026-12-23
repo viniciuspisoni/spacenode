@@ -8,7 +8,11 @@
    - coluna de texto em x = 70: começo do wordmark, rótulos, nome e saldo
      (12 de recuo + 48 da caixa do ícone + --sb-gap).
    Recolhida, a barra mostra só o eixo; aberta, revela a coluna de texto por cima do
-   conteúdo (não empurra a tela, então o dashboard não refaz o layout a cada hover). */
+   conteúdo (não empurra a tela, então o dashboard não refaz o layout a cada hover).
+
+   Nitidez em tela 1×: tudo começa em pixel inteiro. Alturas e entrelinhas são escolhidas
+   para o que é centrado sobrar um número par de pixels; ícones de 14 e 18 px são
+   desenhados na própria grade (sidebar-icons.tsx). */
 
 .rail {
   position: relative;
@@ -92,7 +96,8 @@
 /* ── Marca ───────────────────────────────────────── */
 /* 72 de altura, como a largura da barra recolhida: o N fica num quadrado.
    Brandmark de 40 com snap: N de 36 px com haste de 9, centrado no eixo
-   (caixa em x = 16 e y = 16), todas as bordas retas em pixel inteiro em 1× e 2×.
+   (caixa em x = 16 e y = 16), todas as bordas retas em pixel inteiro em 1× e 2×,
+   hastes e linha de base do nome também.
    O "s" do wordmark começa em x = 71, junto com a tinta dos rótulos. */
 .brand {
   display: flex;
@@ -127,17 +132,21 @@
   margin: 0 0 4px;
   padding-left: 12px;
   font-family: var(--sb-mono);
-  font-size: 10.5px;
+  /* 11,25 px: a maiúscula mede 8 px. Avanço de 0,6 em + 1,25 px = 8 px por letra, então
+     todas caem na mesma posição do pixel e saem com o mesmo peso. */
+  font-size: 11.25px;
+  line-height: 16px;
   font-weight: 400;
-  letter-spacing: 0.08em;
+  letter-spacing: 1.25px;
   text-transform: uppercase;
   color: var(--sb-mute);
   white-space: nowrap;
 }
-/* O tracking deixa espaço depois do último algarismo; o padding devolve o centro. */
+/* O tracking deixa espaço depois do último algarismo; o recuo devolve o centro
+   (2 px, para os algarismos também começarem em pixel inteiro). */
 .eyebrowNum {
   width: 48px;
-  padding-left: 0.08em;
+  padding-left: 2px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -178,11 +187,11 @@
   width: 48px;
   height: 100%;
 }
-/* Traço dos ícones acompanha o peso dos rótulos (o atributo do SVG cede ao CSS). */
-.icon svg { stroke-width: 1.4; }
-/* Geist leve, 14 px: a sidebar recua e deixa o peso para o conteúdo. */
+/* Geist leve, 14 px: a sidebar recua e deixa o peso para o conteúdo.
+   Entrelinha de 20 em linha de 34: 7 px de cada lado. */
 .label {
   font-size: 14px;
+  line-height: 20px;
   font-weight: 450;
   letter-spacing: -0.01em;
 }
@@ -219,7 +228,7 @@
   backdrop-filter: none;
 }
 .appearance :global(.spn-theme-seg-btn) {
-  padding: 6px 11px;
+  padding: 6px 11px; /* ícone de 14 → 32 de altura no total, igual ao .roundBtn */
   color: var(--sb-mute);
 }
 .appearance :global(.spn-theme-seg-btn:hover:not([aria-checked='true'])) {
@@ -258,11 +267,12 @@
 .roundBtn:focus-visible { outline: 2px solid var(--sb-ink); outline-offset: 2px; }
 
 /* ── Conta ───────────────────────────────────────── */
-/* 72 de altura, como a marca no topo. */
+/* 72 de altura útil, como a marca no topo, mais o filete: com 72 no total sobravam 71 e o
+   anel (42) e o botão de sair (32) paravam em meio pixel. */
 .account {
   position: relative;
   flex-shrink: 0;
-  height: 72px;
+  height: 73px;
   border-top: 1px solid var(--sb-line);
 }
 .user { position: relative; height: 100%; }
@@ -299,15 +309,17 @@
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13.5px;
+  font-size: 14px;
+  line-height: 18px;
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--sb-ink);
 }
 .userNodes {
   display: block;
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 16px;
   color: var(--sb-mute);
 }
 .userNodes strong {

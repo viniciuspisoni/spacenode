@@ -3,14 +3,15 @@
 import { useRef } from 'react'
 import { useTheme, type ThemePreference } from '@/lib/theme/ThemeProvider'
 
+// Ícones em 14 × 14 com as retas em .5: um pixel inteiro por traço em tela 1×.
 const OPTIONS: { value: ThemePreference; label: string; Icon: () => React.ReactElement }[] = [
   {
     value: 'system',
     label: 'Sistema',
     Icon: () => (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <rect x="1.5" y="2.5" width="13" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.2"/>
-        <path d="M5.5 14h5M8 11.5V14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+        <rect x="1.5" y="2.5" width="12" height="7" rx="1.25" stroke="currentColor" strokeWidth="1.1"/>
+        <path d="M5 12.5h5M7.5 9.5v3" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>
       </svg>
     ),
   },
@@ -18,9 +19,9 @@ const OPTIONS: { value: ThemePreference; label: string; Icon: () => React.ReactE
     value: 'light',
     label: 'Claro',
     Icon: () => (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <circle cx="8" cy="8" r="3" stroke="currentColor" strokeWidth="1.2"/>
-        <path d="M8 1.5v1.6M8 12.9v1.6M14.5 8h-1.6M3.1 8H1.5M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1M12.6 12.6l-1.1-1.1M4.5 4.5L3.4 3.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+        <circle cx="7.5" cy="7.5" r="2.5" stroke="currentColor" strokeWidth="1.1"/>
+        <path d="M7.5 1.5v1M7.5 12.5v1M1.5 7.5h1M12.5 7.5h1M3.25 3.25l.7.7M11.05 11.05l.7.7M11.75 3.25l-.7.7M3.95 11.05l-.7.7" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>
       </svg>
     ),
   },
@@ -28,8 +29,8 @@ const OPTIONS: { value: ThemePreference; label: string; Icon: () => React.ReactE
     value: 'dark',
     label: 'Escuro',
     Icon: () => (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <path d="M13.5 9.5A5.7 5.7 0 0 1 6.5 2.5a5.7 5.7 0 1 0 7 7Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+        <path d="M12.3 8.4A5.2 5.2 0 0 1 5.6 1.7a5.4 5.4 0 1 0 6.7 6.7Z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round"/>
       </svg>
     ),
   },

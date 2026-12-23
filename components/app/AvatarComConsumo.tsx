@@ -12,6 +12,7 @@ import { getBalanceState, BALANCE_COLORS, type BalanceState } from '@/lib/spaces
 import type { PlanId } from '@/lib/plans'
 import { getPlanDisplayName } from '@/lib/plan-display'
 import { graceDaysLeft } from '@/lib/billing/nodes'
+import { SharpSvg } from '@/components/brand/SharpSvg'
 import styles from './Sidebar.module.css'
 
 interface Props {
@@ -169,7 +170,7 @@ function AvatarRing({ state, ratio, arcLen, noQuota, userAvatar, initials }: {
   const dotY = 21 - RADIUS * Math.cos(angle)
   return (
     <span style={{ position: 'relative', display: 'block', width: 42, height: 42, flexShrink: 0 }}>
-      <svg width="42" height="42" viewBox="0 0 42 42" style={{ display: 'block', overflow: 'visible' }} aria-hidden>
+      <SharpSvg width={42} height={42} viewBox="0 0 42 42" style={{ overflow: 'visible' }} aria-hidden>
         {/* trilho: o filete da barra */}
         <circle cx="21" cy="21" r={RADIUS}
           fill="none"
@@ -194,7 +195,7 @@ function AvatarRing({ state, ratio, arcLen, noQuota, userAvatar, initials }: {
             )}
           </>
         )}
-      </svg>
+      </SharpSvg>
       <span style={{
         position: 'absolute', inset: 6, borderRadius: '50%',
         background: 'var(--sb-hover)',

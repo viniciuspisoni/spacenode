@@ -31,9 +31,9 @@ const ANCHORED_WIDTH = 224
  *  tamanhos. */
 function GlassGlyph() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-      <rect x="1.5" y="4.5" width="9" height="9" rx="2" stroke="currentColor" strokeWidth="1.2" />
-      <rect x="5.5" y="1.5" width="9" height="9" rx="2" stroke="currentColor" strokeWidth="1.2" opacity="0.55" />
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+      <rect x="1.5" y="4.5" width="8" height="8" rx="1.75" stroke="currentColor" strokeWidth="1.1" />
+      <rect x="4.5" y="1.5" width="8" height="8" rx="1.75" stroke="currentColor" strokeWidth="1.1" opacity="0.55" />
     </svg>
   )
 }

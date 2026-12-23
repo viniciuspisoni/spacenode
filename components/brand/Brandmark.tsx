@@ -2,8 +2,11 @@ import {
   LOCKUP_WIDTH,
   N_GRID,
   N_PRINCIPAL,
+  WORDMARK_BASELINE,
+  WORDMARK_LETTERS,
   WORDMARK_PATH,
 } from './geometry';
+import { SharpSvg } from './SharpSvg';
 import { StructuralN } from './StructuralN';
 
 const TONES = {
@@ -23,7 +26,8 @@ type BrandmarkProps = {
   /**
    * Encaixa o N na grade de pixel em qualquer `size` (sem isso, só o 32 encaixa):
    * a escala vira haste/14 com haste inteira, e `size` passa a ser a caixa do SVG,
-   * com o N centrado nela. Em 32 o desenho sai idêntico ao padrão.
+   * com o N centrado nela. Também encaixa a linha de base e as hastes do nome, e
+   * suaviza a borda (ver SharpSvg): é o modo para tela 1×.
    */
   snap?: boolean;
   className?: string;
@@ -51,10 +55,36 @@ function snapGeometry(size: number) {
   const width = Math.ceil((LOCKUP_WIDTH - origin) * scale);
   return {
     width,
+    scale,
+    origin,
     viewBox: [origin, origin, width / scale, size / scale]
       .map((v) => Number(v.toFixed(4)))
       .join(' '),
   };
+}
+
+/** Quanto uma haste pode andar além do deslocamento do nome inteiro, em px. */
+const MAX_NUDGE = 0.34;
+
+/**
+ * Encaixe do nome na grade de pixel, como o hinting de uma fonte: os contornos não
+ * mudam, só a posição de cada letra, em frações de pixel. A linha de base vai para o
+ * pixel inteiro mais próximo; as letras com haste reta (p, a, n, d) levam a haste ao
+ * pixel inteiro e as redondas seguem a média delas, para o espaçamento não abrir.
+ */
+function snapWordmark(scale: number, origin: number) {
+  const toGrid = (v: number) => {
+    const px = (v - origin) * scale;
+    return Math.round(px) - px;
+  };
+  const stems = WORDMARK_LETTERS.flatMap(({ stem }) => (stem === undefined ? [] : [toGrid(stem)]));
+  const mean = stems.reduce((sum, v) => sum + v, 0) / stems.length;
+  const dy = toGrid(WORDMARK_BASELINE);
+  return WORDMARK_LETTERS.map(({ d, stem }) => {
+    const own = stem === undefined ? mean : toGrid(stem);
+    const dx = Math.abs(own - mean) <= MAX_NUDGE ? own : mean;
+    return { d, transform: `translate(${(dx / scale).toFixed(3)} ${(dy / scale).toFixed(3)})` };
+  });
 }
 
 /**
@@ -83,14 +113,34 @@ export function Brandmark({
   // desenho e o centralizava na vertical, tirando as hastes do N da grade de pixel.
   // Em size 32 (escala 0,5) toda coordenada do N cai em pixel inteiro, em 1× e em 2×;
   // nos outros tamanhos, `snap` escolhe a escala que encaixa (ver snapGeometry).
-  let width: number;
-  let viewBox: string;
+  const nameStyle = { opacity: wordmarkHidden ? 0 : 1, transition: 'opacity 180ms ease' };
+
   if (snap) {
-    ({ width, viewBox } = snapGeometry(size));
-  } else {
-    width = Math.ceil((size * LOCKUP_WIDTH) / N_GRID);
-    viewBox = `0 0 ${Number(((width * N_GRID) / size).toFixed(4))} ${N_GRID}`;
+    const { width, viewBox, scale, origin } = snapGeometry(size);
+    return (
+      <SharpSvg
+        width={width}
+        height={size}
+        viewBox={viewBox}
+        fill={color}
+        className={className}
+        role="img"
+        aria-label={title}
+      >
+        <path d={N_PRINCIPAL.apoioEsquerdo} />
+        <path d={N_PRINCIPAL.ligacao} />
+        <path d={N_PRINCIPAL.apoioDireito} />
+        <g style={nameStyle}>
+          {snapWordmark(scale, origin).map((letter, i) => (
+            <path key={i} d={letter.d} transform={letter.transform} />
+          ))}
+        </g>
+      </SharpSvg>
+    );
   }
+
+  const width = Math.ceil((size * LOCKUP_WIDTH) / N_GRID);
+  const viewBox = `0 0 ${Number(((width * N_GRID) / size).toFixed(4))} ${N_GRID}`;
   return (
     <svg
       width={width}
@@ -107,10 +157,7 @@ export function Brandmark({
       <path d={N_PRINCIPAL.apoioEsquerdo} />
       <path d={N_PRINCIPAL.ligacao} />
       <path d={N_PRINCIPAL.apoioDireito} />
-      <path
-        d={WORDMARK_PATH}
-        style={{ opacity: wordmarkHidden ? 0 : 1, transition: 'opacity 180ms ease' }}
-      />
+      <path d={WORDMARK_PATH} style={nameStyle} />
     </svg>
   );
 }
