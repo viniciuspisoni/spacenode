@@ -11,7 +11,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
-import { canUseRender3, regulusFlagOn } from '@/lib/render3/access'
+import { canUseRender3, quasar35FlagOn } from '@/lib/render3/access'
 import { RENDER3_ENGINES, render3EngineOrder } from '@/lib/render3/config'
 import {
   countApprovedSince, fetchTeamFeed, getTeamContext, listMembers, listMyReviews, listPendingReviews,
@@ -134,7 +134,7 @@ export default async function EquipePage({
       // Consumo do escritório inteiro só vai para o gestor.
       usage={isManager ? monthly : null}
       styles={stylesRes.available ? stylesRes.styles : null}
-      engines={render3EngineOrder(regulusFlagOn()).map(id => ({ id, name: RENDER3_ENGINES[id].name, nodes: RENDER3_ENGINES[id].nodes }))}
+      engines={render3EngineOrder(quasar35FlagOn()).map(id => ({ id, name: RENDER3_ENGINES[id].name, nodes: RENDER3_ENGINES[id].nodes }))}
       render3Href={render3 ? '/app/renderizar-3' : null}
       now={now}
     />

@@ -16,13 +16,13 @@ export function render3FlagOn(): boolean {
 }
 
 /**
- * Regulus 3.0 (Nano Banana 3): entra no seletor, no lugar do Quasar 3.0, só com
- * RENDER3_REGULUS_ENABLED=1, além da chave do 3.0. Desligada por padrão; a rota
- * recusa o motor enquanto estiver desligada. Antes de ligar: aplicar a
- * migration 20261223120000, senão a imagem é entregue sem entrar no Histórico.
+ * Quasar 3.5 (Nano Banana 3): entra no seletor, no lugar do Quasar 3.0, só com
+ * RENDER3_QUASAR35_ENABLED=1, além da chave do 3.0. Desligada por padrão; a rota
+ * recusa o motor enquanto estiver desligada. Banco sem a migration
+ * 20261223120000: a imagem é entregue sem entrar no Histórico.
  */
-export function regulusFlagOn(): boolean {
-  return render3FlagOn() && process.env.RENDER3_REGULUS_ENABLED === '1'
+export function quasar35FlagOn(): boolean {
+  return render3FlagOn() && process.env.RENDER3_QUASAR35_ENABLED === '1'
 }
 
 export async function canUseRender3(

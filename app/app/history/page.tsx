@@ -14,7 +14,7 @@ import { listRenders, type ListCtx } from '@/lib/history/lists'
 import type { HistoryListResponse, RenderItem } from '@/lib/history/list-types'
 import { getPayerBalance } from '@/lib/workspaces/balance'
 import { HistoryClient } from './HistoryClient'
-import { regulusFlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn } from '@/lib/render3/access'
 
 export default async function HistoryPage({
   searchParams,
@@ -108,12 +108,12 @@ export default async function HistoryPage({
       initialTab={initialTab}
       initialPage={firstPage}
       folderCounts={{ counts, unfiled, total }}
-      credits={balance.planBalance}
+      credits={balance.totalBalance}
       folders={folders ?? []}
       authors={authors}
       currentUserId={user.id}
       teamView={scope.kind === 'workspace'}
-      regulus={regulusFlagOn()}
+      quasar35={quasar35FlagOn()}
     />
   )
 }
