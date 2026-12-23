@@ -8,7 +8,7 @@
 // Cuidado com o Quasar: "Quasar 3.0" é o motor 3.0 de id interno 'altair';
 // "quasar" sozinho continua sendo o Quasar do Renderizar clássico.
 
-import { regulusFlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn } from '@/lib/render3/access'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, RENDER3_ENGINE_ORDER, render3EngineOrder, render3Nodes, type Render3EngineId } from '@/lib/render3/config'
 import { RENDER3_LIGHTS, type Render3Light } from '@/lib/render3/prompt'
 import { UPSCALE3_NODES } from '@/lib/upscale3/config'
@@ -22,8 +22,8 @@ export function resolveRender3Engine(raw: unknown): Render3EngineId | null {
   if (typeof raw !== 'string') return null
   const n = norm(raw)
   if (!n) return null
-  // O Quasar 3.0 segue entendido com o Regulus 3.0 no lugar dele: a rota aceita os dois.
-  const ids: readonly Render3EngineId[] = regulusFlagOn() ? [...RENDER3_ENGINE_ORDER, 'regulus'] : RENDER3_ENGINE_ORDER
+  // O Quasar 3.0 segue entendido com o Quasar 3.5 no lugar dele: a rota aceita os dois.
+  const ids: readonly Render3EngineId[] = quasar35FlagOn() ? [...RENDER3_ENGINE_ORDER, 'quasar35'] : RENDER3_ENGINE_ORDER
   for (const id of ids) {
     const name = norm(RENDER3_ENGINES[id].name)
     if (n === id || n === `${id}30` || n === `${id}3` || n === name || n === name.replace(/0$/, '')) return id
@@ -69,7 +69,7 @@ export function upscale3Cost(): number {
  */
 export function render3Catalog() {
   return {
-    motores: render3EngineOrder(regulusFlagOn()).map(id => ({
+    motores: render3EngineOrder(quasar35FlagOn()).map(id => ({
       id,
       nome: RENDER3_ENGINES[id].name,
       opcoes_por_clique: RENDER3_ENGINES[id].variants.length,

@@ -101,7 +101,7 @@ const ENGINE_ID_LABELS: Record<string, string> = {
   mai27flash: 'Rigel 3.0',
   seedream55: 'Antares 3.0',
   nb21:       'Quasar 3.0',
-  nb3:        'Regulus 3.0',
+  nb3:        'Quasar 3.5',
   mai27:      'Sirius 3.0',
   nbpro:      'Vega 3.0',
 }

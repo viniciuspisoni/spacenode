@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPayerBalance } from '@/lib/workspaces/balance'
-import { canUseRender3, regulusFlagOn } from '@/lib/render3/access'
+import { canUseRender3, quasar35FlagOn } from '@/lib/render3/access'
 import { canUseUpscale3 } from '@/lib/upscale3/access'
 import { UPSCALE3_NODES } from '@/lib/upscale3/config'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, render3EngineOrder } from '@/lib/render3/config'
@@ -46,7 +46,7 @@ export default async function Renderizar3Page({
       .then(({ count }) => count ?? 0),
   ])
   // Só o que a UI precisa — endpoint e custo em US$ ficam no servidor.
-  const engines: Render3EngineView[] = render3EngineOrder(regulusFlagOn()).map(id => {
+  const engines: Render3EngineView[] = render3EngineOrder(quasar35FlagOn()).map(id => {
     const e = RENDER3_ENGINES[id]
     return { id, name: e.name, nodes: e.nodes, options: e.variants.length, uhdNodes: e.uhd?.nodes ?? null }
   })

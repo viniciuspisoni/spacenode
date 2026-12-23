@@ -52,10 +52,12 @@ const ENGINE_NODES_4K = {
 
 // Perguntas do lançamento (03/12/2026). O seletor de motores do app não tem descrição para
 // não direcionar a escolha (dono, 02/12): aqui também só nome e preço, sem "melhor para X".
-// `regulus`: com a chave ligada, o Regulus 3.0 ocupa o lugar do Quasar 3.0 (mesmo preço).
-const faqsFor = (regulus: boolean) => {
-  const google = regulus ? RENDER3_ENGINES.regulus : RENDER3_ENGINES.altair
-  const googleShort = google.name.replace(' 3.0', '')
+// `quasar35`: com a chave ligada, o Quasar 3.5 ocupa o lugar do Quasar 3.0 (mesmo preço).
+const faqsFor = (quasar35: boolean) => {
+  const google = quasar35 ? RENDER3_ENGINES.quasar35 : RENDER3_ENGINES.altair
+  // Com o 3.5 na lista, "motores 3.0" e os nomes sem número deixam de servir.
+  const engines = quasar35 ? 'motores' : 'motores 3.0'
+  const with4k = quasar35 ? `Antares 3.0, ${google.name}` : 'Antares, Quasar'
   return [
   {
     q: 'O que muda no 3.0?',
@@ -63,7 +65,7 @@ const faqsFor = (regulus: boolean) => {
   },
   {
     q: 'Qual motor escolher?',
-    a: `São cinco motores 3.0, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e ${google.name} (${ENGINE_NODES.antares} nodes cada), Sirius 3.0 e Vega 3.0 (${ENGINE_NODES.sirius} nodes cada). Antares, ${googleShort} e Vega 3.0 também geram direto em 4K (${ENGINE_NODES_4K.antares}, ${google.uhd?.nodes} e ${ENGINE_NODES_4K.vega} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
+    a: `São cinco ${engines}, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e ${google.name} (${ENGINE_NODES.antares} nodes cada), Sirius 3.0 e Vega 3.0 (${ENGINE_NODES.sirius} nodes cada). ${with4k} e Vega 3.0 também geram direto em 4K (${ENGINE_NODES_4K.antares}, ${google.uhd?.nodes} e ${ENGINE_NODES_4K.vega} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
   },
   {
     q: 'Os motores anteriores continuam?',
@@ -677,12 +679,12 @@ function Plans() {
   )
 }
 
-function Faq({ regulus }: { regulus: boolean }) {
+function Faq({ quasar35 }: { quasar35: boolean }) {
   return (
     <section className={styles.faq} aria-labelledby="lp3-faq">
       <h2 id="lp3-faq">Perguntas.</h2>
       <div>
-        {faqsFor(regulus).map(item => (
+        {faqsFor(quasar35).map(item => (
           <details key={item.q} className={styles.faqItem}>
             <summary>{item.q}<span aria-hidden="true" /></summary>
             <p>{item.a}</p>
@@ -802,7 +804,7 @@ function trackSignupClick(event: React.MouseEvent) {
   })
 }
 
-export function Lp3({ regulus = false }: { regulus?: boolean }) {
+export function Lp3({ quasar35 = false }: { quasar35?: boolean }) {
   return (
     <main className={styles.page} onClick={trackSignupClick}>
       <ForceDarkScope />
@@ -824,7 +826,7 @@ export function Lp3({ regulus = false }: { regulus?: boolean }) {
       <Companies />
       <SketchUp />
       <Plans />
-      <Faq regulus={regulus} />
+      <Faq quasar35={quasar35} />
       <Close />
       <StickyCta />
       <footer className={styles.footer}>

@@ -26,7 +26,7 @@ import {
 } from '@/lib/billing/nodes'
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
 import { RENDER3_DEFAULT_ENGINE, RENDER3_ENGINES, render3EngineOrder } from '@/lib/render3/config'
-import { regulusFlagOn, render3FlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn, render3FlagOn } from '@/lib/render3/access'
 import { UPSCALE3_NODES } from '@/lib/upscale3/config'
 import { upscale3FlagOn } from '@/lib/upscale3/access'
 import { UPSCALE3_MAX_INPUT_SIDE, UPSCALE3_MAX_OUTPUT_SIDE } from '@/lib/upscale3/scale'
@@ -75,7 +75,7 @@ const aboutTool = (word: string): RegExp[] => [
 // LP do 3.0 também não descrevem, para não direcionar a escolha (dono, 02/12).
 const listPt = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`
-const render3Engines = () => render3EngineOrder(regulusFlagOn()).map(id => ({
+const render3Engines = () => render3EngineOrder(quasar35FlagOn()).map(id => ({
   name: RENDER3_ENGINES[id].name,
   nodes: RENDER3_ENGINES[id].nodes,
   /** Nodes em 4K; nulo = o motor só gera em 2K. */
@@ -205,8 +205,8 @@ export const KB_ENTRIES: KBEntry[] = [
   {
     id: 'engines-diferenca',
     title: 'Qual motor escolher?',
-    keywords: ['vega', 'pulsar', 'quasar', 'rigel', 'antares', 'regulus', 'sirius', 'engine', 'motor', 'motores', 'diferenca', 'qual escolher', 'melhor engine', 'melhor motor'],
-    patterns: [/diferen[cs]a entre.*(vega|pulsar|quasar|rigel|antares|regulus|sirius|motor|engine)/, /qual (motor|engine)/, /melhor (motor|engine)/],
+    keywords: ['vega', 'pulsar', 'quasar', 'rigel', 'antares', 'sirius', 'engine', 'motor', 'motores', 'diferenca', 'qual escolher', 'melhor engine', 'melhor motor'],
+    patterns: [/diferen[cs]a entre.*(vega|pulsar|quasar|rigel|antares|sirius|motor|engine)/, /qual (motor|engine)/, /melhor (motor|engine)/],
     modules: ['renderizar', 'spaces'],
     faq: true,
     suggest: true,

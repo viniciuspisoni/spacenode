@@ -25,7 +25,7 @@ const args = (endpoint: string) => ({
   falEndpoint: endpoint,
   falInput: { prompt: 'render', resolution: '2K', thinking_level: 'medium', num_images: 1, seed: 42 },
   timeoutMs: 150_000,
-  context: 'render3/regulus/2k',
+  context: 'render3/quasar35/2k',
   deliver: { kind: 'dataUrl' as const },
 })
 const sentConfig = () => mocks.generateContent.mock.calls[0][0].config as Record<string, unknown>

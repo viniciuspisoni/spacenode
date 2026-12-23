@@ -1,4 +1,4 @@
-// Regulus 3.0 (Nano Banana 3) atrás de RENDER3_REGULUS_ENABLED: desligada, nada
+// Quasar 3.5 (Nano Banana 3) atrás de RENDER3_QUASAR35_ENABLED: desligada, nada
 // muda; ligada, ele ocupa o lugar do Quasar 3.0 no seletor, pelo mesmo preço.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
@@ -41,7 +41,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }))
 
 import { POST } from '@/app/api/render3/route'
-import { regulusFlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn } from '@/lib/render3/access'
 import {
   RENDER3_ENGINES, RENDER3_ENGINE_ORDER, RENDER3_READ_USD, RENDER3_USD_PER_NODE_CAP,
   render3EngineOrder, render3Nodes, render3ShownEngine,
@@ -52,9 +52,9 @@ import { isEngineFilterId } from '@/lib/history/filters'
 import { buildKbAnswer, getKbEntry } from '@/lib/nodi/knowledge'
 import { render3Catalog, resolveRender3Engine } from '@/lib/nodi/v3/modules3'
 
-const flags = (render3: string, regulus: string) => {
+const flags = (render3: string, quasar35: string) => {
   vi.stubEnv('RENDER3_ENABLED', render3)
-  vi.stubEnv('RENDER3_REGULUS_ENABLED', regulus)
+  vi.stubEnv('RENDER3_QUASAR35_ENABLED', quasar35)
 }
 const post = (engine: string, quality = '2k') => POST(new NextRequest('https://spacenode.test/api/render3', {
   method: 'POST',
@@ -68,24 +68,24 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
-describe('chave do Regulus 3.0', () => {
+describe('chave do Quasar 3.5', () => {
   it('só liga com as duas chaves', () => {
-    flags('1', ''); expect(regulusFlagOn()).toBe(false)
-    flags('', '1'); expect(regulusFlagOn()).toBe(false)
-    flags('1', '1'); expect(regulusFlagOn()).toBe(true)
+    flags('1', ''); expect(quasar35FlagOn()).toBe(false)
+    flags('', '1'); expect(quasar35FlagOn()).toBe(false)
+    flags('1', '1'); expect(quasar35FlagOn()).toBe(true)
   })
 
   it('desligada, o seletor é o de hoje; ligada, ele troca de lugar com o Quasar 3.0', () => {
     expect(render3EngineOrder(false)).toEqual(RENDER3_ENGINE_ORDER)
-    expect(render3EngineOrder(false)).not.toContain('regulus')
-    expect(render3EngineOrder(true)).toEqual(['rigel', 'antares', 'regulus', 'sirius', 'vega3'])
+    expect(render3EngineOrder(false)).not.toContain('quasar35')
+    expect(render3EngineOrder(true)).toEqual(['rigel', 'antares', 'quasar35', 'sirius', 'vega3'])
   })
 })
 
-describe('preço do Regulus 3.0', () => {
+describe('preço do Quasar 3.5', () => {
   it('é o mesmo do Quasar 3.0 em 2K e em 4K, dentro da margem', () => {
-    for (const q of ['2k', '4k'] as const) expect(render3Nodes('regulus', q)).toBe(render3Nodes('altair', q))
-    const { nodes, estUsdPerOption, uhd } = RENDER3_ENGINES.regulus
+    for (const q of ['2k', '4k'] as const) expect(render3Nodes('quasar35', q)).toBe(render3Nodes('altair', q))
+    const { nodes, estUsdPerOption, uhd } = RENDER3_ENGINES.quasar35
     expect([nodes, uhd!.nodes]).toEqual([15, 30])
     expect(estUsdPerOption + RENDER3_READ_USD).toBeLessThanOrEqual(nodes * RENDER3_USD_PER_NODE_CAP)
     expect(uhd!.estUsdPerOption + RENDER3_READ_USD).toBeLessThanOrEqual(uhd!.nodes * RENDER3_USD_PER_NODE_CAP)
@@ -95,7 +95,7 @@ describe('preço do Regulus 3.0', () => {
 describe('rota /api/render3', () => {
   it('recusa o motor com a chave desligada, sem cobrar nem gerar', async () => {
     flags('1', '')
-    const res = await post('regulus')
+    const res = await post('quasar35')
     expect(res.status).toBe(400)
     expect(m.rpc).not.toHaveBeenCalled()
     expect(m.generate).not.toHaveBeenCalled()
@@ -103,7 +103,7 @@ describe('rota /api/render3', () => {
 
   it('ligada: gera no Nano Banana 3, cobra 15 e grava nb3', async () => {
     flags('1', '1')
-    const res = await post('regulus')
+    const res = await post('quasar35')
     expect(res.status).toBe(200)
     expect(m.rpc).toHaveBeenCalledWith('consume_workspace_nodes', { user_id_input: 'u1', amount: 15 })
     const { falEndpoint, falInput } = m.generate.mock.calls[0][0] as { falEndpoint: string; falInput: Record<string, unknown> }
@@ -111,12 +111,12 @@ describe('rota /api/render3', () => {
     expect(falInput).toMatchObject({ resolution: '2K', thinking_level: 'medium' })
     expect(falInput).not.toHaveProperty('seed')
     expect(m.inserted).toHaveLength(1)
-    expect(m.inserted[0]).toMatchObject({ engine: 'nb3', nodes_charged: 15, config_snapshot: { engine3: 'regulus' } })
+    expect(m.inserted[0]).toMatchObject({ engine: 'nb3', nodes_charged: 15, config_snapshot: { engine3: 'quasar35' } })
   })
 
   it('ligada: 4K cobra 30 e pede 4K', async () => {
     flags('1', '1')
-    expect((await post('regulus', '4k')).status).toBe(200)
+    expect((await post('quasar35', '4k')).status).toBe(200)
     expect(m.rpc).toHaveBeenCalledWith('consume_workspace_nodes', { user_id_input: 'u1', amount: 30 })
     expect(m.generate.mock.calls[0][0]).toMatchObject({ falInput: { resolution: '4K' } })
   })
@@ -140,14 +140,14 @@ describe('estilos da equipe', () => {
 
   it('o estilo salvo com o motor que saiu usa o que entrou, e não o motor padrão', async () => {
     flags('1', '1')
-    expect(await engineOf('altair')).toBe('regulus')
+    expect(await engineOf('altair')).toBe('quasar35')
     expect(await engineOf('rigel')).toBe('rigel')
     expect(await engineOf(null)).toBeNull()
   })
 
   it('desligar a chave desfaz a troca', async () => {
     flags('1', '')
-    expect(await engineOf('regulus')).toBe('altair')
+    expect(await engineOf('quasar35')).toBe('altair')
     expect(await engineOf('altair')).toBe('altair')
     expect(render3ShownEngine('vega3', false)).toBe('vega3')
   })
@@ -155,22 +155,25 @@ describe('estilos da equipe', () => {
 
 describe('Histórico e Nodi', () => {
   it('o Histórico mostra o nome do produto', () => {
-    expect(engineDisplayLabel('nb3')).toBe('Regulus 3.0')
+    expect(engineDisplayLabel('nb3')).toBe('Quasar 3.5')
+    expect(engineDisplayLabel('nb21')).toBe('Quasar 3.0')
     expect(isEngineFilterId('nb3')).toBe(true)
   })
 
-  it('o Nodi só cita o Regulus com a chave ligada', () => {
+  it('o Nodi só cita o Quasar 3.5 com a chave ligada', () => {
     const answer = () => ['custo-renderizar', 'engines-diferenca', 'resolucao-qual'].map(id => buildKbAnswer(getKbEntry(id)!).text).join('\n')
     flags('1', '')
-    expect(answer()).not.toContain('Regulus')
+    expect(answer()).not.toContain('Quasar 3.5')
     expect(render3Catalog().motores.map(x => x.id)).toContain('altair')
-    expect(resolveRender3Engine('Regulus 3.0')).toBeNull()
+    expect(resolveRender3Engine('Quasar 3.5')).toBeNull()
 
     flags('1', '1')
-    expect(answer()).toContain('Regulus 3.0: 15 nodes · em 4K, 30 nodes')
+    expect(answer()).toContain('Quasar 3.5: 15 nodes · em 4K, 30 nodes')
     expect(answer()).not.toContain('Quasar 3.0')
-    expect(render3Catalog().motores.map(x => x.id)).toEqual(['rigel', 'antares', 'regulus', 'sirius', 'vega3'])
-    expect(resolveRender3Engine('Regulus 3.0')).toBe('regulus')
+    expect(render3Catalog().motores.map(x => x.id)).toEqual(['rigel', 'antares', 'quasar35', 'sirius', 'vega3'])
+    expect(resolveRender3Engine('Quasar 3.5')).toBe('quasar35')
     expect(resolveRender3Engine('Quasar 3.0')).toBe('altair')
+    // Sem número é o Quasar clássico, com ou sem a chave.
+    expect(resolveRender3Engine('Quasar')).toBeNull()
   })
 })

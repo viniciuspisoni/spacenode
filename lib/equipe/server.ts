@@ -18,7 +18,7 @@ import { sanitizeRenderListRow } from '@/lib/history/redact'
 import type { RenderItem } from '@/lib/history/list-types'
 import { TEAM_TOOL_LABELS, toolOfGeneration, type GenerationKind, type TeamTool } from './tools'
 import { isReviewStatus } from './reviews'
-import { regulusFlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn } from '@/lib/render3/access'
 import { render3ShownEngine } from '@/lib/render3/config'
 import { isOwnMaterialUrl, rowToStyle, type TeamMaterial, type TeamStyle } from './styles'
 import type { UsageRow } from './usage'
@@ -359,11 +359,11 @@ export async function listStyles(
     if (!isMissingRelation(error)) console.warn('[equipe.styles]', error.message)
     return { styles: [], available: !isMissingRelation(error) }
   }
-  // Estilo salvo com o Quasar 3.0 aponta para o Regulus 3.0 com a chave ligada
+  // Estilo salvo com o Quasar 3.0 aponta para o Quasar 3.5 com a chave ligada
   // (e volta, desligada): sem isto ele cairia no motor padrão, sem aviso.
-  const regulusOn = regulusFlagOn()
+  const quasar35On = quasar35FlagOn()
   const styles = ((data ?? []) as Row[]).map(rowToStyle)
-    .map(s => (s.engine ? { ...s, engine: render3ShownEngine(s.engine, regulusOn) } : s))
+    .map(s => (s.engine ? { ...s, engine: render3ShownEngine(s.engine, quasar35On) } : s))
   return { styles, available: true }
 }
 

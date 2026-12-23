@@ -5,7 +5,7 @@
 
 import type { Metadata } from 'next'
 import { Lp3 } from '@/components/landing3/Lp3'
-import { regulusFlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn } from '@/lib/render3/access'
 
 const TITLE = 'SpaceNode 3.0 — Do SketchUp ao real'
 const DESCRIPTION = 'O render que lê o seu projeto antes de desenhar. Mesma câmera, mesma geometria, outra realidade.'
@@ -32,5 +32,5 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <Lp3 regulus={regulusFlagOn()} />
+  return <Lp3 quasar35={quasar35FlagOn()} />
 }

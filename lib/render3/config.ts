@@ -17,8 +17,8 @@
 //                   exposição). Pedido do dono em 09/12: a Muda segue no Vega
 //                   pela qualidade da imagem; o 3.0 traz a precisão. Prompt
 //                   base (sem a v2), como o Quasar 3.0, que é da mesma família.
-//   • Regulus 3.0 = Nano Banana 3, 1 opção (base). Atrás de uma chave
-//                   (regulusFlagOn, em ./access): ligada, ele entra no lugar do
+//   • Quasar 3.5  = Nano Banana 3, 1 opção (base). Atrás de uma chave
+//                   (quasar35FlagOn, em ./access): ligada, ele entra no lugar do
 //                   Quasar 3.0 no seletor, pelo mesmo preço.
 // Os motores antigos (Vega, Pulsar, Quasar, Orion) seguem no Renderizar
 // clássico (/app/generate), fora deste catálogo.
@@ -32,7 +32,7 @@ import type { Render3Variant } from './prompt'
 
 // 'vega3' e não 'vega': o Nodi aceita os ids do clássico e do 3.0 na mesma
 // lista (lib/nodi/v2/tools/read-tools.ts) e 'vega' tem que seguir sendo o clássico.
-export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'regulus' | 'sirius' | 'vega3'
+export type Render3EngineId = 'rigel' | 'antares' | 'altair' | 'quasar35' | 'sirius' | 'vega3'
 
 /** Perfil de prompt do buildFidelityPrompt (o mesmo que o bench usou). */
 export type Render3PromptProfile = 'orion' | 'quasar' | 'pulsar' | 'vega'
@@ -161,9 +161,9 @@ export const RENDER3_ENGINES: Record<Render3EngineId, Render3EngineSpec> = {
   },
   // Avaliado às cegas em 23/12/2026. Exterior teve só 2 prints: conferir no
   // smoke pago antes de ligar a chave.
-  regulus: {
-    id: 'regulus',
-    name: 'Regulus 3.0',
+  quasar35: {
+    id: 'quasar35',
+    name: 'Quasar 3.5',
     // Google direto (Vertex) com o fal de reserva, como o Quasar 3.0. No Vertex
     // o modelo recusa seed e temperature: o image-provider não manda.
     falEndpoint: 'google/nano-banana-3/edit',
@@ -231,18 +231,18 @@ export const RENDER3_ENGINE_ORDER: readonly Render3EngineId[] = ['rigel', 'antar
 export const RENDER3_DEFAULT_ENGINE: Render3EngineId = 'rigel'
 
 /**
- * Quasar 3.0 e Regulus 3.0 dividem o mesmo lugar no seletor: só um aparece.
+ * Quasar 3.0 e Quasar 3.5 dividem o mesmo lugar no seletor: só um aparece.
  * Troca um pelo outro conforme a chave, para um estilo da equipe salvo com o
  * que saiu não cair no motor padrão. Os dois têm o mesmo preço.
  */
-export function render3ShownEngine(id: Render3EngineId, regulusOn: boolean): Render3EngineId {
-  if (regulusOn) return id === 'altair' ? 'regulus' : id
-  return id === 'regulus' ? 'altair' : id
+export function render3ShownEngine(id: Render3EngineId, quasar35On: boolean): Render3EngineId {
+  if (quasar35On) return id === 'altair' ? 'quasar35' : id
+  return id === 'quasar35' ? 'altair' : id
 }
 
 /** Motores do seletor, na ordem da tela. A chave é lida no servidor (./access). */
-export function render3EngineOrder(regulusOn: boolean): readonly Render3EngineId[] {
-  return RENDER3_ENGINE_ORDER.map(id => render3ShownEngine(id, regulusOn))
+export function render3EngineOrder(quasar35On: boolean): readonly Render3EngineId[] {
+  return RENDER3_ENGINE_ORDER.map(id => render3ShownEngine(id, quasar35On))
 }
 
 export function isRender3EngineId(v: unknown): v is Render3EngineId {

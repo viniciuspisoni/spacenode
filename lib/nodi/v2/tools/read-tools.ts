@@ -1,7 +1,7 @@
 // ── Tools de consulta (só leitura, dados do próprio usuário) ─────────────────
 
 import { ENGINES, ENGINE_ORDER } from '@/lib/engines'
-import { regulusFlagOn } from '@/lib/render3/access'
+import { quasar35FlagOn } from '@/lib/render3/access'
 import { render3EngineOrder } from '@/lib/render3/config'
 import { render3Catalog, render3Cost, resolveRender3Engine, upscale3Catalog } from '../../v3/modules3'
 import { listAvailableVideoModels } from '@/lib/video/models'
@@ -145,7 +145,7 @@ export const readTools: NodiTool[] = [
     name: 'consultar_saldo_custos',
     description: 'Saldo atual do pagador (Nodes mensais + extras) e custo de uma combinação, se informada.',
     spec: {
-      engine: { type: 'string', required: false, enum: [...ENGINE_ORDER, ...render3EngineOrder(regulusFlagOn())] },
+      engine: { type: 'string', required: false, enum: [...ENGINE_ORDER, ...render3EngineOrder(quasar35FlagOn())] },
       resolution: { type: 'string', required: false, enum: ['hd', '2k', '4k'] },
     },
     handler: async (args, ctx) => {

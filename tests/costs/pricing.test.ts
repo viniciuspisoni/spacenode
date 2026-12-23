@@ -16,7 +16,7 @@ describe('tariff estimates', () => {
     expect(falGoogleImageUsd('google/nano-banana-2.1/edit', { prompt: 'x'.repeat(2000), image_urls: ['print'], resolution: '2K' }, 1)).toBeCloseTo(0.062, 3)
     // num_images > 1: cada saída paga prompt e entradas de novo.
     expect(falGoogleImageUsd('google/nano-banana-2.1/edit', { ...twoInputs, resolution: '2K' }, 2)).toBeCloseTo(0.126, 2)
-    // O Nano Banana 3 (Regulus 3.0) tem a mesma tabela do 2.1.
+    // O Nano Banana 3 (Quasar 3.5) tem a mesma tabela do 2.1.
     for (const resolution of ['2K', '4K']) {
       expect(falGoogleImageUsd('google/nano-banana-3/edit', { ...twoInputs, resolution }, 1)).toBe(falGoogleImageUsd('google/nano-banana-2.1/edit', { ...twoInputs, resolution }, 1))
     }

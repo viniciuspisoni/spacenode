@@ -34,7 +34,7 @@ export function falGoogleImageUsd(endpoint: string, input: Record<string, unknow
     if (multiplier === undefined) return null
     return outputs * 0.08 * multiplier + search + (input.thinking_level === 'high' ? 0.002 : 0)
   }
-  // Nano Banana 2.1 (Quasar 3.0) e 3 (Regulus 3.0; mesma tabela, conferida em
+  // Nano Banana 2.1 (Quasar 3.0) e 3 (Quasar 3.5; mesma tabela, conferida em
   // 23/12/2026) no fal cobram por token — página conferida em 09/12/2026: entrada US$ 1,764/M, texto e raciocínio US$ 8,823/M, imagem
   // US$ 35,294/M; ~1.120 tokens de imagem em 1K, 1.680 em 2K, 3.780 em 4K;
   // ~1.120 tokens por imagem de entrada; busca e raciocínio sem taxa fixa, e

@@ -28,7 +28,7 @@ import { observeApiCall } from '@/lib/costs/observe'
 import { printHash } from '@/lib/render3/print-hash'
 import { assertSafeFetchUrl, fetchStorageBuffer } from '@/lib/storage/fetch'
 import { resolveFixtureLights } from '@/lib/ai/fixture-lights'
-import { regulusFlagOn, canUseRender3 } from '@/lib/render3/access'
+import { quasar35FlagOn, canUseRender3 } from '@/lib/render3/access'
 import { teamMaterialUrls } from '@/lib/equipe/server'
 import { isMaterialUrl } from '@/lib/equipe/styles'
 import {
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
 
   const engineId = body.engine
   // O Quasar 3.0 segue aceito com a chave ligada (tela já aberta, Nodi).
-  if (!isRender3EngineId(engineId) || (engineId === 'regulus' && !regulusFlagOn())) {
+  if (!isRender3EngineId(engineId) || (engineId === 'quasar35' && !quasar35FlagOn())) {
     return NextResponse.json({ error: 'Motor inválido' }, { status: 400 })
   }
   const quality = body.quality ?? '2k'
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest) {
     const started = Date.now()
     const prompt = buildRender3Prompt({ projectType, light, fixtures, variant, samples: samplesForPrompt, sceneText, profile: spec.promptProfile })
     try {
-      // Antares vai direto na ModelArk; Altair, Regulus e Vega 3.0, direto no Google (Vertex),
+      // Antares vai direto na ModelArk; Altair, Quasar 3.5 e Vega 3.0, direto no Google (Vertex),
       // com o fal de reserva; o Rigel e o Sirius (MAI) seguem no fal. Quem decide é
       // o image-provider pelo endpoint, com as mesmas envs dos clássicos
       // (SEEDREAM_ROUTE=ark, IMAGE_PROVIDER_PRIMARY=gcp).
