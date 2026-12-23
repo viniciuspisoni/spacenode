@@ -41,25 +41,29 @@ const FACTS = [
 
 // Nodes dos outros motores 3.0, do mesmo catálogo.
 const ENGINE_NODES = {
-  antares: RENDER3_ENGINES.antares.nodes, quasar: RENDER3_ENGINES.altair.nodes,
+  antares: RENDER3_ENGINES.antares.nodes,
   sirius: RENDER3_ENGINES.sirius.nodes, vega: RENDER3_ENGINES.vega3.nodes,
 } as const
 /** Saída em 4K (uhd): só nos motores que geram nativo. */
 const ENGINE_NODES_4K = {
-  antares: RENDER3_ENGINES.antares.uhd?.nodes, quasar: RENDER3_ENGINES.altair.uhd?.nodes,
+  antares: RENDER3_ENGINES.antares.uhd?.nodes,
   vega: RENDER3_ENGINES.vega3.uhd?.nodes,
 } as const
 
 // Perguntas do lançamento (03/12/2026). O seletor de motores do app não tem descrição para
 // não direcionar a escolha (dono, 02/12): aqui também só nome e preço, sem "melhor para X".
-const FAQS = [
+// `regulus`: com a chave ligada, o Regulus 3.0 ocupa o lugar do Quasar 3.0 (mesmo preço).
+const faqsFor = (regulus: boolean) => {
+  const google = regulus ? RENDER3_ENGINES.regulus : RENDER3_ENGINES.altair
+  const googleShort = google.name.replace(' 3.0', '')
+  return [
   {
     q: 'O que muda no 3.0?',
     a: 'Antes de gerar, a SpaceNode lê o print: cada superfície, cada material e de onde vem a luz. O render sai dessa leitura, preso à sua câmera, com a exposição ajustada ao original. Na mesma tela você escolhe a luz (original, dia, entardecer ou noite) e pode trocar o material de qualquer superfície lida, inclusive mandando a foto de uma amostra.',
   },
   {
     q: 'Qual motor escolher?',
-    a: `São cinco motores 3.0, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e Quasar 3.0 (${ENGINE_NODES.antares} nodes cada), Sirius 3.0 e Vega 3.0 (${ENGINE_NODES.sirius} nodes cada). Antares, Quasar e Vega 3.0 também geram direto em 4K (${ENGINE_NODES_4K.antares}, ${ENGINE_NODES_4K.quasar} e ${ENGINE_NODES_4K.vega} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
+    a: `São cinco motores 3.0, todos em 2K: Rigel 3.0 (${RIGEL_NODES} nodes por render), Antares 3.0 e ${google.name} (${ENGINE_NODES.antares} nodes cada), Sirius 3.0 e Vega 3.0 (${ENGINE_NODES.sirius} nodes cada). Antares, ${googleShort} e Vega 3.0 também geram direto em 4K (${ENGINE_NODES_4K.antares}, ${google.uhd?.nodes} e ${ENGINE_NODES_4K.vega} nodes). Cada um interpreta o projeto do seu jeito. Renderize o mesmo print em mais de um e fique com o que combina com a sua apresentação.`,
   },
   {
     q: 'Os motores anteriores continuam?',
@@ -85,7 +89,8 @@ const FAQS = [
     q: 'As imagens são minhas?',
     a: 'São. Use em apresentações, portfólio, redes sociais e impressão. Os renders do 3.0 saem em 2K; para imprimir grande, o Ampliar aumenta a resolução.',
   },
-] as const
+  ] as const
+}
 
 const brl = (value: number) => `R$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`
 
@@ -672,12 +677,12 @@ function Plans() {
   )
 }
 
-function Faq() {
+function Faq({ regulus }: { regulus: boolean }) {
   return (
     <section className={styles.faq} aria-labelledby="lp3-faq">
       <h2 id="lp3-faq">Perguntas.</h2>
       <div>
-        {FAQS.map(item => (
+        {faqsFor(regulus).map(item => (
           <details key={item.q} className={styles.faqItem}>
             <summary>{item.q}<span aria-hidden="true" /></summary>
             <p>{item.a}</p>
@@ -797,7 +802,7 @@ function trackSignupClick(event: React.MouseEvent) {
   })
 }
 
-export function Lp3() {
+export function Lp3({ regulus = false }: { regulus?: boolean }) {
   return (
     <main className={styles.page} onClick={trackSignupClick}>
       <ForceDarkScope />
@@ -819,7 +824,7 @@ export function Lp3() {
       <Companies />
       <SketchUp />
       <Plans />
-      <Faq />
+      <Faq regulus={regulus} />
       <Close />
       <StickyCta />
       <footer className={styles.footer}>

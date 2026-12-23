@@ -64,6 +64,8 @@ interface Props {
   /** Histórico do ESCRITÓRIO (owner/admin): a grade traz a equipe inteira.
    *  Quem decide as linhas é o servidor (lib/history/scope.ts). */
   teamView:      boolean
+  /** Chave do Regulus 3.0: desligada, ele não aparece no filtro de motor. */
+  regulus:       boolean
 }
 
 // ── Abas ───────────────────────────────────────────────────────────────────────
@@ -154,7 +156,7 @@ type AskSpec =
   | { kind: 'alert';   title: string; message: string }
 
 export function HistoryClient({
-  initialTab, initialPage, folderCounts, credits, folders, authors, currentUserId, teamView,
+  initialTab, initialPage, folderCounts, credits, folders, authors, currentUserId, teamView, regulus,
 }: Props) {
   const router = useRouter()
   const hydrated = useHydrated()
@@ -705,7 +707,7 @@ export function HistoryClient({
               <div className={s.panelRow}>
                 <span className={s.panelLabel}>Motor</span>
                 <Choice pressed={!filters.engine} onClick={() => setEngine(null)}>Todos</Choice>
-                {ENGINE_FILTERS.map(e => (
+                {ENGINE_FILTERS.filter(e => regulus || e.id !== 'nb3').map(e => (
                   <Choice key={e.id} pressed={filters.engine === e.id} onClick={() => setEngine(e.id)}>{e.label}</Choice>
                 ))}
               </div>

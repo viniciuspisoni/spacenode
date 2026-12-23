@@ -369,8 +369,14 @@ interface GcpModelMapping {
   supportsImageSize: boolean
   /** Gemini 3 Image aceita mediaResolution por parte nos INPUTS; o 2.5 não. */
   supportsInputMediaResolution: boolean
-  /** Só o NB2 (gemini-3.1-flash-image) expõe thinking configurável. */
+  /** Thinking configurável: NB2 (gemini-3.1-flash-image) e NB3. */
   supportsThinking: boolean
+  /** false = o modelo recusa `temperature` com 400 (NB3: "temperature is not
+   *  supported for this model", 09/12/2026). Ausente = aceita. */
+  supportsTemperature?: boolean
+  /** false = o modelo recusa `seed` com 400 (NB3 no Vertex: "seed is not
+   *  supported for this model", 09/12/2026, apesar do fal listar o campo). */
+  supportsSeed?: boolean
 }
 
 function envModel(name: string, fallback: string): string {
@@ -413,6 +419,18 @@ function gcpModelFor(falEndpoint: string): GcpModelMapping | null {
         supportsImageSize: true,
         supportsInputMediaResolution: true,
         supportsThinking: false,
+      }
+    case 'google/nano-banana-3/edit':
+      // Nano Banana 3 (lançado em 08/12/2026; models.get no Vertex global
+      // conferido em 09/12). Thinking configurável: minimal / medium / high
+      // (sem "low"). Sem thinking_level o modelo usa o padrão dele (medium).
+      return {
+        model: envModel('GCP_IMAGE_MODEL_NANO_BANANA_3', 'gemini-nano-banana-3'),
+        supportsImageSize: true,
+        supportsInputMediaResolution: true,
+        supportsThinking: true,
+        supportsTemperature: false,
+        supportsSeed: false,
       }
     default:
       return null
@@ -622,11 +640,13 @@ async function generateViaGcp(
         // "criatividade" fora do pedido — mesmo valor do lib/ai/google. (O
         // ladder mantém 0.2 fixo: a escalada é por condicionamento, não por
         // sampling — ver lib/ai/fidelity/render-only.)
-        temperature: args.gcpConfig?.temperature ?? 0.2,
+        // O NB3 recusa o campo (troca temperatura por thinking_level).
+        ...(mapping.supportsTemperature === false ? {} : { temperature: args.gcpConfig?.temperature ?? 0.2 }),
         // gcpConfig.seed tem precedência sobre o seed do falInput.
-        ...(args.gcpConfig?.seed !== undefined
-          ? { seed: args.gcpConfig.seed }
-          : parsed.seed !== undefined ? { seed: parsed.seed } : {}),
+        ...(mapping.supportsSeed === false ? {}
+          : args.gcpConfig?.seed !== undefined
+            ? { seed: args.gcpConfig.seed }
+            : parsed.seed !== undefined ? { seed: parsed.seed } : {}),
         ...(mapping.supportsImageSize && (parsed.resolution || parsed.aspectRatio)
           ? {
               imageConfig: {

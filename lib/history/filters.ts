@@ -30,6 +30,7 @@ export const ENGINE_FILTERS = [
   { id: 'mai27flash', label: 'Rigel 3.0' },
   { id: 'seedream55', label: 'Antares 3.0' },
   { id: 'nb21',       label: 'Quasar 3.0' },
+  { id: 'nb3',        label: 'Regulus 3.0' },
   { id: 'mai27',      label: 'Sirius 3.0' },
   { id: 'nbpro',      label: 'Vega 3.0' },
   { id: 'vega',       label: 'Vega' },
