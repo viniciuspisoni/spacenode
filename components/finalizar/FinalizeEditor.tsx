@@ -21,6 +21,7 @@ import type {
   EditV4Action, EditV4EdgeSoftness, EditV4Intensity, EditV4Preservation,
 } from '@/lib/edit-v4/types'
 import { DEFAULT_EDGE_SOFTNESS } from '@/lib/edit-v4/types'
+import { rgbaMaskCoverage, selectionVerdict } from '@/lib/edit-v4/mask-limits'
 import { DEFAULT_WAND_OPTIONS } from '@/lib/selection/magic-wand'
 import {
   compactStroke, createDocument, deserializeDocument, isGeometryIdentity,
@@ -915,15 +916,40 @@ export function FinalizeEditor({
             }))
         const wandCanvas = viewportRef.current?.wandMask() ?? null
         const maskCanvas = selectionMaskPngCanvas(wandCanvas, mapped, cur.width, cur.height)
-        const maskBlob = await new Promise<Blob | null>((r) => maskCanvas.toBlob(r, 'image/png'))
-        if (!maskBlob) throw new Error('Falha ao gerar a seleção neste navegador. Tente novamente.')
-        // Upload DIRETO browser→Storage: rotas da Vercel rejeitam corpo >4,5 MB.
-        try {
-          const up = await uploadDirect(maskBlob, 'retocar-asset', { kind: 'mask' })
-          if (!up.url) throw new Error('sem URL')
-          maskUrl = up.url
-        } catch (e) {
-          throw new Error(`Falha ao enviar a seleção (${e instanceof Error ? e.message : 'conexão'}). Sua marcação foi mantida — tente de novo.`)
+        // Confere ANTES de enviar o que o servidor vai medir. Uma seleção vazia
+        // ou da imagem inteira não delimita nada: antes ela subia, o servidor
+        // recusava e a pessoa repetia o pedido sem entender por quê.
+        const verdict = selectionVerdict(rgbaMaskCoverage(
+          maskCanvas.getContext('2d', { willReadFrequently: true })
+            ?.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data ?? [],
+        ))
+        if (verdict === 'empty') {
+          setEditMsg({ kind: 'error', text: 'A seleção ficou vazia. Marque de novo a área que deseja editar.' })
+          return
+        }
+        if (verdict === 'whole' && def.requiresSelection) {
+          setEditMsg({ kind: 'error', text: editAction === 'insert_element'
+            ? 'A seleção cobre a imagem inteira. Marque só o lugar onde o elemento entra.'
+            : 'A seleção cobre a imagem inteira. Marque só o objeto que será trocado.' })
+          return
+        }
+        if (verdict === 'whole' && !editInstruction.trim() && !editReferenceUrl) {
+          setEditMsg({ kind: 'error', text: 'Descreva a mudança que deseja na imagem.' })
+          return
+        }
+        // Imagem inteira numa ação que aceita pedido sem seleção: é o mesmo que
+        // não marcar nada. Vai sem máscara e o pedido vale para a imagem toda.
+        if (verdict === 'partial') {
+          const maskBlob = await new Promise<Blob | null>((r) => maskCanvas.toBlob(r, 'image/png'))
+          if (!maskBlob) throw new Error('Falha ao gerar a seleção neste navegador. Tente novamente.')
+          // Upload DIRETO browser→Storage: rotas da Vercel rejeitam corpo >4,5 MB.
+          try {
+            const up = await uploadDirect(maskBlob, 'retocar-asset', { kind: 'mask' })
+            if (!up.url) throw new Error('sem URL')
+            maskUrl = up.url
+          } catch (e) {
+            throw new Error(`Falha ao enviar a seleção (${e instanceof Error ? e.message : 'conexão'}). Sua marcação foi mantida — tente de novo.`)
+          }
         }
       }
 
@@ -1417,7 +1443,11 @@ export function FinalizeEditor({
           tool={viewportTool}
           activeLocalId={activeLocalId}
           activeElementId={activeElementId}
-          brush={tool === 'edit' ? { ...brush, erase: editSubTool === 'eraser' } : brush}
+          // Fluxo SEMPRE cheio na seleção do Editar. O `brush` é o mesmo do painel
+          // Máscaras, onde Fluxo é opacidade de ajuste local; aqui a seleção é
+          // binária (servidor corta em 50%), e um traço a 25% chegava como
+          // máscara vazia — 3 falhas em produção, out/2026.
+          brush={tool === 'edit' ? { ...brush, flow: 1, erase: editSubTool === 'eraser' } : brush}
           maskInteraction={maskInteraction}
           elementMaskMode={elementMaskMode}
           compare={compare}
