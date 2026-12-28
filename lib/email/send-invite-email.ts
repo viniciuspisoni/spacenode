@@ -11,6 +11,8 @@
 //                     Sem domínio verificado, o padrão "onboarding@resend.dev" só
 //                     entrega para o email DONO da conta Resend (modo de teste).
 
+import { escapeHtml, renderEmail, strong } from './layout'
+
 interface SendInviteArgs {
   to:            string
   inviteUrl:     string
@@ -18,53 +20,35 @@ interface SendInviteArgs {
   role:          'admin' | 'member'
 }
 
+/** Assunto e HTML do convite, no layout único dos emails (lib/email/layout.ts). */
+export function buildInviteEmail(args: Omit<SendInviteArgs, 'to'>): { subject: string; html: string } {
+  const roleLabel = args.role === 'admin' ? 'administrador' : 'membro'
+  // Nome da equipe é controlado pelo usuário: escapado antes de entrar no HTML.
+  const ws = escapeHtml(args.workspaceName)
+  const url = escapeHtml(args.inviteUrl)
+  const subject = `Convite para ${args.workspaceName} na SpaceNode`
+
+  const html = renderEmail({
+    subject: escapeHtml(subject),
+    preheader: `Entre na equipe ${ws} na SpaceNode.`,
+    eyebrow: 'Equipe',
+    title: `Convite para ${ws}.`,
+    titleMute: 'A equipe já está na SpaceNode.',
+    lead: `Você recebeu um convite para entrar em ${strong(ws)} na SpaceNode como ${strong(roleLabel)}.`,
+    action: { label: 'Aceitar convite', href: url },
+    fallbackUrl: url,
+    note: 'Só o email que recebeu o convite consegue aceitar.',
+  })
+
+  return { subject, html }
+}
+
 export async function sendInviteEmail(args: SendInviteArgs): Promise<{ sent: boolean; reason?: string }> {
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) return { sent: false, reason: 'no_api_key' }
 
   const from = process.env.RESEND_FROM || 'SpaceNode <onboarding@resend.dev>'
-  const roleLabel = args.role === 'admin' ? 'administrador' : 'membro'
-  const ws = escapeHtml(args.workspaceName)
-  const url = escapeHtml(args.inviteUrl)
-
-  const html = `
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0;padding:0;background:#f7f7f5;">
-    <tr>
-      <td align="center" style="padding:32px 16px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
-        <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;width:100%;background:#ffffff;border:1px solid #e8e9e7;border-radius:16px;overflow:hidden;">
-          <tr>
-            <td style="background:#151618;padding:22px 28px;">
-              <img src="https://spacenode.app/brand/spacenode-logo-horizontal.png" width="176" height="32" alt="SpaceNode" style="display:block;border:0;max-width:100%;height:auto;">
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:34px 28px 28px;">
-              <h1 style="margin:0 0 12px;font-size:21px;font-weight:500;color:#151618;letter-spacing:-0.02em;">Convite para ${ws}</h1>
-              <p style="margin:0 0 26px;font-size:14px;line-height:1.65;color:#60646b;">
-                Você foi convidado para participar do espaço <b style="color:#151618;">${ws}</b> na SpaceNode como <b style="color:#151618;">${roleLabel}</b>.
-              </p>
-              <table role="presentation" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td style="border-radius:9px;background:#151618;">
-                    <a href="${url}" style="display:inline-block;padding:12px 26px;font-size:14px;font-weight:500;color:#ffffff;text-decoration:none;border-radius:9px;">Aceitar convite</a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:26px 0 0;font-size:12px;line-height:1.65;color:#60646b;">
-                Só o email convidado consegue aceitar. Problemas com o botão? Copie e cole:<br>
-                <span style="color:#60646b;word-break:break-all;">${url}</span>
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:18px 28px;border-top:1px solid #e8e9e7;background:#f7f7f5;">
-              <span style="font-size:11px;color:#60646b;">SpaceNode · Visualize seus projetos.</span>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>`
+  const { subject, html } = buildInviteEmail(args)
 
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -73,7 +57,7 @@ export async function sendInviteEmail(args: SendInviteArgs): Promise<{ sent: boo
       body:    JSON.stringify({
         from,
         to:      [args.to],
-        subject: `Convite para ${args.workspaceName} na SpaceNode`,
+        subject,
         html,
       }),
     })
@@ -87,10 +71,4 @@ export async function sendInviteEmail(args: SendInviteArgs): Promise<{ sent: boo
     console.error('[sendInviteEmail]', e)
     return { sent: false, reason: 'exception' }
   }
-}
-
-// Escapa o nome do workspace (controlado pelo usuário) antes de injetar no HTML.
-function escapeHtml(s: string): string {
-  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-  return s.replace(/[&<>"']/g, (c) => map[c])
 }
